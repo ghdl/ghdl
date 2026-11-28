@@ -33,7 +33,11 @@ package Netlists.Disp_Common is
    procedure Disp_Pval_Binary (Pv : Pval);
 
    --  Display parameter value PV as a string.
-   procedure Disp_Pval_String (Pv : Pval);
+   --  Display a string value.  LANG selects how the characters that need
+   --  quoting are displayed: '"' is doubled for VHDL, '"' and '\' are escaped
+   --  by a backslash for Verilog.
+   procedure Disp_Pval_String
+     (Pv : Pval; Lang : Language_Range := Language_Vhdl);
 
    --  Disp PV as a 64b floating point.
    procedure Disp_Pval_Fp64 (Pv : Pval);
