@@ -220,7 +220,7 @@ package body Netlists.Disp_Verilog is
             Val := Get_Attribute_Pval (Attr);
             case Get_Attribute_Type (Attr) is
                when Param_Pval_String =>
-                  Disp_Pval_String (Val);
+                  Disp_Pval_String (Val, Language_Verilog);
                when others =>
                   Disp_Pval_Vector (Val);
             end case;
@@ -310,7 +310,8 @@ package body Netlists.Disp_Verilog is
                when Param_Uns32 =>
                   Wr_Uns32 (Get_Param_Uns32 (Inst, P - 1));
                when Param_Pval_String =>
-                  Disp_Pval_String (Get_Param_Pval (Inst, P - 1));
+                  Disp_Pval_String
+                    (Get_Param_Pval (Inst, P - 1), Language_Verilog);
                when Param_Pval_Vector
                  | Param_Pval_Time_Ps
                  | Param_Pval_Boolean =>

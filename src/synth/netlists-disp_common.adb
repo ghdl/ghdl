@@ -51,6 +51,14 @@ package body Netlists.Disp_Common is
       Wr_Uns32 (Get_Sname_Version (N));
    end Put_Name_Version;
 
+   --  Return True IFF N is a VHDL extended identifier (\...\).
+   function Is_Extended_Id (N : Name_Id) return Boolean
+   is
+      Img : constant String := Name_Table.Image (N);
+   begin
+      return Img'Length >= 2 and then Img (Img'First) = '\';
+   end Is_Extended_Id;
+
    --  Return True IFF N is an extended identifier.
    function Is_Extended_Sname (N : Sname) return Boolean is
    begin
@@ -59,8 +67,11 @@ package body Netlists.Disp_Common is
       end if;
 
       case Get_Sname_Kind (N) is
-         when Sname_User
-           | Sname_Version =>
+         when Sname_User =>
+            --  A VHDL extended identifier is kept with its backslashes.
+            return Is_Extended_Id (Get_Sname_Suffix (N))
+              or else Is_Extended_Sname (Get_Sname_Prefix (N));
+         when Sname_Version =>
             return Is_Extended_Sname (Get_Sname_Prefix (N));
          when Sname_System =>
             return False;
@@ -379,7 +390,8 @@ package body Netlists.Disp_Common is
       Disp_Pval_Integer (Pv, False);
    end Disp_Pval_Unsigned;
 
-   procedure Disp_Pval_String (Pv : Pval)
+   procedure Disp_Pval_String
+     (Pv : Pval; Lang : Language_Range := Language_Vhdl)
    is
       Len : constant Uns32 := Get_Pval_Length (Pv);
       pragma Assert (Len rem 8 = 0);
@@ -397,6 +409,19 @@ package body Netlists.Disp_Common is
             end if;
             pragma Assert (V.Zx = 0);
             C := Shift_Right (V.Val, Natural (8 * Off)) and 16#ff#;
+            --  Quote the characters that end or escape a string literal.
+            case Lang is
+               when Language_Vhdl =>
+                  if Character'Val (C) = '"' then
+                     Wr ('"');
+                  end if;
+               when Language_Verilog =>
+                  if Character'Val (C) = '"'
+                    or else Character'Val (C) = '\'
+                  then
+                     Wr ('\');
+                  end if;
+            end case;
             Wr (Character'Val (C));
          end loop;
       end if;
