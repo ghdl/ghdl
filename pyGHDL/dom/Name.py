@@ -40,7 +40,7 @@ from typing import List, Optional as Nullable
 
 from pyTooling.Decorators import export, InheritDocString, DocStringMergeStrategy
 
-from pyVHDLModel.Base import ExpressionUnion
+from pyVHDLModel.Base import ExpressionUnion, Range
 from pyVHDLModel.Name import Name as VHDLModel_Name
 from pyVHDLModel.Name import SimpleName as VHDLModel_SimpleName
 from pyVHDLModel.Name import ParenthesisName as VHDLModel_ParenthesisName
@@ -152,14 +152,15 @@ class SlicedName(VHDLModel_SlicedName, DOMMixin):
           -- ^^^^^^^^^^^^
     """
 
-    def __init__(self, node: Iir, identifier: str) -> None:
+    def __init__(self, node: Iir, prefix: VHDLModel_Name, rng: Range) -> None:
         """
-        Initializes a sliced name.
+        Initializes a name selecting a slice of an array by a discrete range.
 
-        :param node:       The IIR node this object was translated from.
-        :param identifier: The name's identifier.
+        :param node:   The IIR node this object was translated from.
+        :param prefix: Reference to the name's prefix, which denotes the array.
+        :param rng:    The discrete range selecting the slice.
         """
-        super().__init__(identifier)
+        super().__init__(prefix, rng)
         DOMMixin.__init__(self, node)
 
 
