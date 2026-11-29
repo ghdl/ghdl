@@ -42,7 +42,7 @@ from pyTooling.Decorators import export
 from pyTooling.Warning import WarningCollector
 
 from pyVHDLModel.Base import ModelEntity, Direction, ExpressionUnion, Range
-from pyVHDLModel.Name import Name
+from pyVHDLModel.Name import Name, PredefinedAttribute
 from pyVHDLModel.Symbol import Symbol, ResolutionIndicationMixin, InterfaceSubprogramDefaultSymbols
 from pyVHDLModel.Association import AssociationItem
 from pyVHDLModel.Interface import GenericInterfaceItemMixin, PortInterfaceItemMixin, ParameterInterfaceItemMixin
@@ -50,6 +50,7 @@ from pyVHDLModel.Type import BaseType
 from pyVHDLModel.Expression import UnaryExpression, BinaryExpression
 from pyVHDLModel.Sequential import SequentialStatement
 from pyVHDLModel.Concurrent import ConcurrentStatement
+from pyVHDLModel.Subprogram import SubprogramSignature
 
 from pyGHDL.libghdl import str_table, utils
 from pyGHDL.libghdl._types import Iir
@@ -214,6 +215,11 @@ from pyGHDL.dom.Subprogram import (
 )
 from pyGHDL.dom.PSL import DefaultClock
 
+__ATTRIBUTES_WITH_PARAMETER = frozenset(
+    attribute.value for attribute in PredefinedAttribute if attribute.AcceptsParameter
+)
+"""Designators of the predefined attributes, whose attribute name may have a parameter expression, in lower case."""
+
 
 @export
 def GetName(node: Iir) -> Name:
@@ -236,13 +242,23 @@ def GetName(node: Iir) -> Name:
         prefixName = GetName(nodes.Get_Prefix(node))
         return SelectedName(node, name, prefixName)
     elif kind == nodes.Iir_Kind.Parenthesis_Name:
-        prefixName = GetName(nodes.Get_Prefix(node))
+        prefixNode = nodes.Get_Prefix(node)
+        association = nodes.Get_Association_Chain(node)
+        if (
+            GetIirKindOfNode(prefixNode) == nodes.Iir_Kind.Attribute_Name
+            and GetNameOfNode(prefixNode).lower() in __ATTRIBUTES_WITH_PARAMETER
+            and GetIirKindOfNode(association) == nodes.Iir_Kind.Association_Element_By_Expression
+            and nodes.Get_Formal(association) == nodes.Null_Iir
+            and nodes.Get_Chain(association) == nodes.Null_Iir
+        ):
+            # The parser reads `m'range(2)` as a parenthesis name, whose prefix is the attribute name.
+            return GetAttributeNameFromNode(prefixNode, nodes.Get_Actual(association))
+
+        prefixName = GetName(prefixNode)
         associations = GetAssociations(node)
         return ParenthesisName(node, prefixName, associations)
     elif kind == nodes.Iir_Kind.Attribute_Name:
-        name = GetNameOfNode(node)
-        prefixName = GetName(nodes.Get_Prefix(node))
-        return AttributeName(node, name, prefixName)
+        return GetAttributeNameFromNode(node)
     elif kind == nodes.Iir_Kind.Selected_By_All_Name:
         prefixName = GetName(nodes.Get_Prefix(node))
         return AllName(node, prefixName)
@@ -298,6 +314,53 @@ def GetExternalNameFromNode(
     subtype = GetSubtypeIndicationFromNode(node, "external name", str(pathname))
 
     return nameClass(node, pathname, subtype)
+
+
+@export
+def GetAttributeNameFromNode(attributeNode: Iir, parameterNode: Iir = nodes.Null_Iir) -> AttributeName:
+    """
+    Translates an *attribute name* IIR node to an :class:`~pyVHDLModel.Name.AttributeName`.
+
+    The parser reads an attribute name with a parameter expression like ``m'range(2)`` as a parenthesis name, whose
+    prefix is the attribute name node, so the parameter's IIR node is given separately. A signature after the prefix
+    like ``f[integer return bit]'path_name`` is a child of the attribute name node.
+
+    :param attributeNode: The attribute name IIR node to translate.
+    :param parameterNode: Optional, the IIR node of the parameter expression. Default: ``Null_Iir``, no parameter.
+    :returns:             An attribute name object.
+    """
+    name = GetNameOfNode(attributeNode)
+    prefixName = GetName(nodes.Get_Prefix(attributeNode))
+
+    signatureNode = nodes.Get_Attribute_Signature(attributeNode)
+    signature = None if signatureNode == nodes.Null_Iir else GetSignatureFromNode(signatureNode)
+    parameter = None if parameterNode == nodes.Null_Iir else GetExpressionFromNode(parameterNode)
+
+    return AttributeName(attributeNode, name, prefixName, signature=signature, parameter=parameter)
+
+
+@export
+def GetSignatureFromNode(signatureNode: Iir) -> SubprogramSignature:
+    """
+    Translates a *signature* IIR node to a :class:`~pyVHDLModel.Subprogram.SubprogramSignature`.
+
+    A signature selects an overload of a subprogram or an enumeration literal, e.g. ``[integer return bit]`` of an alias
+    declaration or of an attribute name.
+
+    :param signatureNode: The signature IIR node to translate.
+    :returns:             A signature with the parameter and return type marks.
+    """
+    parameterTypes = [
+        SimpleSubtypeSymbol(typeMark, GetName(typeMark))
+        for typeMark in utils.flist_iter(nodes.Get_Type_Marks_List(signatureNode))
+    ]
+    returnTypeNode = nodes.Get_Return_Type_Mark(signatureNode)
+    if returnTypeNode == nodes.Null_Iir:
+        returnType = None
+    else:
+        returnType = SimpleSubtypeSymbol(returnTypeNode, GetName(returnTypeNode))
+
+    return SubprogramSignature(parameterTypes, returnType)
 
 
 @export
