@@ -191,7 +191,7 @@ jobs:
     needs:
       - Params
     with:
-      requirements:   mypy lxml
+      requirements:   mypy lxml!=6.2.1
       html_artifact: 'pyGHDL-typing-HTML'
 
   DocCoverage:
