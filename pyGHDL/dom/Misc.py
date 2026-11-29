@@ -42,7 +42,6 @@ from pyVHDLModel.Declaration import Alias as VHDLModel_Alias
 from pyVHDLModel.Subprogram import SubprogramSignature
 from pyVHDLModel.Symbol import Symbol, PossibleReference
 
-from pyGHDL.libghdl import utils
 from pyGHDL.libghdl._types import Iir
 from pyGHDL.libghdl.vhdl import nodes
 from pyGHDL.dom import DOMMixin
@@ -86,8 +85,8 @@ class Alias(VHDLModel_Alias, DOMMixin):
         :param aliasNode: The IIR node of the alias declaration.
         :returns:         The translated alias declaration.
         """
-        from pyGHDL.dom._Translate import GetName, GetSubtypeIndicationFromNode
-        from pyGHDL.dom.Symbol import Symbol as DOMSymbol, SimpleSubtypeSymbol
+        from pyGHDL.dom._Translate import GetName, GetSignatureFromNode, GetSubtypeIndicationFromNode
+        from pyGHDL.dom.Symbol import Symbol as DOMSymbol
 
         aliasName = GetDesignatorOfNode(aliasNode)
         documentation = GetDocumentationOfNode(aliasNode)
@@ -95,17 +94,7 @@ class Alias(VHDLModel_Alias, DOMMixin):
         signature = None
         nameNode = nodes.Get_Name(aliasNode)
         if GetIirKindOfNode(nameNode) == nodes.Iir_Kind.Signature:
-            parameterTypes = [
-                SimpleSubtypeSymbol(typeMark, GetName(typeMark))
-                for typeMark in utils.flist_iter(nodes.Get_Type_Marks_List(nameNode))
-            ]
-            returnTypeNode = nodes.Get_Return_Type_Mark(nameNode)
-            if returnTypeNode == nodes.Null_Iir:
-                returnType = None
-            else:
-                returnType = SimpleSubtypeSymbol(returnTypeNode, GetName(returnTypeNode))
-
-            signature = SubprogramSignature(parameterTypes, returnType)
+            signature = GetSignatureFromNode(nameNode)
             nameNode = nodes.Get_Signature_Prefix(nameNode)
 
         subtypeIndicationNode = nodes.Get_Subtype_Indication(aliasNode)
