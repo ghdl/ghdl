@@ -79,6 +79,7 @@ from pyGHDL.dom.Name import (
     SelectedName,
     AttributeName,
     ParenthesisName,
+    SlicedName,
     AllName,
     OpenName,
     DesignRootPathName,
@@ -220,6 +221,9 @@ __ATTRIBUTES_WITH_PARAMETER = frozenset(
 )
 """Designators of the predefined attributes, whose attribute name may have a parameter expression, in lower case."""
 
+__RANGE_ATTRIBUTES = frozenset((PredefinedAttribute.Range.value, PredefinedAttribute.ReverseRange.value))
+"""Designators of the predefined attributes denoting a range, in lower case."""
+
 
 @export
 def GetName(node: Iir) -> Name:
@@ -229,6 +233,11 @@ def GetName(node: Iir) -> Name:
     A name can be a *simple name* or complex name consisting of *selected*, *parenthesis*, *attribute*, ... *names*.
     Complex names are composed as a chain of name objects, which can be traversed using the
     :attr:`~pyVHDLModel.Name.Name.Prefix` property.
+
+    A parenthesis name with a single positional discrete range is a *sliced name*: a range expression
+    (``v(3 downto 0)``), a discrete subtype indication (``v(natural range 3 downto 0)``) or a range attribute name
+    (``v(r'range)``, ``v(m'reverse_range(2))``). Without semantic analysis, a name denoting a subtype (``v(byte)``)
+    can't be told from an index, so it stays a parenthesis name.
 
     :param node: The name IIR node to translate.
     :returns:    A name object.
@@ -245,14 +254,29 @@ def GetName(node: Iir) -> Name:
         prefixNode = nodes.Get_Prefix(node)
         association = nodes.Get_Association_Chain(node)
         if (
-            GetIirKindOfNode(prefixNode) == nodes.Iir_Kind.Attribute_Name
-            and GetNameOfNode(prefixNode).lower() in __ATTRIBUTES_WITH_PARAMETER
-            and GetIirKindOfNode(association) == nodes.Iir_Kind.Association_Element_By_Expression
+            GetIirKindOfNode(association) == nodes.Iir_Kind.Association_Element_By_Expression
             and nodes.Get_Formal(association) == nodes.Null_Iir
             and nodes.Get_Chain(association) == nodes.Null_Iir
         ):
-            # The parser reads `m'range(2)` as a parenthesis name, whose prefix is the attribute name.
-            return GetAttributeNameFromNode(prefixNode, nodes.Get_Actual(association))
+            actual = nodes.Get_Actual(association)
+            actualKind = GetIirKindOfNode(actual)
+            # A range attribute name with a parameter like `m'range(2)` is a parenthesis name too.
+            rangeNode = nodes.Get_Prefix(actual) if actualKind == nodes.Iir_Kind.Parenthesis_Name else actual
+            if (
+                GetIirKindOfNode(prefixNode) == nodes.Iir_Kind.Attribute_Name
+                and GetNameOfNode(prefixNode).lower() in __ATTRIBUTES_WITH_PARAMETER
+            ):
+                # The parser reads `m'range(2)` as a parenthesis name, whose prefix is the attribute name.
+                return GetAttributeNameFromNode(prefixNode, actual)
+            elif (
+                actualKind == nodes.Iir_Kind.Range_Expression
+                or actualKind == nodes.Iir_Kind.Subtype_Definition
+                or (
+                    GetIirKindOfNode(rangeNode) == nodes.Iir_Kind.Attribute_Name
+                    and GetNameOfNode(rangeNode).lower() in __RANGE_ATTRIBUTES
+                )
+            ):
+                return SlicedName(node, GetName(prefixNode), GetDiscreteRangeFromNode(actual, "slice name"))
 
         prefixName = GetName(prefixNode)
         associations = GetAssociations(node)
@@ -909,8 +933,8 @@ def GetDiscreteRangeFromNode(discreteRangeNode: Iir, entity: str) -> Range:
     Everything but the explicit-bounds form becomes a
     :class:`~pyVHDLModel.Base.RangeFromName` wrapping the referenced symbol.
 
-    Shared by :vhdlkw:`for..loop` statements, :vhdlkw:`for..generate` statements and aggregate choices, which
-    all use the same VHDL ``discrete_range`` grammar rule.
+    Shared by :vhdlkw:`for..loop` statements, :vhdlkw:`for..generate` statements, aggregate choices and slice names,
+    which all use the same VHDL ``discrete_range`` grammar rule.
 
     :param discreteRangeNode: The IIR node representing a discrete range.
     :param entity:            The construct the discrete range appears in (e.g. :vhdlkw:`for..loop`). Used in exception messages.
