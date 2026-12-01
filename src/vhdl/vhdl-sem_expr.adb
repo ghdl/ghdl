@@ -402,6 +402,7 @@ package body Vhdl.Sem_Expr is
            | Iir_Kind_Library_Clause
            | Iir_Kind_Component_Declaration
            | Iir_Kind_Procedure_Declaration
+           | Iir_Kind_Interface_Procedure_Declaration
            | Iir_Kind_Range_Array_Attribute
            | Iir_Kind_Reverse_Range_Array_Attribute
            | Iir_Kind_Base_Attribute
@@ -414,7 +415,8 @@ package body Vhdl.Sem_Expr is
            | Iir_Kind_Interface_Terminal_Declaration
            | Iir_Kind_Terminal_Declaration =>
             return False;
-         when Iir_Kind_Function_Declaration =>
+         when Iir_Kind_Function_Declaration
+           | Iir_Kind_Interface_Function_Declaration =>
             return True;
          when Iir_Kind_Overload_List =>
             return True;
