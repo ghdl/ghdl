@@ -370,7 +370,7 @@ package body Synth.Vhdl_Oper is
       N : Net;
    begin
       L1 := Synth_Sresize (Ctxt, Left, Right.Typ.W, Expr);
-      N := Build_Dyadic (Ctxt, Id, R, L1);
+      N := Build_Dyadic (Ctxt, Id, L1, R);
       Set_Location (N, Expr);
       return Create_Value_Net (N, Create_Res_Bound (Right));
    end Synth_Dyadic_Int_Sgn;
