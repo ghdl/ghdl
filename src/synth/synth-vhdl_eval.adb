@@ -3450,9 +3450,17 @@ package body Synth.Vhdl_Eval is
             declare
                function Fmod (L, R : Fp64) return Fp64;
                pragma Import (C, Fmod);
+               Y, Res : Fp64;
             begin
-               return Create_Memory_Fp64
-                 (Fmod (Read_Fp64 (Param1), Read_Fp64 (Param2)), Res_Typ);
+               --  IEEE 1076.2
+               --  X mod Y = X - Y * FLOOR(X / Y)
+               --  The result has the sign of Y.
+               Y := Read_Fp64 (Param2);
+               Res := Fmod (Read_Fp64 (Param1), Y);
+               if Res /= 0.0 and (Res < 0.0) /= (Y < 0.0) then
+                  Res := Res + Y;
+               end if;
+               return Create_Memory_Fp64 (Res, Res_Typ);
             end;
 
          when Iir_Predefined_Ieee_Math_Real_Sign =>
