@@ -232,23 +232,6 @@ grt_save_backtrace (struct backtrace_addrs *bt, int skip)
   get_bt_from_context (bt, &ctxt, skip + 1);
 }
 
-#include <math.h>
-
-double acosh (double x)
-{
-  return log (x + sqrt (x*x - 1));
-}
-
-double asinh (double x)
-{
-  return log (x + sqrt (x*x + 1));
-}
-
-double atanh (double x)
-{
-  return log ((1 + x) / (1 - x)) / 2;
-}
-
 #ifndef WITH_GNAT_RUN_TIME
 void __gnat_raise_storage_error(void)
 {
