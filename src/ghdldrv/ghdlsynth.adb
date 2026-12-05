@@ -206,6 +206,8 @@ package body Ghdlsynth is
          Flag_Debug_Elaborate := True;
       elsif Option = "-de" then
          Flag_Debug_Noexpand := True;
+      elsif Option = "-dp" then
+         Flag_Debug_Noport := True;
       elsif Option = "-dn" then
          Flag_Debug_Nonull := True;
       elsif Option = "-ds" then
