@@ -682,6 +682,7 @@ VHDLLIB_SUBDIRS= \
   src/ieee/v87 \
   src/ieee/v93 \
   src/ieee2008 \
+  src/openieee \
   src/std \
   src/std/v87 \
   src/std/v93 \

@@ -66,20 +66,18 @@ IEEE_SRCS := \
   numeric_std.vhdl \
   numeric_std-body.vhdl
 
+# Use math_real from openieee for better results.
 MATH_SRCS := \
-  math_real.vhdl \
-  math_real-body.vhdl \
-  math_complex.vhdl \
-  math_complex-body.vhdl
+  openieee/math_real.vhdl \
+  openieee/math_real-body.vhdl \
+  ieee/math_complex.vhdl \
+  ieee/math_complex-body.vhdl
 
 IEEE08_BSRCS := \
+  $(MATH_SRCS) \
   ieee2008/std_logic_1164.vhdl \
   ieee2008/std_logic_1164-body.vhdl \
   ieee2008/std_logic_textio.vhdl \
-  ieee2008/math_real.vhdl \
-  ieee2008/math_real-body.vhdl \
-  ieee2008/math_complex.vhdl \
-  ieee2008/math_complex-body.vhdl \
   ieee2008/numeric_bit.vhdl \
   ieee2008/numeric_bit-body.vhdl \
   ieee2008/numeric_bit_unsigned.vhdl \
@@ -100,8 +98,8 @@ IEEE08_BSRCS := \
   $(UPF_SRCS)
 
 IEEE87_BSRCS := $(addprefix ieee/v87/,$(IEEE_SRCS)) $(UPF_SRCS)
-IEEE93_BSRCS := $(addprefix ieee/v93/,$(IEEE_SRCS)) $(addprefix ieee/,$(MATH_SRCS)) $(UPF_SRCS)
-IEEE19_BSRCS := $(IEEE08_BSRCS)
+IEEE93_BSRCS := $(addprefix ieee/v93/,$(IEEE_SRCS)) $(MATH_SRCS) $(UPF_SRCS)
+IEEE19_BSRCS := $(IEEE08_BSRCS) $(MATH_SRCS)
 
 VITAL95_BSRCS :=
 VITAL2000_BSRCS :=
@@ -251,6 +249,9 @@ $(LIBDST_DIR)/src/upf/%.vhdl: $(LIBSRC_DIR)/upf/%.vhdl
 	$(CP) $< $@
 
 $(LIBDST_DIR)/src/ieee/%.vhdl: $(LIBSRC_DIR)/ieee/%.vhdl
+	$(CP) $< $@
+
+$(LIBDST_DIR)/src/openieee/%.vhdl: $(LIBSRC_DIR)/openieee/%.vhdl
 	$(CP) $< $@
 
 $(LIBDST_DIR)/src/vital2000/%.vhdl: $(LIBSRC_DIR)/vital2000/%.vhdl
