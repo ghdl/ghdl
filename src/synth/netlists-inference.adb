@@ -988,6 +988,10 @@ package body Netlists.Inference is
       Res_Off := Off;
 
       --  Skip extract (if any).
+      --  An extract before the loop means only a part of the memoryzing
+      --   element is used (the other part can be later overwritten).
+      --  An extract at the end of the loop is expected when the memoryzing
+      --   element is only for a part of a signal.
       if Get_Id (Inst) = Id_Extract then
          declare
             E_Src : constant Net := Get_Input_Net (Inst, 0);
@@ -1016,9 +1020,18 @@ package body Netlists.Inference is
             Dist0, Dist1 : Integer;
          begin
             if Has_Clock (Get_Driver (Get_Mux2_Sel (Inst))) then
-               --  Mux selected by a clock, stop here.
-               Res := Inst;
-               Dist := 1;
+               --  Mux selected by a clock, simply check this is really
+               --  a memorizing element (ie, there is a loop).
+               Find_Longest_Loop
+                 (Get_Driver (Get_Mux2_I0 (Inst)), Prev_Val, Res_Off,
+                 Res0, Res_Off0, Dist0);
+               if Dist0 >= 0 then
+                  Res := Inst;
+                  Dist := 1;
+               else
+                  Res := No_Instance;
+                  Dist := -1;
+               end if;
             else
                --  Get the minimum of both paths.
                Find_Longest_Loop
@@ -1342,20 +1355,27 @@ package body Netlists.Inference is
       Connect (Port, Res);
    end Infere_On_Port;
 
+   --  INST is a signal (or similar, like a port).
+   --  Try to infere on that signal.
    procedure Infere_On_Signal (Ctxt : Context_Acc; Inst : Instance)
    is
       Outp : constant Net := Get_Output (Inst, 0);
+      --  Input of the signal
       Inpp : constant Input := Get_Input (Inst, 0);
+      --  Driver for the input
       Inpd : constant Net := Get_Driver (Inpp);
       Drv : Instance;
    begin
       if Inpd = No_Net then
+         --  Signal not driven.
          return;
       end if;
 
+      --  Instance driving the signal.
       Drv := Get_Net_Parent (Inpd);
       case Get_Id (Drv) is
          when Id_Mem_Multiport =>
+            --  So, multiple driver.
             Infere_On_Port (Ctxt, Get_Input (Drv, 0), 0, Outp, Inst);
             Infere_On_Port (Ctxt, Get_Input (Drv, 1), 0, Outp, Inst);
          when Concat_Module_Id =>
