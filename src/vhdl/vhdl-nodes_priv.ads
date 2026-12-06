@@ -18,7 +18,7 @@ with Types; use Types;
 package Vhdl.Nodes_Priv is
    pragma Preelaborate (Vhdl.Nodes_Priv);
 
-   type Node_Type is new Int32;
+   type Node_Type is new Nat32;
    for Node_Type'Size use 32;
 
    Null_Node : constant Node_Type := 0;

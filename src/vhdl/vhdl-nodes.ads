@@ -8874,7 +8874,7 @@ package Vhdl.Nodes is
    --  Hash of a subprogram profile.
    --  This is used to speed up subprogram profile comparison, which is very
    --  often used by overload.
-   --  Field: Field4 (pos)
+   --  Field: Field4 (uc)
    function Get_Subprogram_Hash (Target : Iir) return Iir_Int32;
    procedure Set_Subprogram_Hash (Target : Iir; Val : Iir_Int32);
    pragma Inline (Get_Subprogram_Hash);

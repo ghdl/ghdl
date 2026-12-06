@@ -16,9 +16,9 @@
 with Types; use Types;
 
 generic
-   type El_Type is range <>;
+   type El_Type is (<>);
 package Flists is
-   type Flist_Type is new Int32;
+   type Flist_Type is new Nat32;
    for Flist_Type'Size use 32;
 
    --  Non-existing flist.

@@ -16,7 +16,7 @@
 with Types; use Types;
 
 generic
-   type El_Type is range <>;
+   type El_Type is (<>);
 package Lists is
    type List_Type is new Nat32;
    for List_Type'Size use 32;

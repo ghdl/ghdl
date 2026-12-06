@@ -54,7 +54,7 @@ package body Flists is
    --  first element of the list.
    function Free_Next (Flist : Flist_Type) return Flist_Type is
    begin
-      return Flist_Type (Els.Table (Flistt.Table (Flist).Els));
+      return El_Type'Pos (Els.Table (Flistt.Table (Flist).Els));
    end Free_Next;
 
    function Create_Flist (Len : Natural) return Flist_Type
@@ -76,7 +76,8 @@ package body Flists is
             if Prev = Null_Flist then
                Free_Flists (Free_Flists'Last) := Next;
             else
-               Els.Table (Flistt.Table (Prev).Els) := El_Type (Next);
+               Els.Table (Flistt.Table (Prev).Els) :=
+                 El_Type'Val (Flist_Type'Pos (Next));
             end if;
          end if;
       else
@@ -103,7 +104,8 @@ package body Flists is
       declare
          Idx : constant El_Index_Type := Flistt.Table (Res).Els;
       begin
-         Els.Table (Idx .. Idx + El_Index_Type (Len) - 1) := (others => 0);
+         Els.Table (Idx .. Idx + El_Index_Type (Len) - 1) :=
+           (others => El_Type'Val (0));
       end;
 
       return Res;
@@ -119,7 +121,8 @@ package body Flists is
          Prev := Free_Flists (Free_Flists'Last);
          Free_Flists (Free_Flists'Last) := Flist;
 
-         Els.Table (Flistt.Table (Flist).Els) := El_Type (Prev);
+         Els.Table (Flistt.Table (Flist).Els) :=
+           El_Type'Val (Flist_Type'Pos (Prev));
       else
          Prev := Free_Flists (Len);
          Free_Flists (Len) := Flist;

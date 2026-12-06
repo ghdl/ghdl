@@ -3354,7 +3354,7 @@ package body Vhdl.Nodes is
       pragma Assert (Target /= Null_Iir);
       pragma Assert (Has_Subprogram_Hash (Get_Kind (Target)),
                      "no field Subprogram_Hash");
-      return Iir_Int32'Val (Get_Field4 (Target));
+      return Iir_To_Iir_Int32 (Get_Field4 (Target));
    end Get_Subprogram_Hash;
 
    procedure Set_Subprogram_Hash (Target : Iir; Val : Iir_Int32) is
@@ -3362,7 +3362,7 @@ package body Vhdl.Nodes is
       pragma Assert (Target /= Null_Iir);
       pragma Assert (Has_Subprogram_Hash (Get_Kind (Target)),
                      "no field Subprogram_Hash");
-      Set_Field4 (Target, Iir_Int32'Pos (Val));
+      Set_Field4 (Target, Iir_Int32_To_Iir (Val));
    end Set_Subprogram_Hash;
 
    function Get_Impure_Depth (Target : Iir) return Iir_Int32 is
