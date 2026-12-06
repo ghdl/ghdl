@@ -45,8 +45,15 @@ package body Vhdl.Sem_Inst is
    --  The origin of Nat1 is Nat and this is true forever.  During
    --  instantiation, the instance of Nat is Nat1, so that the type of N will
    --  be set to Nat1.
+   type Origin_Node is record
+      N : Nat32;
+      Is_Inst : Boolean;
+   end record;
+   pragma Pack (Origin_Node);
+   for Origin_Node'Size use 32;
+
    package Origin_Table is new Tables
-     (Table_Component_Type => Iir,
+     (Table_Component_Type => Origin_Node,
       Table_Index_Type => Iir,
       Table_Low_Bound => 2,
       Table_Initial => 1024);
@@ -59,7 +66,8 @@ package body Vhdl.Sem_Inst is
    begin
       if El < Last then
          Origin_Table.Set_Last (Last);
-         Origin_Table.Table (El + 1 .. Last) := (others => Null_Iir);
+         Origin_Table.Table (El + 1 .. Last) :=
+           (others => (Nat32 (Null_Iir), False));
       end if;
    end Expand_Origin_Table;
 
@@ -68,12 +76,16 @@ package body Vhdl.Sem_Inst is
    is
       --  Make the '<=' operator visible.
       use Vhdl.Nodes_Priv;
+      R : Origin_Node;
    begin
       if N <= Origin_Table.Last then
-         return Origin_Table.Table (N);
-      else
-         return Null_Iir;
+         R := Origin_Table.Table (N);
+         if not R.Is_Inst then
+            return Iir (R.N);
+         end if;
       end if;
+
+      return Null_Iir;
    end Get_Origin;
 
    --  This is the private function: the table *must* have been extended.
@@ -81,9 +93,15 @@ package body Vhdl.Sem_Inst is
    is
       --  Make '<=' operator visible for the assert.
       use Vhdl.Nodes_Priv;
+      R : Origin_Node;
    begin
       pragma Assert (N <= Origin_Table.Last);
-      return Origin_Table.Table (N);
+      R := Origin_Table.Table (N);
+      if R.Is_Inst then
+         return Iir (R.N);
+      else
+         return Null_Iir;
+      end if;
    end Get_Instance;
 
    procedure Set_Origin (N : Iir; Orig : Iir) is
@@ -92,8 +110,8 @@ package body Vhdl.Sem_Inst is
       Expand_Origin_Table;
 
       pragma Assert (Orig = Null_Iir
-                       or else Origin_Table.Table (N) = Null_Iir);
-      Origin_Table.Table (N) := Orig;
+                       or else Iir (Origin_Table.Table (N).N) = Null_Iir);
+      Origin_Table.Table (N) := (Nat32 (Orig), False);
    end Set_Origin;
 
    type Instance_Entry_Type is record
@@ -101,7 +119,7 @@ package body Vhdl.Sem_Inst is
       N : Iir;
 
       --  Old value in Origin_Table.
-      Old_Origin : Iir;
+      Old_Origin : Origin_Node;
    end record;
 
    type Instance_Index_Type is new Natural;
@@ -135,7 +153,7 @@ package body Vhdl.Sem_Inst is
                               Old_Origin => Origin_Table.Table (Orig)));
 
       --  Set the entry.
-      Origin_Table.Table (Orig) := N;
+      Origin_Table.Table (Orig) := (Nat32 (N), True);
    end Set_Instance;
 
    procedure Restore_Origin (Mark : Instance_Index_Type) is
@@ -1235,7 +1253,7 @@ package body Vhdl.Sem_Inst is
       Expand_Origin_Table;
 
       --  For Parent: the instance of PKG is INST.
-      Set_Origin (Subprg, Inst);
+      Set_Instance (Subprg, Inst);
 
       --  Manually instantiate the package declaration.
       Set_Generic_Chain
@@ -1250,8 +1268,6 @@ package body Vhdl.Sem_Inst is
       Set_Interface_Declaration_Chain
         (Inst,
          Instantiate_Iir_Chain (Get_Interface_Declaration_Chain (Subprg)));
-
-      Set_Origin (Subprg, Null_Iir);
 
       Instance_File := Prev_Instance_File;
       Restore_Origin (Mark);
@@ -1272,7 +1288,7 @@ package body Vhdl.Sem_Inst is
       Expand_Origin_Table;
 
       --  For Parent: the instance of PKG is INST.
-      Set_Origin (Pkg, Inter);
+      Set_Instance (Pkg, Inter);
 
       Is_Within_Shared_Instance := not Get_Macro_Expand_Flag (Pkg);
 
@@ -1286,8 +1302,6 @@ package body Vhdl.Sem_Inst is
       Set_Attribute_Value_Chain
         (Inter, Instantiate_Iir (Get_Attribute_Value_Chain (Pkg), True));
       Instantiate_Attribute_Value_Chain (Inter);
-
-      Set_Origin (Pkg, Null_Iir);
 
       Instance_File := Prev_Instance_File;
       Restore_Origin (Mark);
@@ -1572,7 +1586,6 @@ package body Vhdl.Sem_Inst is
       Prev_Instance_File : constant Source_File_Entry := Instance_File;
       Mark : constant Instance_Index_Type := Prev_Instance_Table.Last;
       Kind : constant Iir_Kind := Get_Kind (Comp);
-      Prev_Orig : Iir;
       Inst : Iir;
    begin
       --  Create the component/entity.
@@ -1587,8 +1600,7 @@ package body Vhdl.Sem_Inst is
       Set_Origin (Inst, Comp);
 
       --  For Parent: the instance of PKG is INST.
-      Prev_Orig := Get_Origin (Comp);
-      Set_Origin (Comp, Inst);
+      Set_Instance (Comp, Inst);
 
       --  Instantiate generics
       Set_Generic_Chain
@@ -1613,8 +1625,6 @@ package body Vhdl.Sem_Inst is
       end if;
 
       Set_Macro_Expand_Flag (Inst, Get_Macro_Expand_Flag (Comp));
-
-      Set_Origin (Comp, Prev_Orig);
 
       Instance_File := Prev_Instance_File;
       Restore_Origin (Mark);
