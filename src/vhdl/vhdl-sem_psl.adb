@@ -583,6 +583,7 @@ package body Vhdl.Sem_Psl is
             case Get_Kind (Res) is
                when N_Sequence_Instance
                  | N_Endpoint_Instance
+                 | N_Sequence_Parameter
                  | N_Boolean_Parameter
                  | N_Booleans =>
                   null;
