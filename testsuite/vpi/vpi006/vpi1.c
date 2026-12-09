@@ -21,11 +21,22 @@ vpi_proc (s_cb_data *cb)
   char          *name;
   int            i;
 
-  /* Find the (unique?) top-level module and the one inside it. */
+  /* Find the unique top-level instance. */
 
-  iter = vpi_iterate(vpiModule, NULL);
+  iter = vpi_iterate(vpiInstance, NULL);
+  if (iter == NULL) {
+    vpi_printf("Error: no top-level instance iterator.\n");
+    return 0;
+  }
   top = vpi_scan(iter);
-  vpi_free_object(iter);
+  if (top == NULL || vpi_get(vpiType, top) != vpiModule) {
+    vpi_printf("Error: expected a module as the top-level instance.\n");
+    return 0;
+  }
+  if (vpi_scan(iter) != NULL) {
+    vpi_printf("Error: found another top-level instance.\n");
+    return 0;
+  }
   vpi_printf("Top %s\n", vpi_get_str(vpiName, top));
 
   /* Get the ports. */

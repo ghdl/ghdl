@@ -218,6 +218,8 @@ package body Grt.Vpi is
 
          when vpiModule =>
             Trace ("vpiModule");
+         when vpiInstance =>
+            Trace ("vpiInstance");
          when vpiNet =>
             Trace ("vpiNet");
          when vpiNetArray =>
@@ -443,11 +445,14 @@ package body Grt.Vpi is
             | vpiParameter
             | vpiConstant =>
             Rel := VhpiDecls;
-         when vpiModule =>
+         when vpiModule
+            | vpiInstance =>
             if Ref = null then
                Res := new struct_vpiHandle (vpiModule);
                Get_Root_Inst (Res.Ref);
                return Res;
+            elsif aType = vpiInstance then
+               return null;
             else
                Rel := VhpiInternalRegions;
             end if;
