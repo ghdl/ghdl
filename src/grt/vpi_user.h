@@ -266,6 +266,7 @@ typedef PLI_UINT32 *vpiHandle;
 #define vpiExpr              102   /* connected expression */
 #define vpiPrimitive         103   /* primitive (gate, switch, UDP) */
 #define vpiStmt              104   /* statement in process or task */
+#define vpiInstance          745   /* module, interface or program instance */
 
 /************************ methods added with 1364-2001 ************************/
 
