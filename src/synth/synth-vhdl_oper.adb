@@ -97,6 +97,32 @@ package body Synth.Vhdl_Oper is
       end if;
    end Synth_Resize;
 
+   --  With semantic from numeric_std.resize:
+   --  The sign of the result (the MSB) is the sign of VAL (MSB too).
+   function Synth_Numeric_Std_Resize (Ctxt : Context_Acc;
+                                      Val : Valtyp;
+                                      W : Width;
+                                      Loc : Node) return Valtyp
+   is
+      L : constant Location_Type := Get_Location (Loc);
+      V : Net;
+      Vw : Width;
+      Res : Net;
+   begin
+      V := Get_Net (Ctxt, Val);
+      Vw := Get_Width (V);
+      if W >= Vw or else W = 0 then
+         --  Extension is strait-forward.
+         Res := Build2_Sresize (Ctxt, V, W, L);
+      else
+         Res := Build2_Concat2 (Ctxt,
+                                Build2_Extract (Ctxt, V, Vw - 1, 1, L),
+                                Build2_Extract (Ctxt, V, 0, W - 1, L));
+      end if;
+      return Create_Value_Net
+        (Res, Create_Vec_Type_By_Length (W, Logic_Type));
+   end Synth_Numeric_Std_Resize;
+
    function Synth_Bit_Eq_Const
      (Ctxt : Context_Acc; Cst : Valtyp; Expr : Valtyp; Loc : Node)
      return Valtyp
@@ -2128,8 +2154,7 @@ package body Synth.Vhdl_Oper is
                                   W, Get_Location (Expr)),
                   Create_Vec_Type_By_Length (W, Logic_Type));
             end;
-         when Iir_Predefined_Ieee_Numeric_Std_Resize_Sgn_Nat
-            | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Vector_Sgn
+         when Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Vector_Sgn
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Unsigned_Sgn
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Signed_Sgn
             | Iir_Predefined_Ieee_Std_Logic_Arith_Sxt =>
@@ -2141,11 +2166,20 @@ package body Synth.Vhdl_Oper is
             end if;
             return Synth_Resize
               (Ctxt, L, Uns32 (Read_Discrete (R)), True, Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Resize_Sgn_Nat =>
+            if not Is_Static (R.Val) then
+               Error_Msg_Synth
+                 (Get_Caller_Instance (Syn_Inst), Expr,
+                  "size must be constant");
+               return No_Valtyp;
+            end if;
+            return Synth_Numeric_Std_Resize
+              (Ctxt, L, Uns32 (Read_Discrete (R)), Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Resize_Sgn_Sgn =>
             declare
                B : constant Bound_Type := Get_Array_Bound (R.Typ);
             begin
-               return Synth_Resize (Ctxt, L, B.Len, True, Expr);
+               return Synth_Numeric_Std_Resize (Ctxt, L, B.Len, Expr);
             end;
          when Iir_Predefined_Ieee_Numeric_Std_Shf_Left_Uns_Nat
             | Iir_Predefined_Ieee_Numeric_Std_Shf_Left_Sgn_Nat

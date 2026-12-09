@@ -993,6 +993,7 @@ package body Synth.Ieee.Numeric_Std is
       end if;
 
       if Signed and then Old_Size > 0 then
+         --  Read the MSB, and write it.
          Pad := Read_Std_Logic (Val.Mem, 0);
          Write_Std_Logic (Dest.Mem, 0, Pad);
          L := Size - 1;
