@@ -463,6 +463,14 @@ package body Vhdl.Sem_Psl is
                Expr := Get_HDL_Node (N);
                Expr := Sem_Expression_Wildcard
                  (Expr, Wildcard_Any_Integer_Type);
+               if Sem_Names.Is_Overload_List (Get_Type (Expr)) then
+                  --  Resolve operators between universal integer literals.
+                  Expr := Sem_Expression
+                    (Expr, Universal_Integer_Type_Definition);
+                  if Expr = Null_Iir then
+                     return N;
+                  end if;
+               end if;
                Expr := Eval_Expr (Expr);
                Set_HDL_Node (N, Expr);
 
@@ -568,6 +576,7 @@ package body Vhdl.Sem_Psl is
             return Seq;
          when N_Equal_Repeat_Seq
             | N_Goto_Repeat_Seq =>
+            Sem_Range (Seq);
             Res := Get_Boolean (Seq);
             if Res /= Null_PSL_Node then
                Res := Sem_Boolean (Res);
@@ -638,6 +647,7 @@ package body Vhdl.Sem_Psl is
             declare
                B : PSL_Node;
             begin
+               Sem_Range (Prop);
                B := Get_Boolean (Prop);
                B := Sem_Boolean (B);
                Set_Boolean (Prop, B);

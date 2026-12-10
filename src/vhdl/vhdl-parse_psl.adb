@@ -49,32 +49,38 @@ package body Vhdl.Parse_Psl is
       return Res;
    end Create_Node_Loc;
 
+   --  Parse a bound, retaining PSL's representation for a bare integer.
    function Parse_Number return Node
    is
+      use Vhdl.Nodes;
+      Literal_Start : constant Boolean := Current_Token = Tok_Integer;
       V : Int64;
       Expr : Vhdl_Node;
-      Res : Node;
+      Res : PSL_Node;
    begin
-      if Current_Token = Tok_Integer then
-         Res := Create_Node_Loc (N_Number);
-         --  FIXME: handle overflow.
-         V := Current_Iir_Int64;
-         if V > Int64 (Uns32'Last) then
-            Error_Msg_Parse ("number if too large");
-            V := Int64 (Uns32'Last);
-         end if;
-         Set_Value (Res, Uns32 (V));
-         Scan;
-         return Res;
-      elsif Current_Token = Tok_Inf then
+      if Current_Token = Tok_Inf then
          Res := Create_Node_Loc (N_Inf);
          Scan;
          return Res;
-      else
-         Expr := Vhdl.Parse.Parse_Expression;
-         Res := Vhdl_To_Psl (Expr);
+      end if;
+
+      Expr := Vhdl.Parse.Parse_Expression;
+      if Literal_Start and then Expr /= Null_Iir
+        and then Get_Kind (Expr) = Iir_Kind_Integer_Literal
+      then
+         V := Get_Value (Expr);
+         Res := Create_Node (N_Number);
+         Set_Location (Res, Get_Location (Expr));
+         if V > Int64 (Uns32'Last) then
+            Error_Msg_Parse (Get_Location (Expr), "number is too large");
+            V := Int64 (Uns32'Last);
+         end if;
+         Set_Value (Res, Uns32 (V));
+         Free_Iir (Expr);
          return Res;
       end if;
+
+      return Vhdl_To_Psl (Expr);
    end Parse_Number;
 
    procedure Check_Positive_Count (N : Node)
