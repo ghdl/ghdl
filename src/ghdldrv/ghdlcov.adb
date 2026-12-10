@@ -368,7 +368,8 @@ package body Ghdlcov is
          Scan_Expect (Tok_Colon);
          Scan_Expect (Tok_Number);
          L (Lineno).Coverage := True;
-         L (Lineno).Covered := Get_Number = 1;
+         --  Merge with the results of the previous files.
+         L (Lineno).Covered := L (Lineno).Covered or Get_Number = 1;
          Tok := Scan;
          exit when Tok = Tok_Rcurl;
          Expect (Tok, Tok_Comma);
