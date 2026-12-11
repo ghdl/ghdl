@@ -558,6 +558,8 @@ package body Vhdl.Parse_Psl is
             then
                Res := Parse_Boolean_Rhs (Prio_Lowest, Res);
             end if;
+            --  Parentheses group a Boolean, not a braced SERE.
+            Res := Parse_Boolean_Repeated_Sequence (Res);
          when Tok_Brack_Plus_Brack =>
             Res := Create_Node_Loc (N_Plus_Repeat_Seq);
             Scan;
