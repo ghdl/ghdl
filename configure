@@ -28,10 +28,7 @@ backend_version="none"
 CC=${CC:-gcc}
 CXX=${CXX:-clang++}
 AR=${AR:-ar}
-CFLAGS=${CFLAGS:--g -O}
-CXXFLAGS=${CXXFLAGS:--g -O}
 GNATMAKE=${GNATMAKE:-gnatmake}
-ADA_FLAGS=${ADA_FLAGS:--O}
 MAKE=${MAKE:-make}
 LDFLAGS=${LDFLAGS:-}
 LLVM_LDFLAGS=${LLVM_LDFLAGS:-'`$(LLVM_CONFIG) --ldflags --libs --system-libs`'}
@@ -59,6 +56,8 @@ EXEEXT=
 SOEXT=.so
 PIC_FLAGS=-fPIC
 
+enable_optimize=true
+enable_debug=true
 show_help=no
 progname=$0
 
@@ -136,6 +135,8 @@ for opt do
     --disable-libghdl)      enable_libghdl=false;;
     --enable-synth)         enable_synth=true;;
     --disable-synth)        enable_synth=false;;
+    --enable-optimize)      enable_optimize=true;;
+    --disable-optimize)     enable_optimize=false;;
     --default-pic)          default_pic=true;;
     --enable-coverage)      build_mode="coverage";;
     -h|-help|--help)        show_help=yes;;
@@ -176,6 +177,18 @@ GHDL libraries are installed in PREFIX/LIBGHDLDIR
 EOF
   exit 0
 fi
+
+# Default flags
+default_flags=""
+if test "$enable_optimize" = "true"; then
+    default_flags="-O"
+fi
+if test "$enable_debug" = "true"; then
+    default_flags="$default_flags -g"
+fi
+CFLAGS=${CFLAGS:-$default_flags}
+CXXFLAGS=${CXXFLAGS:-$default_flags}
+ADA_FLAGS=${ADA_FLAGS:-$default_flags}
 
 # Set abs_srcdir (absolute srcdir)
 case $srcdir in
