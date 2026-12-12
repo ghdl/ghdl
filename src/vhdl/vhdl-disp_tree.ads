@@ -22,6 +22,8 @@ package Vhdl.Disp_Tree is
    procedure Disp_Tree (Tree : Iir; Flat : Boolean := False);
 
    procedure Disp_Iir (N : Iir; Indent : Natural; Depth : Natural);
+   procedure Disp_Iir_List
+     (Tree_List : Iir_List; Tab : Natural; Depth : Natural);
 
    procedure Disp_Tree_For_Psl
      (N : Int32; Indent : Natural; Depth : Natural);
