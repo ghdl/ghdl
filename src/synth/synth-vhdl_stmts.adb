@@ -4641,6 +4641,16 @@ package body Synth.Vhdl_Stmts is
       Instance_Pool := Prev_Instance_Pool;
    end Synth_Block_Statement;
 
+   --  Be sure there is a net for state S of NFA state vector D_Arr.
+   procedure Force_Nfa_State_Net (Ctxt : Context_Acc;
+                                  D_Arr : Net_Array_Acc;
+                                  S: Int32) is
+   begin
+      if D_Arr (S) = No_Net then
+         D_Arr (S) := Build_Const_UB32 (Ctxt, 0, 1);
+      end if;
+   end Force_Nfa_State_Net;
+
    function Synth_Psl_NFA (Syn_Inst : Synth_Instance_Acc;
                            NFA : PSL.Types.PSL_NFA;
                            Nbr_States : Int32;
@@ -4659,6 +4669,7 @@ package body Synth.Vhdl_Stmts is
       D_Arr : Net_Array_Acc;
       N : Net;
       Res : Net;
+      Active : NFA_State;
    begin
       D_Arr := new Net_Array'(0 .. Nbr_States - 1 => No_Net);
 
@@ -4718,13 +4729,15 @@ package body Synth.Vhdl_Stmts is
       end loop;
 
       --  Maybe there is no edge to the first state (common for restrict).
-      if D_Arr (0) = No_Net then
-         D_Arr (0) := Build_Const_UB32 (Ctxt, 0, 1);
-      end if;
+      Force_Nfa_State_Net (Ctxt, D_Arr, 0);
 
       --  Maybe there is no edge to the final state.
-      if D_Arr (Nbr_States - 1) = No_Net then
-         D_Arr (Nbr_States - 1) := Build_Const_UB32 (Ctxt, 0, 1);
+      Force_Nfa_State_Net (Ctxt, D_Arr, Nbr_States - 1);
+
+      --  Maybe there is no edge for the active state (useless property)
+      Active := Get_Active_State (NFA);
+      if Active /= No_State then
+         Force_Nfa_State_Net (Ctxt, D_Arr, Get_State_Label (Active));
       end if;
 
       Res := Build2_Concat (Ctxt, D_Arr.all, +Loc);
