@@ -159,6 +159,22 @@ package body Netlists.Utils is
                Res := Shift_Right_Arithmetic (Res, 64 - Wd);
                return Res;
             end;
+         when Id_Const_Bit =>
+            declare
+               Wd : constant Natural := Natural (Get_Width (N));
+               Res : Uns64;
+               V : Uns32;
+            begin
+               Res := 0;
+               for I in 0 .. (Wd - 1) / 32 loop
+                  V := Get_Param_Uns32 (Inst, Param_Idx (I));
+                  if V /= 0 and I >= 2 then
+                     raise Internal_Error;
+                  end if;
+                  Res := Res or Shift_Left (Uns64 (V), 32 * I);
+               end loop;
+               return Res;
+            end;
          when others =>
             if Get_Width (N) = 0 then
                return 0;

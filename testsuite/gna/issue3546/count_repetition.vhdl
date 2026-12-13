@@ -2,7 +2,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 
 entity repetition_count is
---  generic (Count_g : positive := 4);
+  -- generic (Count_g : positive := 4);
   port (Clk, A, B : in std_logic);
 end entity;
 
