@@ -359,6 +359,14 @@ package body Netlists.Disp_Verilog is
             Drv_Inst := Get_Net_Parent (Drv);
             if Get_Id (Drv_Inst) in Constant_Module_Id then
                Disp_Constant_Inline (Drv_Inst);
+            elsif Get_Id (Drv_Inst) = Id_Extract
+              and then Idx < Max_Idx
+              and then Get_Inout_Flag (Imod, Idx)
+            then
+               --  An inout port must be connected to the net itself:
+               --  through a wire assigned from the slice, the values driven
+               --  by the instance would not reach the net.
+               Disp_Extract (Drv_Inst);
             else
                Disp_Net_Name (Drv);
             end if;
