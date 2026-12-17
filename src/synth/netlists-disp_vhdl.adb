@@ -303,7 +303,8 @@ package body Netlists.Disp_Vhdl is
       end loop;
    end Disp_Instance_Input_Concat;
 
-   procedure Disp_Instance_Input_Assoc (Inp : Input; Inp_Name : Sname)
+   procedure Disp_Instance_Input_Assoc
+     (Inp : Input; Inp_Name : Sname; Is_Inout : Boolean)
    is
       Drv : constant Net := Get_Driver (Inp);
       Drv_Inst : Instance;
@@ -327,6 +328,11 @@ package body Netlists.Disp_Vhdl is
          Drv_Inst := Get_Net_Parent (Drv);
          if Get_Id (Drv_Inst) in Constant_Module_Id then
             Disp_Constant_Inline (Drv_Inst);
+         elsif Is_Inout and then Get_Id (Drv_Inst) = Id_Extract then
+            --  An inout port must be associated with the signal itself:
+            --  through a signal assigned from the slice, the values driven
+            --  by the instance would not reach the signal.
+            Disp_Extract (Drv_Inst);
          else
             Disp_Net_Name (Drv);
          end if;
@@ -342,6 +348,7 @@ package body Netlists.Disp_Vhdl is
       Has_Ports : constant Boolean := Max_Inp_Idx + Max_Out_Idx > 0;
       Idx : Port_Idx;
       Name : Sname;
+      Is_Inout : Boolean;
       First : Boolean;
       Param : Param_Desc;
    begin
@@ -413,10 +420,12 @@ package body Netlists.Disp_Vhdl is
             end if;
             if Idx < Max_Inp_Idx then
                Name := Get_Input_Desc (Imod, Idx).Name;
+               Is_Inout := Get_Inout_Flag (Imod, Idx);
             else
                Name := No_Sname;
+               Is_Inout := False;
             end if;
-            Disp_Instance_Input_Assoc (I, Name);
+            Disp_Instance_Input_Assoc (I, Name, Is_Inout);
             Idx := Idx + 1;
          end loop;
          --  Outputs
