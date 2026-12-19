@@ -1069,6 +1069,20 @@ package body Synth.Vhdl_Oper is
                Set_Location (N, Expr);
                return Create_Value_Net (N, L.Typ);
             end;
+         when Iir_Predefined_Integer_Absolute =>
+            if not L.Typ.Drange.Is_Signed then
+               --  The base type has no negative values, so the net is
+               --  unsigned: abs is the identity.  Using Id_Abs here would
+               --  wrongly treat the MSB as a sign bit.
+               return Create_Value_Net (Get_Net (Ctxt, L), L.Typ);
+            end if;
+            declare
+               N : Net;
+            begin
+               N := Build_Monadic (Ctxt, Id_Abs, Get_Net (Ctxt, L));
+               Set_Location (N, Expr);
+               return Create_Value_Net (N, L.Typ);
+            end;
 
          when Iir_Predefined_Ieee_1164_Scalar_And =>
             return Synth_Bit_Dyadic (Id_And);
