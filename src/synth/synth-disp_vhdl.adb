@@ -233,17 +233,37 @@ package body Synth.Disp_Vhdl is
       end if;
    end Disp_Converter_Enumeration;
 
+   --  PTYPE is the type of the original port, while TYP is the type of
+   --  the netlist port.
    procedure Disp_Converter_Integer (Wname : Sname;
                                      Pfx : String;
                                      Off : Uns32;
+                                     Ptype : Node;
                                      Typ : Type_Acc;
                                      Full : Boolean;
                                      Is_Out : Boolean)
    is
       W : constant Width := Typ.W;
+      Btype : constant Node := Get_Base_Type (Ptype);
+      --  to_integer, to_signed and to_unsigned work on INTEGER.  A port
+      --  whose type is not a subtype of INTEGER (like 'type t is range
+      --  0 to 200') needs an explicit type conversion.
+      Is_Std_Integer : constant Boolean :=
+        Btype = Vhdl.Std_Package.Integer_Type_Definition;
+      Decl : Node;
    begin
       if Is_Out then
-         Wr ("  " & Pfx & " <= to_integer (");
+         Wr ("  " & Pfx & " <= ");
+         if not Is_Std_Integer then
+            --  Use the port type mark, or the base type for an anonymous
+            --  subtype (like 'p : out t range 0 to 10').
+            Decl := Get_Type_Declarator (Ptype);
+            if Decl = Null_Node then
+               Decl := Get_Type_Declarator (Btype);
+            end if;
+            Wr (Name_Table.Image (Get_Identifier (Decl)) & " (");
+         end if;
+         Wr ("to_integer (");
          if Typ.Drange.Is_Signed then
             Wr ("signed");
          else
@@ -255,7 +275,11 @@ package body Synth.Disp_Vhdl is
             Wr (" (");
          end if;
          Disp_Out_Rhs (Wname, Off, W, Full);
-         Wr_Line ("));");
+         if Is_Std_Integer then
+            Wr_Line ("));");
+         else
+            Wr_Line (")));");
+         end if;
       else
          Disp_In_Lhs (Wname, Off, W, Full);
          if W > 1 then
@@ -266,7 +290,12 @@ package body Synth.Disp_Vhdl is
          else
             Wr ("to_unsigned(");
          end if;
-         Wr (Pfx & "," & Width'Image (W) & ")");
+         if Is_Std_Integer then
+            Wr (Pfx);
+         else
+            Wr ("integer (" & Pfx & ")");
+         end if;
+         Wr ("," & Width'Image (W) & ")");
          if W > 1 then
             Wr (")");
          elsif W = 1 then
@@ -426,7 +455,7 @@ package body Synth.Disp_Vhdl is
               (Wname, Pfx, Off, Ptype, Typ, Full, Is_Out);
          when Iir_Kind_Integer_Type_Definition =>
             Disp_Converter_Integer
-              (Wname, Pfx, Off, Typ, Full, Is_Out);
+              (Wname, Pfx, Off, Ptype, Typ, Full, Is_Out);
          when Iir_Kind_Array_Type_Definition =>
             Disp_Converter_Array
               (Wname, Pfx, Off, Ptype, Typ, Full, Is_Out);
