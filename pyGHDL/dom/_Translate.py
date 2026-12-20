@@ -360,6 +360,51 @@ def GetArrayConstraintsFromSubtypeIndication(
 
 
 @export
+def GetElementConstraintFromNode(elementConstraintNode: Iir) -> ArrayElementConstraint | RecordElementConstraint:
+    """
+    Translates an element constraint to an array or a record element constraint.
+
+    An array element constraint holds one range per dimension (none for :vhdlkw:`open`) and may be followed by the
+    element constraint of its own element, e.g. ``(0 to 3)(7 downto 0)``.
+
+    :param elementConstraintNode: The IIR node of the element constraint.
+    :returns:                     The translated element constraint.
+    :raises DOMException:         If the element constraint is neither an array constraint nor a record constraint.
+    """
+    kind = GetIirKindOfNode(elementConstraintNode)
+    if kind == nodes.Iir_Kind.Array_Subtype_Definition:
+        return ArrayElementConstraint(
+            elementConstraintNode,
+            GetArrayConstraintsFromSubtypeIndication(elementConstraintNode),
+            GetArrayElementConstraintFromSubtypeIndication(elementConstraintNode),
+        )
+    elif kind == nodes.Iir_Kind.Record_Subtype_Definition:
+        return RecordElementConstraint(
+            elementConstraintNode, GetRecordConstraintsFromSubtypeIndication(elementConstraintNode)
+        )
+
+    position = Position.parse(elementConstraintNode)
+    raise DOMException(f"Unknown element constraint kind '{kind.name}' at {position}.")
+
+
+@export
+def GetArrayElementConstraintFromSubtypeIndication(
+    subtypeIndication: Iir,
+) -> Nullable[ArrayElementConstraint | RecordElementConstraint]:
+    """
+    Translates the element constraint following the index constraint of an array subtype indication.
+
+    :param subtypeIndication: The IIR node of the array subtype indication.
+    :returns:                 The translated element constraint, or ``None`` if there is none.
+    """
+    elementConstraint = nodes.Get_Array_Element_Constraint(subtypeIndication)
+    if elementConstraint == nodes.Null_Iir:
+        return None
+
+    return GetElementConstraintFromNode(elementConstraint)
+
+
+@export
 def GetRecordConstraintsFromSubtypeIndication(
     subtypeIndication: Iir,
 ) -> Dict:
@@ -373,7 +418,6 @@ def GetRecordConstraintsFromSubtypeIndication(
     :param subtypeIndication: The IIR node of the record subtype indication.
     :returns:                 Mapping from record element symbol to its element constraint.
     :raises DOMException:     If an element of the chain is not a record element constraint.
-    :raises DOMException:     If an element constraint is neither an array constraint nor a record constraint.
     """
     constraints = {}
     recordElementConstraint = nodes.Get_Owned_Elements_Chain(subtypeIndication)
@@ -384,20 +428,7 @@ def GetRecordConstraintsFromSubtypeIndication(
             sym = RecordElementSymbol(recordElementConstraint, SimpleName(recordElementConstraint, recordElementName))
 
             elementConstraint = nodes.Get_Subtype_Indication(recordElementConstraint)
-            elementConstraintKind = GetIirKindOfNode(elementConstraint)
-            if elementConstraintKind == nodes.Iir_Kind.Array_Subtype_Definition:
-                constraints[sym] = ArrayElementConstraint(
-                    elementConstraint, GetArrayConstraintsFromSubtypeIndication(elementConstraint)
-                )
-            elif elementConstraintKind == nodes.Iir_Kind.Record_Subtype_Definition:
-                constraints[sym] = RecordElementConstraint(
-                    elementConstraint, GetRecordConstraintsFromSubtypeIndication(elementConstraint)
-                )
-            else:
-                position = Position.parse(elementConstraint)
-                raise DOMException(
-                    f"Unknown element constraint kind '{elementConstraintKind.name}' for record element '{recordElementName}' in subtype indication '{subtypeIndication}' at {position}."
-                )
+            constraints[sym] = GetElementConstraintFromNode(elementConstraint)
         else:
             position = Position.parse(recordElementConstraint)
             raise DOMException(
@@ -667,15 +698,19 @@ def GetArrayConstrainedSubtypeFromNode(
     Translates an array subtype indication with an index constraint to a constrained array subtype symbol.
 
     :param subtypeIndicationNode: The IIR node of the array subtype indication.
-    :returns:                     A subtype symbol carrying the type mark and one range per dimension.
+    :returns:                     A subtype symbol carrying the type mark, one range per dimension and the element
+                                  constraint.
     """
     typeMark = nodes.Get_Subtype_Type_Mark(subtypeIndicationNode)
     typeMarkName = GetNameOfNode(typeMark)
     simpleTypeMark = SimpleName(typeMark, typeMarkName)
 
     constraints = GetArrayConstraintsFromSubtypeIndication(subtypeIndicationNode)
+    elementConstraint = GetArrayElementConstraintFromSubtypeIndication(subtypeIndicationNode)
     resolution = GetResolutionIndicationFromNode(nodes.Get_Resolution_Indication(subtypeIndicationNode))
-    return ConstrainedArraySubtypeSymbol(subtypeIndicationNode, simpleTypeMark, constraints, resolution=resolution)
+    return ConstrainedArraySubtypeSymbol(
+        subtypeIndicationNode, simpleTypeMark, constraints, elementConstraint, resolution=resolution
+    )
 
 
 @export
