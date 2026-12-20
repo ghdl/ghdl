@@ -42,6 +42,7 @@ from pyGHDL.dom.Name import SimpleName
 from pyTooling.Decorators import export, InheritDocString, DocStringMergeStrategy
 
 from pyVHDLModel.Name import Name
+from pyVHDLModel.Expression import AggregateElement as VHDLModel_AggregateElement
 from pyVHDLModel.Symbol import Symbol as VHDLModel_Symbol
 from pyVHDLModel.Symbol import PossibleReference
 from pyVHDLModel.Symbol import LibraryReferenceSymbol as VHDLModel_LibraryReferenceSymbol
@@ -297,14 +298,14 @@ class AggregateSymbol(VHDLModel_AggregateSymbol, DOMMixin):
     This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Symbol.AggregateSymbol`.
     """
 
-    def __init__(self, aggregateNode: Iir, targets: Iterable[VHDLModel_Symbol]) -> None:
+    def __init__(self, aggregateNode: Iir, elements: Iterable[VHDLModel_AggregateElement]) -> None:
         """
         Initializes a group of assignment targets.
 
         :param aggregateNode: The IIR node of the aggregate this symbol was translated from.
-        :param targets:       The targets, in source order.
+        :param elements:      The element associations, each holding one target, in source order.
         """
-        super().__init__(targets)
+        super().__init__(elements)
         DOMMixin.__init__(self, aggregateNode)
 
 
