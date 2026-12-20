@@ -39,7 +39,7 @@ from pyVHDLModel.Formatting.VHDL import VHDLWriter
 from pyVHDLModel.Subprogram import MethodMixin
 
 from pyGHDL.dom.NonStandard import Design, Document
-from pyGHDL.dom.Subprogram import Function, FunctionMethod, Operator, Procedure, ProcedureMethod
+from pyGHDL.dom.Subprogram import Function, FunctionMethod, FunctionInstantiation, Operator, Procedure, ProcedureMethod
 from pyGHDL.dom.Type import ProtectedType
 from pyGHDL.dom.InterfaceItem import GenericFunctionInterfaceItem, GenericProcedureInterfaceItem
 
@@ -238,8 +238,8 @@ class OperatorSymbolDesignators(TestCase):
     """
     A function designated by an operator symbol is an :class:`~pyGHDL.dom.Subprogram.Operator`, whose identifier is the
     operator symbol without quotation marks (``+``). It was a :class:`~pyGHDL.dom.Subprogram.Function` named ``"+"``,
-    which the analysis didn't find for the operator symbol ``"+"`` (looked up as ``+``). A generic function keeps the
-    quotation marks in its identifier, as in pyVHDLModel's :attr:`~pyVHDLModel.Name.Name.IsOperatorSymbol`.
+    which the analysis didn't find for the operator symbol ``"+"`` (looked up as ``+``). A generic function and a
+    function instantiation are named the same way.
     """
 
     _root = Path(__file__).resolve().parent
@@ -332,8 +332,22 @@ class OperatorSymbolDesignators(TestCase):
         _, operator, named = document.Packages["p"].GenericItems
 
         self.assertIsInstance(operator, GenericFunctionInterfaceItem)
-        self.assertEqual('"<"', operator.Identifier)
+        self.assertEqual("<", operator.Identifier)
         self.assertEqual("less", named.Identifier)
+        self.assertIn('function "<" (constant l, r : T) return boolean', VHDLWriter().Format(document.Packages["p"]))
+
+    def test_FunctionInstantiation(self) -> None:
+        document = self.parse("""\
+            package p is
+              function add_g generic (type T) parameter (l, r : T) return T;
+              function "+" is new add_g generic map (T => bit);
+            end package;
+            """)
+        _, plus = document.Packages["p"].DeclaredItems
+
+        self.assertIsInstance(plus, FunctionInstantiation)
+        self.assertEqual("+", plus.Identifier)
+        self.assertTrue(VHDLWriter().Format(plus).startswith('function "+" is new add_g\n'))
 
 
 class ProtectedTypeMethods(TestCase):

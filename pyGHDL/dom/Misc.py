@@ -46,7 +46,7 @@ from pyGHDL.libghdl import utils
 from pyGHDL.libghdl._types import Iir
 from pyGHDL.libghdl.vhdl import nodes
 from pyGHDL.dom import DOMMixin
-from pyGHDL.dom._Utils import GetNameOfNode, GetDocumentationOfNode, GetIirKindOfNode
+from pyGHDL.dom._Utils import GetDesignatorOfNode, GetDocumentationOfNode, GetIirKindOfNode
 
 
 @export
@@ -89,7 +89,7 @@ class Alias(VHDLModel_Alias, DOMMixin):
         from pyGHDL.dom._Translate import GetName, GetSubtypeIndicationFromNode
         from pyGHDL.dom.Symbol import Symbol as DOMSymbol, SimpleSubtypeSymbol
 
-        aliasName = GetNameOfNode(aliasNode)
+        aliasName = GetDesignatorOfNode(aliasNode)
         documentation = GetDocumentationOfNode(aliasNode)
 
         signature = None

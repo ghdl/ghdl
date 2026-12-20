@@ -154,6 +154,25 @@ def GetNameOfNode(node: Iir) -> str:
 
 
 @export
+def GetDesignatorOfNode(node: Iir) -> str:
+    """
+    Return the designator of a declaration: its identifier, or its operator symbol without quotation marks.
+
+    pyVHDLModel names a declaration designated by an operator symbol (``function "+"``, ``alias "and" is ...``) by the
+    operator symbol without quotation marks (``+``, ``and``), as it names the predefined operators.
+
+    :param node:        The IIR node of the declaration.
+    :returns:           The declaration's designator as written in the source file, without quotation marks.
+    :raises ValueError: If parameter ``node`` is :data:`~pyGHDL.libghdl.vhdl.nodes.Null_Iir`.
+    """
+    designator = GetNameOfNode(node)
+    if designator.startswith('"'):
+        return designator[1:-1]
+
+    return designator
+
+
+@export
 def GetLabelOfNode(node: Iir) -> Nullable[str]:
     """
     Return the Python string from node ``node``'s optional label.
