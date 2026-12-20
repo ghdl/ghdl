@@ -53,7 +53,7 @@ from pyVHDLModel.Instantiation import ProcedureInstantiation as VHDLModel_Proced
 from pyGHDL.libghdl._types import Iir
 from pyGHDL.libghdl.vhdl import nodes
 from pyGHDL.dom import DOMMixin
-from pyGHDL.dom._Utils import GetNameOfNode, GetDocumentationOfNode, GetIirKindOfNode
+from pyGHDL.dom._Utils import GetNameOfNode, GetDesignatorOfNode, GetDocumentationOfNode, GetIirKindOfNode
 from pyGHDL.dom.Symbol import SimpleSubtypeSymbol
 
 
@@ -79,11 +79,7 @@ class FunctionParserMixin(metaclass=ExtendedType, mixin=True):
             GetSequentialStatementsFromChainedNodes,
         )
 
-        functionName = GetNameOfNode(functionNode)
-        if functionName.startswith('"'):
-            # The designator of an operator is the operator symbol without quotation marks.
-            functionName = functionName[1:-1]
-
+        functionName = GetDesignatorOfNode(functionNode)
         documentation = GetDocumentationOfNode(functionNode)
         isPure = nodes.Get_Pure_Flag(functionNode)
 
@@ -427,7 +423,7 @@ class FunctionInstantiation(VHDLModel_FunctionInstantiation, DOMMixin):
         from pyGHDL.dom._Translate import GetName, GetGenericMapAspect
         from pyGHDL.dom.Symbol import SubprogramReferenceSymbol
 
-        functionName = GetNameOfNode(functionNode)
+        functionName = GetDesignatorOfNode(functionNode)
         documentation = GetDocumentationOfNode(functionNode)
 
         uninstantiatedNameNode = nodes.Get_Uninstantiated_Subprogram_Name(functionNode)

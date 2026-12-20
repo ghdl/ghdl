@@ -64,7 +64,7 @@ from pyVHDLModel.Interface import CompositeModeViewElement as VHDLModel_Composit
 from pyGHDL.libghdl._types import Iir
 from pyGHDL.libghdl.vhdl import nodes
 from pyGHDL.dom import DOMMixin
-from pyGHDL.dom._Utils import GetNameOfNode, GetModeOfNode, GetDocumentationOfNode
+from pyGHDL.dom._Utils import GetNameOfNode, GetDesignatorOfNode, GetModeOfNode, GetDocumentationOfNode
 from pyGHDL.dom._Translate import GetSubtypeIndicationFromNode, GetExpressionFromNode, GetName
 from pyGHDL.dom._Translate import GetParameterFromChainedNodes
 from pyGHDL.dom.Symbol import ModeViewSymbol, SimpleSubtypeSymbol
@@ -260,7 +260,7 @@ class GenericFunctionInterfaceItem(VHDLModel_GenericFunctionInterfaceItem, DOMMi
         :param genericNode: The IIR node of the generic declaration.
         :returns:           The translated generic declaration.
         """
-        name = GetNameOfNode(genericNode)
+        name = GetDesignatorOfNode(genericNode)
         documentation = GetDocumentationOfNode(genericNode)
 
         returnType = nodes.Get_Return_Type_Mark(genericNode)

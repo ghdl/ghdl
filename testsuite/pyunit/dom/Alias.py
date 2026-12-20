@@ -103,7 +103,7 @@ class Aliases(TestCase):
         alias = pkg.DeclaredItems[6]
 
         self.assertIsInstance(alias, Alias)
-        self.assertEqual('"+"', alias.Identifier)
+        self.assertEqual("+", alias.Identifier)
         self.assertEqual("add", alias.Name.Name.Identifier)
         self.assertEqual(("integer", "integer"), alias.Signature.ParameterTypeNames)
         self.assertEqual("integer", alias.Signature.ReturnTypeName)
@@ -116,9 +116,10 @@ class Aliases(TestCase):
 
 class OperatorSymbolAliases(TestCase):
     """
-    An operator symbol keeps its quotation marks, as alias designator and as aliased name. The alias designator
-    ``"+"`` was read as ``"`` (one character at the opening quotation mark), and an aliased operator symbol raised
-    a ``DOMException``.
+    An alias designated by an operator symbol is named by the operator symbol without quotation marks (``+``), as
+    pyVHDLModel names operators; the aliased name keeps them (``"and"``), as in pyVHDLModel's
+    :attr:`~pyVHDLModel.Name.Name.IsOperatorSymbol`. The alias designator ``"+"`` was read as ``"`` (one character at
+    the opening quotation mark), and an aliased operator symbol raised a ``DOMException``.
     """
 
     _root = Path(__file__).resolve().parent
@@ -153,9 +154,11 @@ class OperatorSymbolAliases(TestCase):
             )
         )
 
-        self.assertEqual('"+"', plus.Identifier)
-        self.assertEqual('"AND"', andAlias.Identifier)
+        self.assertEqual("+", plus.Identifier)
+        self.assertEqual("AND", andAlias.Identifier)
+        self.assertEqual("and", andAlias.NormalizedIdentifier)
         self.assertEqual('alias "+" is add [bit, bit return bit];\n', VHDLWriter().Format(plus))
+        self.assertEqual('alias "AND" is add [bit, bit return bit];\n', VHDLWriter().Format(andAlias))
 
     def test_AliasedName(self) -> None:
         plus, minus = self.parse(
@@ -170,8 +173,9 @@ class OperatorSymbolAliases(TestCase):
         self.assertEqual("plus", plus.Identifier)
         self.assertEqual('"and"', plus.Name.Name.Identifier)
         self.assertTrue(plus.Name.Name.IsOperatorSymbol)
-        self.assertEqual('"-"', minus.Identifier)
+        self.assertEqual("-", minus.Identifier)
         self.assertEqual('"and"', minus.Name.Name.Identifier)
+        self.assertEqual('alias "-" is "and" [bit, bit return bit];\n', VHDLWriter().Format(minus))
 
     def test_Signature_ReturnOnly(self) -> None:
         """``alias f is g [return bit];``: a signature without parameter type marks."""
