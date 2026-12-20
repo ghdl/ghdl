@@ -183,6 +183,9 @@ class GenericSubprograms(TestCase):
         self.assertIsInstance(generic, GenericFunctionInterfaceItem)
         self.assertEqual("compare", generic.Identifier)
         self.assertEqual("boolean", generic.ReturnType.Name.Identifier)
+        self.assertEqual(1, len(generic.ParameterItems))
+        self.assertEqual(("a", "b"), generic.ParameterItems[0].Identifiers)
+        self.assertIs(generic, generic.ParameterItems[0].Parent)
 
     def test_GenericProcedureInterfaceItem(self):
         design = Design()
@@ -194,6 +197,41 @@ class GenericSubprograms(TestCase):
 
         self.assertIsInstance(generic, GenericProcedureInterfaceItem)
         self.assertEqual("log", generic.Identifier)
+        self.assertEqual(1, len(generic.ParameterItems))
+        self.assertEqual(("msg",), generic.ParameterItems[0].Identifiers)
+        self.assertIs(generic, generic.ParameterItems[0].Parent)
+
+    def test_Write(self):
+        design = Design()
+        document = Document(self._filename)
+        design.Documents.append(document)
+
+        package = document.Packages["genericsubprograms"]
+
+        self.assertIn("function compare (constant a, b : integer) return boolean;", VHDLWriter().Format(package))
+        self.assertIn("procedure log (constant msg : string)", VHDLWriter().Format(package))
+
+    def test_Documentation(self):
+        sourceCode = dedent("""\
+            package p is
+              generic (
+                --! F doc.
+                function f (a : bit) return bit;
+                --! P doc.
+                procedure p (a : bit)
+              );
+            end package;
+            """)
+        design = Design()
+        document = Document(self._root / "GenericSubprograms_Documentation.vhdl", sourceCode)
+        design.Documents.append(document)
+
+        function, procedure = document.Packages["p"].GenericItems
+
+        self.assertEqual("--! F doc.", function.Documentation)
+        self.assertEqual(1, len(function.ParameterItems))
+        self.assertEqual("--! P doc.", procedure.Documentation)
+        self.assertEqual(1, len(procedure.ParameterItems))
 
 
 class OperatorSymbolDesignators(TestCase):
