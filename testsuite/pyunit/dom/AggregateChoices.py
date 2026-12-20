@@ -82,9 +82,10 @@ class AggregateChoices(TestCase):
     def test_ChoiceListElementsShareTheExpressionValue(self) -> None:
         first, second, third = self._recordAggregate.Elements
 
-        self.assertEqual("1", str(first.Expression))
-        self.assertEqual("0", str(second.Expression))
-        self.assertEqual("0", str(third.Expression))
+        self.assertEqual("'1'", str(first.Expression))
+        self.assertEqual("'0'", str(second.Expression))
+        self.assertEqual("'0'", str(third.Expression))
+        self.assertEqual("1", first.Expression.Value)
 
     def test_ChoiceListElementsOwnTheirExpression(self) -> None:
         # Each element parents its own expression object, so the grouped choices must not share one.
