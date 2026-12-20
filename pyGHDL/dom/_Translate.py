@@ -192,7 +192,7 @@ from pyGHDL.dom.Concurrent import (
     ParameterAssociationItem,
     ConcurrentAssertStatement,
 )
-from pyGHDL.dom.Subprogram import Function, Procedure
+from pyGHDL.dom.Subprogram import Function, Operator, Procedure
 from pyGHDL.dom.PSL import DefaultClock
 
 
@@ -1257,7 +1257,10 @@ def GetDeclaredItemsFromChainedNodes(nodeChain: Iir, entity: str, name: str) -> 
                 yield ModeViewDeclaration.parse(item)
 
             elif kind == nodes.Iir_Kind.Function_Declaration:
-                yield Function.parse(item)
+                if GetNameOfNode(item).startswith('"'):
+                    yield Operator.parse(item)
+                else:
+                    yield Function.parse(item)
 
                 lastKind = kind
                 item = nodes.Get_Chain(item)
