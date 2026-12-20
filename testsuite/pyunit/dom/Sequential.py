@@ -31,6 +31,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # ============================================================================
 from pathlib import Path
+from textwrap import dedent
 from unittest import TestCase
 
 from pyGHDL.dom.NonStandard import Design, Document
@@ -252,3 +253,57 @@ class CaseStatements(TestCase):
         self.assertIsInstance(others, OthersCase)
         self.assertEqual(1, len(others.Statements))
         self.assertIsInstance(others.Statements[0], NullStatement)
+
+
+class MatchingCaseStatements(TestCase):
+    """
+    A matching case statement (``case? ... end case?``, VHDL-2008) is a :class:`~pyGHDL.dom.Sequential.CaseStatement`
+    with ``IsMatching`` set.
+    """
+
+    _root = Path(__file__).resolve().parent
+
+    def test_CaseStatement(self) -> None:
+        """``case s is`` and ``case? s is``"""
+        from pyGHDL.dom.Sequential import CaseStatement
+
+        sourceCode = dedent(
+            """\
+            entity e is
+            end entity;
+
+            architecture rtl of e is
+              signal s : bit_vector(1 downto 0);
+            begin
+              process (s) is
+                variable v : bit;
+              begin
+                lbl: case s is
+                  when "00"   => v := '0';
+                  when others => v := '1';
+                end case lbl;
+                case? s is
+                  when "1-"   => v := '1';
+                  when others => v := '0';
+                end case?;
+              end process;
+            end architecture;
+            """
+        )
+        design = Design()
+        document = Document(self._root / "MatchingCaseStatements_CaseStatement.vhdl", sourceCode)
+        design.Documents.append(document)
+
+        process = document.Architectures["e"]["rtl"].Statements[0]
+        ordinary, matching = process.Statements
+
+        self.assertIsInstance(ordinary, CaseStatement)
+        self.assertFalse(ordinary.IsMatching)
+        self.assertEqual("lbl", ordinary.Label)
+        self.assertIsInstance(matching, CaseStatement)
+        self.assertTrue(matching.IsMatching)
+        self.assertIsNone(matching.Label)
+
+        vhdl = VHDLWriter().Format(process)
+        self.assertIn("case? s is", vhdl)
+        self.assertIn("end case?;", vhdl)

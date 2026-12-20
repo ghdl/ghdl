@@ -403,6 +403,7 @@ class CaseStatement(VHDLModel_CaseStatement, DOMMixin):
         label: str,
         expression: ExpressionUnion,
         cases: Iterable[SequentialCase],
+        isMatching: bool = False,
     ) -> None:
         """
         Initializes a :vhdlkw:`case` statement.
@@ -411,8 +412,9 @@ class CaseStatement(VHDLModel_CaseStatement, DOMMixin):
         :param label:      The label of the :vhdlkw:`case` statement, or ``None`` if it has none.
         :param expression: The expression being tested.
         :param cases:      List of all alternatives, in the order they were written.
+        :param isMatching: Optional, ``True`` for a matching :vhdlkw:`case` statement (:vhdlkw:`case?`).
         """
-        super().__init__(expression, cases, label)
+        super().__init__(expression, cases, isMatching=isMatching, label=label)
         DOMMixin.__init__(self, caseNode)
 
     @classmethod
@@ -496,7 +498,9 @@ class CaseStatement(VHDLModel_CaseStatement, DOMMixin):
         if choices is not None:
             cases.append(Case.parse(cNode, choices, label))
 
-        return cls(caseNode, label, expression, cases)
+        isMatching = nodes.Get_Matching_Flag(caseNode)
+
+        return cls(caseNode, label, expression, cases, isMatching)
 
 
 @export
@@ -999,6 +1003,7 @@ class SequentialSelectedVariableAssignment(VHDLModel_SequentialSelectedVariableA
         target: VariableSymbol,
         expression: ExpressionUnion,
         selectedExpressions: Iterable,
+        isMatching: bool = False,
         label: str = None,
     ) -> None:
         """
@@ -1008,9 +1013,10 @@ class SequentialSelectedVariableAssignment(VHDLModel_SequentialSelectedVariableA
         :param target:              Reference to the assignment's destination.
         :param expression:          The selector expression.
         :param selectedExpressions: All alternatives, in order.
+        :param isMatching:          Optional, ``True`` for a matching selected assignment (:vhdlkw:`select?`).
         :param label:               Optional, the label of the selected variable assignment, or ``None`` if it has none.
         """
-        super().__init__(target, expression, selectedExpressions, label)
+        super().__init__(target, expression, selectedExpressions, isMatching=isMatching, label=label)
         DOMMixin.__init__(self, assignmentNode)
 
     @classmethod
@@ -1031,7 +1037,9 @@ class SequentialSelectedVariableAssignment(VHDLModel_SequentialSelectedVariableA
             nodes.Get_Selected_Expressions_Chain(assignmentNode)
         )
 
-        return cls(assignmentNode, targetName, expression, selectedExpressions, label)
+        isMatching = nodes.Get_Matching_Flag(assignmentNode)
+
+        return cls(assignmentNode, targetName, expression, selectedExpressions, isMatching, label)
 
 
 @export
@@ -1047,6 +1055,7 @@ class SequentialSelectedSignalAssignment(VHDLModel_SequentialSelectedSignalAssig
         target: SignalSymbol,
         expression: ExpressionUnion,
         selectedWaveforms: Iterable,
+        isMatching: bool = False,
         label: str = None,
     ) -> None:
         """
@@ -1056,10 +1065,11 @@ class SequentialSelectedSignalAssignment(VHDLModel_SequentialSelectedSignalAssig
         :param target:            Reference to the assignment's destination.
         :param expression:        The selector expression.
         :param selectedWaveforms: All alternatives, in order.
+        :param isMatching:        Optional, ``True`` for a matching selected assignment (:vhdlkw:`select?`).
         :param label:             Optional, the label of the selected sequential signal assignment,
                                   or ``None`` if it has none.
         """
-        super().__init__(target, expression, selectedWaveforms, label)
+        super().__init__(target, expression, selectedWaveforms, isMatching=isMatching, label=label)
         DOMMixin.__init__(self, assignmentNode)
 
     @classmethod
@@ -1077,8 +1087,9 @@ class SequentialSelectedSignalAssignment(VHDLModel_SequentialSelectedSignalAssig
         targetName = GetTargetFromNode(targetNode, SignalSymbol)
         expression = GetExpressionFromNode(nodes.Get_Expression(assignmentNode))
         selectedWaveforms = GetSelectedWaveformsFromChainedNodes(nodes.Get_Selected_Waveform_Chain(assignmentNode))
+        isMatching = nodes.Get_Matching_Flag(assignmentNode)
 
-        return cls(assignmentNode, targetName, expression, selectedWaveforms, label)
+        return cls(assignmentNode, targetName, expression, selectedWaveforms, isMatching, label)
 
 
 @export
