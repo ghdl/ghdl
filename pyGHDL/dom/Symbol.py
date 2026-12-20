@@ -609,17 +609,25 @@ class ConstrainedArraySubtypeSymbol(VHDLModel_ConstrainedArraySubtypeSymbol, DOM
     """
 
     def __init__(
-        self, node: Iir, subtypeName: Name, constraints: List, *, resolution: Nullable[ResolutionIndicationMixin] = None
+        self,
+        node: Iir,
+        subtypeName: Name,
+        constraints: List,
+        elementConstraint: Nullable[ArrayElementConstraint | RecordElementConstraint] = None,
+        *,
+        resolution: Nullable[ResolutionIndicationMixin] = None,
     ) -> None:
         """
         Initializes a reference to an array subtype narrowed by index ranges.
 
-        :param node:        The IIR node this object was translated from.
-        :param subtypeName: The name of the referenced subtype.
-        :param constraints: List of all index ranges, one per dimension.
-        :param resolution:  Optional, the resolution indication. Default: ``None``, no resolution indication.
+        :param node:              The IIR node this object was translated from.
+        :param subtypeName:       The name of the referenced subtype.
+        :param constraints:       List of all index ranges, one per dimension; empty for :vhdlkw:`open`.
+        :param elementConstraint: Optional, the constraint of the array's element. Default: ``None``, no element
+                                  constraint.
+        :param resolution:        Optional, the resolution indication. Default: ``None``, no resolution indication.
         """
-        super().__init__(subtypeName, constraints, resolution=resolution)
+        super().__init__(subtypeName, constraints, elementConstraint, resolution=resolution)
         DOMMixin.__init__(self, node)
 
     # @classmethod
@@ -671,14 +679,21 @@ class ArrayElementConstraint(VHDLModel_ArrayElementConstraint, DOMMixin):
     This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Symbol.ArrayElementConstraint`.
     """
 
-    def __init__(self, node: Iir, constraints: List) -> None:
+    def __init__(
+        self,
+        node: Iir,
+        constraints: List,
+        elementConstraint: Nullable[ArrayElementConstraint | RecordElementConstraint] = None,
+    ) -> None:
         """
         Initializes the constraint of an array element.
 
-        :param node:        The IIR node this object was translated from.
-        :param constraints: List of all index ranges, one per dimension.
+        :param node:              The IIR node this object was translated from.
+        :param constraints:       List of all index ranges, one per dimension; empty for :vhdlkw:`open`.
+        :param elementConstraint: Optional, the constraint of this array's element. Default: ``None``, no element
+                                  constraint.
         """
-        super().__init__(constraints)
+        super().__init__(constraints, elementConstraint)
         DOMMixin.__init__(self, node)
 
 
