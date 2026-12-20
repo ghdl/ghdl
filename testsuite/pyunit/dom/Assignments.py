@@ -36,7 +36,10 @@ from unittest import TestCase
 
 from pyGHDL.dom.NonStandard import Design, Document
 from pyGHDL.dom import DOMException
+from pyVHDLModel.Formatting.VHDL import VHDLWriter
+
 from pyGHDL.dom.Symbol import SignalSymbol, VariableSymbol, AggregateSymbol
+from pyGHDL.dom.Aggregates import IndexedAggregateElement, RangedAggregateElement
 from pyGHDL.dom.Concurrent import ConcurrentSimpleSignalAssignment
 from pyGHDL.dom.Concurrent import ConcurrentConditionalSignalAssignment, ConcurrentSelectedSignalAssignment
 from pyGHDL.dom.Concurrent import SelectedWaveform, OthersSelectedWaveform
@@ -197,21 +200,64 @@ class Assignments(TestCase):
             self.assertIsInstance(target, SignalSymbol)
 
     def test_Aggregate_Choice(self) -> None:
-        """``(0 => v, 1 => v2) := ...`` - a target aggregate with choices raises instead of losing the choices."""
+        """``(0 => v, 1 => v2) := ...`` - a target aggregate with choices raised ``DOMException``."""
         sourceCode = dedent(
             """\
             architecture rtl of Choices is
+              type complex is record
+                re, im : bit;
+              end record;
+              signal c : complex;
             begin
               process is
                 variable v, v2 : bit;
+                variable w : bit_vector(3 downto 0);
               begin
                 (0 => v, 1 => v2) := bit_vector'("10");
+                (re => v, im => v2) := c;
+                (3 downto 2 => w(1 downto 0), 1 => v, 0 => v2) := "0000";
+              end process;
+            end architecture;
+            """
+        )
+        document = Document(self._root / "Assignments_AggregateChoice.vhdl", sourceCode)
+        process = document.Architectures["choices"]["rtl"].Statements[0]
+        indexed, named, ranged = process.Statements
+
+        self.assertIsInstance(indexed.Target, AggregateSymbol)
+        first, second = indexed.Target.Elements
+        self.assertIsInstance(first, IndexedAggregateElement)
+        self.assertEqual("0", str(first.Index))
+        self.assertIsInstance(first.Expression, VariableSymbol)
+        self.assertIs(first, first.Expression.Parent)
+        self.assertEqual(["v", "v2"], [target.Name.Identifier for target in indexed.Target.Targets])
+
+        # Without semantic analysis, a record element name is a choice by expression.
+        self.assertEqual(["re", "im"], [element.Index.Name.Identifier for element in named.Target.Elements])
+
+        self.assertIsInstance(ranged.Target.Elements[0], RangedAggregateElement)
+        self.assertEqual(3, len(ranged.Target.Targets))
+
+        writer = VHDLWriter()
+        self.assertEqual('(0 => v, 1 => v2) := bit_vector\'("10");\n', writer.Format(indexed))
+        self.assertEqual("(re => v, im => v2) := c;\n", writer.Format(named))
+
+    def test_Aggregate_Others(self) -> None:
+        """``(others => v) := ...`` - :vhdlkw:`others` isn't allowed in an aggregate target."""
+        sourceCode = dedent(
+            """\
+            architecture rtl of Others is
+            begin
+              process is
+                variable v : bit;
+              begin
+                (others => v) := bit_vector'("10");
               end process;
             end architecture;
             """
         )
         with self.assertRaises(DOMException):
-            Document(self._root / "Assignments_AggregateChoice.vhdl", sourceCode)
+            Document(self._root / "Assignments_AggregateOthers.vhdl", sourceCode)
 
 
 class MatchingSelectedAssignments(TestCase):

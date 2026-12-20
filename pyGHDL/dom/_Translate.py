@@ -238,26 +238,56 @@ def GetTargetFromNode(
     """
     Translates the target IIR node of an assignment to a symbol.
 
-    A name becomes a ``symbolClass`` symbol. An aggregate (``(carry, sum) := ...``) becomes an :class:`AggregateSymbol`
-    holding one target per element, each translated by this function again.
+    A name becomes a ``symbolClass`` symbol. An aggregate (``(carry, sum) := ...``, ``(re => x, im => y) := ...``)
+    becomes an :class:`AggregateSymbol` of element associations, each holding one target translated by this function
+    again.
 
     :param node:          The target IIR node of the assignment.
     :param symbolClass:   The symbol class for a named target, e.g. :class:`SignalSymbol`.
     :returns:             The target symbol.
-    :raises DOMException: If an element of an aggregate target has a choice (``(re => a, im => b)``).
+    :raises DOMException: If an element of an aggregate target has the choice :vhdlkw:`others`.
     """
     if GetIirKindOfNode(node) != nodes.Iir_Kind.Aggregate:
         return symbolClass(node, GetName(node))
 
-    targets = []
+    from pyGHDL.dom.Aggregates import (
+        SimpleAggregateElement,
+        IndexedAggregateElement,
+        RangedAggregateElement,
+        NamedAggregateElement,
+    )
+
+    elements = []
+    ownerNode = nodes.Null_Iir
     for item in utils.chain_iter(nodes.Get_Association_Choices_Chain(node)):
-        if GetIirKindOfNode(item) != nodes.Iir_Kind.Choice_By_None:
+        # The first choice of a choice list (``0 | 1 => v``) owns the associated target.
+        if not nodes.Get_Same_Alternative_Flag(item):
+            ownerNode = item
+
+        target = GetTargetFromNode(nodes.Get_Associated_Expr(ownerNode), symbolClass)
+
+        kind = GetIirKindOfNode(item)
+        if kind == nodes.Iir_Kind.Choice_By_None:
+            elements.append(SimpleAggregateElement(item, target))
+        elif kind == nodes.Iir_Kind.Choice_By_Expression:
+            index = GetExpressionFromNode(nodes.Get_Choice_Expression(item))
+            elements.append(IndexedAggregateElement(item, index, target))
+        elif kind == nodes.Iir_Kind.Choice_By_Range:
+            rng = GetDiscreteRangeFromNode(nodes.Get_Choice_Range(item), "aggregate target choice")
+            elements.append(RangedAggregateElement(item, rng, target))
+        elif kind == nodes.Iir_Kind.Choice_By_Name:
+            # A choice name in an aggregate target denotes a record element.
+            choiceName = nodes.Get_Choice_Name(item)
+            symbol = RecordElementSymbol(choiceName, GetName(choiceName))
+            elements.append(NamedAggregateElement(item, symbol, target))
+        elif kind == nodes.Iir_Kind.Choice_By_Others:
             position = Position.parse(item)
-            raise DOMException(f"Aggregate target with a choice at {position} isn't supported.")
+            raise DOMException(f"Aggregate target with choice 'others' at {position} isn't allowed.")
+        else:
+            position = Position.parse(item)
+            raise DOMException(f"Unknown choice kind '{kind.name}' in aggregate target at {position}.")
 
-        targets.append(GetTargetFromNode(nodes.Get_Associated_Expr(item), symbolClass))
-
-    return AggregateSymbol(node, targets)
+    return AggregateSymbol(node, elements)
 
 
 def GetAssociations(node: Iir) -> List:
