@@ -80,6 +80,14 @@ from pyGHDL.dom.Name import (
     ParenthesisName,
     AllName,
     OpenName,
+    DesignRootPathName,
+    LibraryRootPathName,
+    RelativeUpPathName,
+    SimplePathName,
+    IndexedPathName,
+    ExternalConstantName,
+    ExternalSignalName,
+    ExternalVariableName,
 )
 from pyGHDL.dom.Symbol import (
     SimpleObjectOrFunctionCallSymbol,
@@ -227,8 +235,58 @@ def GetName(node: Iir) -> Name:
     elif kind == nodes.Iir_Kind.Selected_By_All_Name:
         prefixName = GetName(nodes.Get_Prefix(node))
         return AllName(node, prefixName)
+    elif kind == nodes.Iir_Kind.External_Signal_Name:
+        return GetExternalNameFromNode(node, ExternalSignalName)
+    elif kind == nodes.Iir_Kind.External_Constant_Name:
+        return GetExternalNameFromNode(node, ExternalConstantName)
+    elif kind == nodes.Iir_Kind.External_Variable_Name:
+        return GetExternalNameFromNode(node, ExternalVariableName)
     else:
         raise DOMException(f"Unknown name kind '{kind.name}'")
+
+
+@export
+def GetExternalNameFromNode(
+    node: Iir, nameClass: Type[ExternalConstantName] | Type[ExternalSignalName] | Type[ExternalVariableName]
+) -> ExternalConstantName | ExternalSignalName | ExternalVariableName:
+    """
+    Translates an external name (``<<signal .tb.dut.s : bit>>``) to an object of class ``nameClass``.
+
+    The external pathname is a chain of IIR nodes linked by ``Pathname_Suffix``: an ``Absolute_Pathname`` (``.``), a
+    ``Package_Pathname`` (``@lib``) or one ``Relative_Pathname`` per ``^.``, followed by one ``Pathname_Element`` per
+    simple name or label, which has a ``Pathname_Expression`` for an index (``gen(3)``).
+
+    :param node:          The IIR node of the external name.
+    :param nameClass:     The external name class, e.g. :class:`~pyGHDL.dom.Name.ExternalSignalName`.
+    :returns:             The translated external name.
+    :raises DOMException: If an element of the external pathname is of an unknown kind.
+    """
+    pathname = None
+    element = nodes.Get_External_Pathname(node)
+    while element != nodes.Null_Iir:
+        kind = GetIirKindOfNode(element)
+        if kind == nodes.Iir_Kind.Pathname_Element:
+            identifier = GetNameOfNode(element)
+            indexNode = nodes.Get_Pathname_Expression(element)
+            if indexNode == nodes.Null_Iir:
+                pathname = SimplePathName(element, identifier, pathname)
+            else:
+                pathname = IndexedPathName(element, identifier, GetExpressionFromNode(indexNode), pathname)
+        elif kind == nodes.Iir_Kind.Absolute_Pathname:
+            pathname = DesignRootPathName(element)
+        elif kind == nodes.Iir_Kind.Package_Pathname:
+            pathname = LibraryRootPathName(element, GetNameOfNode(element))
+        elif kind == nodes.Iir_Kind.Relative_Pathname:
+            pathname = RelativeUpPathName(element, pathname)
+        else:
+            position = Position.parse(element)
+            raise DOMException(f"Unknown pathname kind '{kind.name}' in an external name at {position}.")
+
+        element = nodes.Get_Pathname_Suffix(element)
+
+    subtype = GetSubtypeIndicationFromNode(node, "external name", str(pathname))
+
+    return nameClass(node, pathname, subtype)
 
 
 @export
@@ -811,6 +869,9 @@ __EXPRESSION_TRANSLATION = {
     nodes.Iir_Kind.Selected_By_All_Name: IndexedObjectOrFunctionCallSymbol,
     nodes.Iir_Kind.Attribute_Name: IndexedObjectOrFunctionCallSymbol,
     nodes.Iir_Kind.Parenthesis_Name: IndexedObjectOrFunctionCallSymbol,
+    nodes.Iir_Kind.External_Constant_Name: IndexedObjectOrFunctionCallSymbol,
+    nodes.Iir_Kind.External_Signal_Name: IndexedObjectOrFunctionCallSymbol,
+    nodes.Iir_Kind.External_Variable_Name: IndexedObjectOrFunctionCallSymbol,
     nodes.Iir_Kind.Null_Literal: NullLiteral,
     nodes.Iir_Kind.Integer_Literal: IntegerLiteral,
     nodes.Iir_Kind.Floating_Point_Literal: FloatingPointLiteral,

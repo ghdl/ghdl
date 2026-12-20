@@ -36,7 +36,7 @@ This module implements derived name classes from :mod:`pyVHDLModel.Name`.
 
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional as Nullable
 
 from pyTooling.Decorators import export, InheritDocString, DocStringMergeStrategy
 
@@ -49,6 +49,17 @@ from pyVHDLModel.Name import SelectedName as VHDLModel_SelectedName
 from pyVHDLModel.Name import AttributeName as VHDLModel_AttributeName
 from pyVHDLModel.Name import AllName as VHDLModel_AllName
 from pyVHDLModel.Name import OpenName as VHDLModel_OpenName
+from pyVHDLModel.Name import PathName as VHDLModel_PathName
+from pyVHDLModel.Name import DesignRootPathName as VHDLModel_DesignRootPathName
+from pyVHDLModel.Name import LibraryRootPathName as VHDLModel_LibraryRootPathName
+from pyVHDLModel.Name import RelativeUpPathName as VHDLModel_RelativeUpPathName
+from pyVHDLModel.Name import SimplePathName as VHDLModel_SimplePathName
+from pyVHDLModel.Name import IndexedPathName as VHDLModel_IndexedPathName
+from pyVHDLModel.Name import ExternalConstantName as VHDLModel_ExternalConstantName
+from pyVHDLModel.Name import ExternalSignalName as VHDLModel_ExternalSignalName
+from pyVHDLModel.Name import ExternalVariableName as VHDLModel_ExternalVariableName
+from pyVHDLModel.Symbol import Symbol as VHDLModel_Symbol
+from pyVHDLModel.Base import ExpressionUnion
 
 from pyGHDL.libghdl._types import Iir
 from pyGHDL.dom import DOMMixin
@@ -251,4 +262,155 @@ class OpenName(VHDLModel_OpenName, DOMMixin):
         :param node: The IIR node this object was translated from.
         """
         super().__init__()
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_DesignRootPathName, strategy=DocStringMergeStrategy.BaseLast)
+class DesignRootPathName(VHDLModel_DesignRootPathName, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Name.DesignRootPathName`.
+    """
+
+    def __init__(self, node: Iir) -> None:
+        """
+        Initializes the root of the design hierarchy (``.``) of an absolute pathname.
+
+        :param node: The IIR node this object was translated from.
+        """
+        super().__init__()
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_LibraryRootPathName, strategy=DocStringMergeStrategy.BaseLast)
+class LibraryRootPathName(VHDLModel_LibraryRootPathName, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Name.LibraryRootPathName`.
+    """
+
+    def __init__(self, node: Iir, identifier: str) -> None:
+        """
+        Initializes the library logical name (``@lib``) of a package pathname.
+
+        :param node:       The IIR node this object was translated from.
+        :param identifier: The library logical name.
+        """
+        super().__init__(identifier)
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_RelativeUpPathName, strategy=DocStringMergeStrategy.BaseLast)
+class RelativeUpPathName(VHDLModel_RelativeUpPathName, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Name.RelativeUpPathName`.
+    """
+
+    def __init__(self, node: Iir, prefix: Nullable[RelativeUpPathName] = None) -> None:
+        """
+        Initializes a step up (``^.``) of a relative pathname.
+
+        :param node:   The IIR node this object was translated from.
+        :param prefix: Optional, the step up left of this one. Default: ``None``, the leftmost path name.
+        """
+        super().__init__(prefix)
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_SimplePathName, strategy=DocStringMergeStrategy.BaseLast)
+class SimplePathName(VHDLModel_SimplePathName, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Name.SimplePathName`.
+    """
+
+    def __init__(self, node: Iir, identifier: str, prefix: Nullable[VHDLModel_PathName] = None) -> None:
+        """
+        Initializes a simple name or label of an external pathname.
+
+        :param node:       The IIR node this object was translated from.
+        :param identifier: The simple name or label.
+        :param prefix:     Optional, the path name left of this one. Default: ``None``, the leftmost path name.
+        """
+        super().__init__(identifier, prefix)
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_IndexedPathName, strategy=DocStringMergeStrategy.BaseLast)
+class IndexedPathName(VHDLModel_IndexedPathName, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Name.IndexedPathName`.
+    """
+
+    def __init__(
+        self, node: Iir, identifier: str, index: ExpressionUnion, prefix: Nullable[VHDLModel_PathName] = None
+    ) -> None:
+        """
+        Initializes a generate statement label with an index (``gen(3)``) of an external pathname.
+
+        :param node:       The IIR node this object was translated from.
+        :param identifier: The label of the generate statement.
+        :param index:      The index expression.
+        :param prefix:     Optional, the path name left of this one. Default: ``None``, the leftmost path name.
+        """
+        super().__init__(identifier, index, prefix)
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_ExternalConstantName, strategy=DocStringMergeStrategy.BaseLast)
+class ExternalConstantName(VHDLModel_ExternalConstantName, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Name.ExternalConstantName`.
+    """
+
+    def __init__(self, node: Iir, pathname: SimplePathName, subtype: VHDLModel_Symbol) -> None:
+        """
+        Initializes an external constant name (``<<constant .tb.c : natural>>``).
+
+        :param node:     The IIR node this object was translated from.
+        :param pathname: The object simple name, the rightmost path name of the external pathname.
+        :param subtype:  The subtype indication.
+        """
+        super().__init__(pathname, subtype)
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_ExternalSignalName, strategy=DocStringMergeStrategy.BaseLast)
+class ExternalSignalName(VHDLModel_ExternalSignalName, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Name.ExternalSignalName`.
+    """
+
+    def __init__(self, node: Iir, pathname: SimplePathName, subtype: VHDLModel_Symbol) -> None:
+        """
+        Initializes an external signal name (``<<signal .tb.dut.s : bit>>``).
+
+        :param node:     The IIR node this object was translated from.
+        :param pathname: The object simple name, the rightmost path name of the external pathname.
+        :param subtype:  The subtype indication.
+        """
+        super().__init__(pathname, subtype)
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_ExternalVariableName, strategy=DocStringMergeStrategy.BaseLast)
+class ExternalVariableName(VHDLModel_ExternalVariableName, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Name.ExternalVariableName`.
+    """
+
+    def __init__(self, node: Iir, pathname: SimplePathName, subtype: VHDLModel_Symbol) -> None:
+        """
+        Initializes an external variable name (``<<variable .tb.v : integer>>``).
+
+        :param node:     The IIR node this object was translated from.
+        :param pathname: The object simple name, the rightmost path name of the external pathname.
+        :param subtype:  The subtype indication.
+        """
+        super().__init__(pathname, subtype)
         DOMMixin.__init__(self, node)
