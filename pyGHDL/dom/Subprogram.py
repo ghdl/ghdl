@@ -44,6 +44,7 @@ from pyTooling.MetaClasses import ExtendedType
 from pyVHDLModel.Symbol import Symbol
 from pyVHDLModel.Interface import GenericInterfaceItemMixin, ParameterInterfaceItemMixin
 from pyVHDLModel.Subprogram import Procedure as VHDLModel_Procedure, Function as VHDLModel_Function
+from pyVHDLModel.Subprogram import Operator as VHDLModel_Operator
 from pyVHDLModel.Subprogram import ProcedureMethod as VHDLModel_ProcedureMethod
 from pyVHDLModel.Subprogram import FunctionMethod as VHDLModel_FunctionMethod
 from pyVHDLModel.Instantiation import FunctionInstantiation as VHDLModel_FunctionInstantiation
@@ -79,6 +80,10 @@ class FunctionParserMixin(metaclass=ExtendedType, mixin=True):
         )
 
         functionName = GetNameOfNode(functionNode)
+        if functionName.startswith('"'):
+            # The designator of an operator is the operator symbol without quotation marks.
+            functionName = functionName[1:-1]
+
         documentation = GetDocumentationOfNode(functionNode)
         isPure = nodes.Get_Pure_Flag(functionNode)
 
@@ -147,6 +152,51 @@ class Function(VHDLModel_Function, FunctionParserMixin, DOMMixin):
         """
         super().__init__(
             functionName,
+            returnType,
+            isPure,
+            genericItems,
+            parameterItems,
+            declaredItems,
+            statements,
+            documentation=documentation,
+        )
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_Operator, strategy=DocStringMergeStrategy.BaseLast)
+class Operator(VHDLModel_Operator, FunctionParserMixin, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Subprogram.Operator`.
+    """
+
+    def __init__(
+        self,
+        node: Iir,
+        operatorSymbol: str,
+        returnType: Symbol,
+        isPure: bool = True,
+        genericItems: List[GenericInterfaceItemMixin] = None,
+        parameterItems: List[ParameterInterfaceItemMixin] = None,
+        declaredItems: List = None,
+        statements: List[SequentialStatement] = None,
+        documentation: str = None,
+    ) -> None:
+        """
+        Initializes an operator.
+
+        :param node:           The IIR node this object was translated from.
+        :param operatorSymbol: The operator symbol without quotation marks.
+        :param returnType:     Reference to the subtype of the function's return value.
+        :param isPure:         Optional, ``True`` if the subprogram was declared pure.
+        :param genericItems:   Optional, list of all generics, in declaration order.
+        :param parameterItems: Optional, list of all parameters, in declaration order.
+        :param declaredItems:  Optional, list of all declared items in this sequential declaration region.
+        :param statements:     Optional, list of all sequential statements in the subprogram's body.
+        :param documentation:  Optional, the documentation comment associated with this declaration.
+        """
+        super().__init__(
+            operatorSymbol,
             returnType,
             isPure,
             genericItems,

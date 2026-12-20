@@ -39,7 +39,7 @@ from pyVHDLModel.Formatting.VHDL import VHDLWriter
 from pyVHDLModel.Subprogram import MethodMixin
 
 from pyGHDL.dom.NonStandard import Design, Document
-from pyGHDL.dom.Subprogram import Function, FunctionMethod, Procedure, ProcedureMethod
+from pyGHDL.dom.Subprogram import Function, FunctionMethod, Operator, Procedure, ProcedureMethod
 from pyGHDL.dom.Type import ProtectedType
 from pyGHDL.dom.InterfaceItem import GenericFunctionInterfaceItem, GenericProcedureInterfaceItem
 
@@ -236,9 +236,10 @@ class GenericSubprograms(TestCase):
 
 class OperatorSymbolDesignators(TestCase):
     """
-    A function designated by an operator symbol keeps the quotation marks in its identifier (``"+"``), as in
-    pyVHDLModel's :attr:`~pyVHDLModel.Name.Name.IsOperatorSymbol`. It was ``+``, which the VHDL writer wrote as
-    ``function + (...)``.
+    A function designated by an operator symbol is an :class:`~pyGHDL.dom.Subprogram.Operator`, whose identifier is the
+    operator symbol without quotation marks (``+``). It was a :class:`~pyGHDL.dom.Subprogram.Function` named ``"+"``,
+    which the analysis didn't find for the operator symbol ``"+"`` (looked up as ``+``). A generic function keeps the
+    quotation marks in its identifier, as in pyVHDLModel's :attr:`~pyVHDLModel.Name.Name.IsOperatorSymbol`.
     """
 
     _root = Path(__file__).resolve().parent
@@ -267,12 +268,56 @@ class OperatorSymbolDesignators(TestCase):
             """)
         plus, andFunction, condition, named = document.Packages["p"].DeclaredItems
 
-        self.assertIsInstance(plus, Function)
-        self.assertEqual('"+"', plus.Identifier)
-        self.assertEqual('"AND"', andFunction.Identifier)
-        self.assertEqual('"??"', condition.Identifier)
+        self.assertIsInstance(plus, Operator)
+        self.assertEqual("+", plus.Identifier)
+        self.assertIsInstance(andFunction, Operator)
+        self.assertEqual("AND", andFunction.Identifier)
+        self.assertEqual("and", andFunction.NormalizedIdentifier)
+        self.assertIsInstance(condition, Operator)
+        self.assertEqual("??", condition.Identifier)
+        self.assertNotIsInstance(named, Operator)
+        self.assertIsInstance(named, Function)
         self.assertEqual("plus", named.Identifier)
         self.assertEqual('function "+" (constant a, b : bit) return bit;\n', VHDLWriter().Format(plus))
+        self.assertEqual('function "AND" (constant a, b : bit) return bit;\n', VHDLWriter().Format(andFunction))
+
+    def test_FunctionBody(self) -> None:
+        document = self.parse("""\
+            package p is
+              function "+" (a, b : bit) return bit;
+            end package;
+
+            package body p is
+              function "+" (a, b : bit) return bit is
+              begin
+                return a xor b;
+              end function "+";
+            end package body;
+            """)
+        (plus,) = document.PackageBodies["p"].DeclaredItems
+
+        self.assertIsInstance(plus, Operator)
+        self.assertEqual("+", plus.Identifier)
+        self.assertEqual(1, len(plus.Statements))
+        self.assertIn('end function "+";', VHDLWriter().Format(plus))
+
+    def test_Lookup(self) -> None:
+        sourceCode = dedent("""\
+            package p is
+              type t is (a, b);
+              function "+" (l, r : t) return t;
+            end package;
+            """)
+        design = Design()
+        design.LoadDefaultLibraries()
+        document = Document(self._root / "OperatorSymbolDesignators_Lookup.vhdl", sourceCode)
+        design.AddDocument(document, design.GetLibrary("work"))
+        design.Analyze()
+
+        package = document.Packages["p"]
+        plus = package.DeclaredItems[1]
+
+        self.assertIn(plus, package.FindMemberDeclarations("+"))
 
     def test_GenericFunction(self) -> None:
         document = self.parse("""\
