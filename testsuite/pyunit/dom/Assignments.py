@@ -213,3 +213,73 @@ class Assignments(TestCase):
         with self.assertRaises(DOMException):
             Document(self._root / "Assignments_AggregateChoice.vhdl", sourceCode)
 
+
+class MatchingSelectedAssignments(TestCase):
+    """
+    A matching selected assignment (``with ... select?``, VHDL-2008) has ``IsMatching`` set; the label of a sequential
+    selected assignment is kept.
+    """
+
+    _root = Path(__file__).resolve().parent
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        sourceCode = dedent(
+            """\
+            entity e is
+            end entity;
+
+            architecture rtl of e is
+              signal sel : bit_vector(1 downto 0);
+              signal s   : bit;
+            begin
+              with sel select s <= '0' when "00", '1' when others;
+              cs: with sel select? s <= '1' when "1-", '0' when others;
+
+              process (sel) is
+                variable v : bit;
+              begin
+                sv: with sel select v := '0' when "00", '1' when others;
+                with sel select? v := '1' when "1-", '0' when others;
+                with sel select s <= '0' when "00", '1' when others;
+                ss: with sel select? s <= '1' when "1-", '0' when others;
+              end process;
+            end architecture;
+            """
+        )
+        cls._design = Design()
+        document = Document(cls._root / "MatchingSelectedAssignments.vhdl", sourceCode)
+        cls._design.Documents.append(document)
+        cls._architecture = document.Architectures["e"]["rtl"]
+
+    def test_ConcurrentSelectedSignalAssignment(self) -> None:
+        """``with sel select s <= ...`` and ``cs: with sel select? s <= ...``"""
+        ordinary, matching = self._architecture.Statements[0:2]
+
+        self.assertIsInstance(ordinary, ConcurrentSelectedSignalAssignment)
+        self.assertFalse(ordinary.IsMatching)
+        self.assertIsInstance(matching, ConcurrentSelectedSignalAssignment)
+        self.assertTrue(matching.IsMatching)
+        self.assertEqual("cs", matching.Label)
+
+    def test_SequentialSelectedVariableAssignment(self) -> None:
+        """``sv: with sel select v := ...`` and ``with sel select? v := ...``"""
+        ordinary, matching = self._architecture.Statements[2].Statements[0:2]
+
+        self.assertIsInstance(ordinary, SequentialSelectedVariableAssignment)
+        self.assertFalse(ordinary.IsMatching)
+        self.assertEqual("sv", ordinary.Label)
+        self.assertIsInstance(matching, SequentialSelectedVariableAssignment)
+        self.assertTrue(matching.IsMatching)
+        self.assertIsNone(matching.Label)
+
+    def test_SequentialSelectedSignalAssignment(self) -> None:
+        """``with sel select s <= ...`` and ``ss: with sel select? s <= ...`` (sequential)"""
+        ordinary, matching = self._architecture.Statements[2].Statements[2:4]
+
+        self.assertIsInstance(ordinary, SequentialSelectedSignalAssignment)
+        self.assertFalse(ordinary.IsMatching)
+        self.assertIsNone(ordinary.Label)
+        self.assertIsInstance(matching, SequentialSelectedSignalAssignment)
+        self.assertTrue(matching.IsMatching)
+        self.assertEqual("ss", matching.Label)

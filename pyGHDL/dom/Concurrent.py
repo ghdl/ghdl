@@ -1278,6 +1278,7 @@ class ConcurrentSelectedSignalAssignment(VHDLModel_ConcurrentSelectedSignalAssig
         target: SignalSymbol,
         expression: ExpressionUnion,
         selectedWaveforms: Iterable,
+        isMatching: bool = False,
     ) -> None:
         """
         Initializes a selected concurrent signal assignment.
@@ -1287,8 +1288,9 @@ class ConcurrentSelectedSignalAssignment(VHDLModel_ConcurrentSelectedSignalAssig
         :param target:            Reference to the assignment's destination.
         :param expression:        The selector expression.
         :param selectedWaveforms: All alternatives, in order.
+        :param isMatching:        Optional, ``True`` for a matching selected assignment (:vhdlkw:`select?`).
         """
-        super().__init__(label, target, expression, selectedWaveforms)
+        super().__init__(label, target, expression, selectedWaveforms, isMatching=isMatching)
         DOMMixin.__init__(self, assignmentNode)
 
     @classmethod
@@ -1306,8 +1308,9 @@ class ConcurrentSelectedSignalAssignment(VHDLModel_ConcurrentSelectedSignalAssig
         targetName = GetTargetFromNode(targetNode, SignalSymbol)
         expression = GetExpressionFromNode(nodes.Get_Expression(assignmentNode))
         selectedWaveforms = GetSelectedWaveformsFromChainedNodes(nodes.Get_Selected_Waveform_Chain(assignmentNode))
+        isMatching = nodes.Get_Matching_Flag(assignmentNode)
 
-        return cls(assignmentNode, label, targetName, expression, selectedWaveforms)
+        return cls(assignmentNode, label, targetName, expression, selectedWaveforms, isMatching)
 
 
 @export
