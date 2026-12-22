@@ -34,7 +34,7 @@ from pathlib import Path
 from unittest import TestCase
 
 from pyGHDL.dom.NonStandard import Design, Document
-from pyGHDL.dom.Subprogram import Function, Procedure
+from pyGHDL.dom.Subprogram import FunctionDeclaration, FunctionBody, ProcedureDeclaration, ProcedureBody
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -51,9 +51,8 @@ class SubprogramsWithoutBodies(TestCase):
     at all) - the declaration simply vanished from the model, even though it's perfectly valid,
     common VHDL.
 
-    Function.parse()/Procedure.parse() already handled the no-body case gracefully on their own
-    (DeclaredItems/Statements come back empty, everything else populated correctly) - the fix was to
-    stop special-casing the has-no-body case in the dispatcher and just always call them.
+    A declaration without body is a FunctionDeclaration/ProcedureDeclaration (no declared items, no
+    statements), a declaration with body a FunctionBody/ProcedureBody.
     """
 
     _root = Path(__file__).resolve().parent
@@ -71,21 +70,19 @@ class SubprogramsWithoutBodies(TestCase):
         pkg = document.Packages["subprogramswithoutbodies"]
         function = pkg.DeclaredItems[0]
 
-        self.assertIsInstance(function, Function)
+        self.assertIsInstance(function, FunctionDeclaration)
         self.assertEqual("foo", function.Identifier)
         self.assertIsNotNone(function.ReturnType)
-        self.assertEqual(0, len(function.DeclaredItems))
-        self.assertEqual(0, len(function.Statements))
+        self.assertFalse(hasattr(function, "Statements"))
 
     def test_ProcedureDeclarationWithoutBody(self) -> None:
         document = self._document()
         pkg = document.Packages["subprogramswithoutbodies"]
         procedure = pkg.DeclaredItems[1]
 
-        self.assertIsInstance(procedure, Procedure)
+        self.assertIsInstance(procedure, ProcedureDeclaration)
         self.assertEqual("bar", procedure.Identifier)
-        self.assertEqual(0, len(procedure.DeclaredItems))
-        self.assertEqual(0, len(procedure.Statements))
+        self.assertFalse(hasattr(procedure, "Statements"))
 
     def test_FunctionWithBodyStillWorks(self) -> None:
         """Confirms the with-body case in the package body still works correctly (no regression,
@@ -94,7 +91,7 @@ class SubprogramsWithoutBodies(TestCase):
         pkgBody = document.PackageBodies["subprogramswithoutbodies"]
         function = pkgBody.DeclaredItems[0]
 
-        self.assertIsInstance(function, Function)
+        self.assertIsInstance(function, FunctionBody)
         self.assertEqual("foo", function.Identifier)
         self.assertEqual(1, len(function.Statements))
 
@@ -103,5 +100,5 @@ class SubprogramsWithoutBodies(TestCase):
         pkgBody = document.PackageBodies["subprogramswithoutbodies"]
         procedure = pkgBody.DeclaredItems[1]
 
-        self.assertIsInstance(procedure, Procedure)
+        self.assertIsInstance(procedure, ProcedureBody)
         self.assertEqual("bar", procedure.Identifier)
