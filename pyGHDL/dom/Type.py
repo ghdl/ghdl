@@ -624,6 +624,7 @@ class ProtectedTypeBody(VHDLModel_ProtectedTypeBody, DOMMixin):
             nodes.Get_Declaration_Chain(protectedBodyNode),
             "protected type body",
             typeName,
+            isProtectedTypeBody=True,
         )
 
         return cls(protectedBodyNode, typeName, declaredItems, documentation)

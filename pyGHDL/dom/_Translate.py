@@ -200,7 +200,16 @@ from pyGHDL.dom.Concurrent import (
     ParameterAssociationItem,
     ConcurrentAssertStatement,
 )
-from pyGHDL.dom.Subprogram import Function, Operator, Procedure
+from pyGHDL.dom.Subprogram import (
+    FunctionDeclaration,
+    FunctionBody,
+    OperatorDeclaration,
+    OperatorBody,
+    ProcedureDeclaration,
+    ProcedureBody,
+    FunctionMethodBody,
+    ProcedureMethodBody,
+)
 from pyGHDL.dom.PSL import DefaultClock
 
 
@@ -1258,16 +1267,25 @@ def GetParameterMapAspect(parameterMapAspect: Iir) -> Generator[ParameterAssocia
     return GetMapAspect(parameterMapAspect, ParameterAssociationItem, "parameter")
 
 
-def GetDeclaredItemsFromChainedNodes(nodeChain: Iir, entity: str, name: str) -> Generator[ModelEntity, None, None]:
+def GetDeclaredItemsFromChainedNodes(
+    nodeChain: Iir, entity: str, name: str, isProtectedTypeBody: bool = False
+) -> Generator[ModelEntity, None, None]:
     """
     Translates a chain of declarations to the matching :mod:`pyGHDL.dom` objects.
 
     GHDL splits a declaration naming several identifiers (``signal a, b : bit;``) into one node per
     identifier. They are collected here and yielded as a single object carrying all identifiers.
 
+    A subprogram declaration followed by its subprogram body becomes a subprogram body (e.g. :class:`FunctionBody`),
+    a subprogram declaration without body a subprogram declaration (e.g. :class:`FunctionDeclaration`). A function
+    designated by an operator symbol becomes an :class:`OperatorDeclaration` resp. :class:`OperatorBody`.
+
     :param nodeChain:                The IIR node starting the chain of declarations.
     :param entity:                   The kind of declarative region the chain belongs to. Used in exception messages.
     :param name:                     The name of that declarative region. Used in exception messages.
+    :param isProtectedTypeBody:      Optional, ``True`` for the declarative part of a protected type body: a function
+                                     or procedure body becomes a :class:`FunctionMethodBody` resp.
+                                     :class:`ProcedureMethodBody`.
     :returns:                        Generator yielding the translated declared items, in source order.
     :raises DOMException:            If a declaration's kind is not handled.
     :raises UnhandledExceptionError: If a declaration's kind is not supported yet (e.g. a group or nature declaration)
@@ -1318,10 +1336,15 @@ def GetDeclaredItemsFromChainedNodes(nodeChain: Iir, entity: str, name: str) -> 
                 yield ModeViewDeclaration.parse(item)
 
             elif kind == nodes.Iir_Kind.Function_Declaration:
+                hasBody = nodes.Get_Subprogram_Body(item) != nodes.Null_Iir
                 if GetNameOfNode(item).startswith('"'):
-                    yield Operator.parse(item)
+                    yield OperatorBody.parse(item) if hasBody else OperatorDeclaration.parse(item)
+                elif not hasBody:
+                    yield FunctionDeclaration.parse(item)
+                elif isProtectedTypeBody:
+                    yield FunctionMethodBody.parse(item)
                 else:
-                    yield Function.parse(item)
+                    yield FunctionBody.parse(item)
 
                 lastKind = kind
                 item = nodes.Get_Chain(item)
@@ -1343,7 +1366,12 @@ def GetDeclaredItemsFromChainedNodes(nodeChain: Iir, entity: str, name: str) -> 
                         f"Found unexpected function body '{GetNameOfNode(item)}' in {entity} '{name}' at {position}."
                     )
             elif kind == nodes.Iir_Kind.Procedure_Declaration:
-                yield Procedure.parse(item)
+                if nodes.Get_Subprogram_Body(item) == nodes.Null_Iir:
+                    yield ProcedureDeclaration.parse(item)
+                elif isProtectedTypeBody:
+                    yield ProcedureMethodBody.parse(item)
+                else:
+                    yield ProcedureBody.parse(item)
 
                 lastKind = kind
                 item = nodes.Get_Chain(item)

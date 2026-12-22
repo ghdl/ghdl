@@ -36,10 +36,12 @@ from textwrap import dedent
 from unittest import TestCase
 
 from pyVHDLModel.Formatting.VHDL import VHDLWriter
-from pyVHDLModel.Subprogram import MethodMixin
+from pyVHDLModel.Subprogram import MethodMixin, Operator
 
 from pyGHDL.dom.NonStandard import Design, Document
-from pyGHDL.dom.Subprogram import Function, FunctionMethod, FunctionInstantiation, Operator, Procedure, ProcedureMethod
+from pyGHDL.dom.Subprogram import FunctionDeclaration, FunctionBody, FunctionMethod, FunctionMethodBody
+from pyGHDL.dom.Subprogram import FunctionInstantiation, OperatorDeclaration, OperatorBody
+from pyGHDL.dom.Subprogram import ProcedureDeclaration, ProcedureBody, ProcedureMethod, ProcedureMethodBody
 from pyGHDL.dom.Type import ProtectedType
 from pyGHDL.dom.InterfaceItem import GenericFunctionInterfaceItem, GenericProcedureInterfaceItem
 
@@ -70,7 +72,7 @@ class Subprograms(TestCase):
         architecture = document.Architectures["subprograms"]["rtl"]
         function = architecture.DeclaredItems[0]
 
-        self.assertIsInstance(function, Function)
+        self.assertIsInstance(function, FunctionBody)
         self.assertEqual("double", function.Identifier)
         self.assertIsNotNone(function.ReturnType)
         self.assertTrue(function.IsPure)
@@ -84,7 +86,7 @@ class Subprograms(TestCase):
         architecture = document.Architectures["subprograms"]["rtl"]
         function = architecture.DeclaredItems[1]
 
-        self.assertIsInstance(function, Function)
+        self.assertIsInstance(function, FunctionBody)
         self.assertEqual("get_random", function.Identifier)
         self.assertIsNotNone(function.ReturnType)
         self.assertFalse(function.IsPure)
@@ -97,7 +99,7 @@ class Subprograms(TestCase):
         architecture = document.Architectures["subprograms"]["rtl"]
         procedure = architecture.DeclaredItems[3]
 
-        self.assertIsInstance(procedure, Procedure)
+        self.assertIsInstance(procedure, ProcedureBody)
         self.assertEqual("log", procedure.Identifier)
         self.assertEqual(2, len(procedure.ParameterItems))
 
@@ -236,8 +238,9 @@ class GenericSubprograms(TestCase):
 
 class OperatorSymbolDesignators(TestCase):
     """
-    A function designated by an operator symbol is an :class:`~pyGHDL.dom.Subprogram.Operator`, whose identifier is the
-    operator symbol without quotation marks (``+``). It was a :class:`~pyGHDL.dom.Subprogram.Function` named ``"+"``,
+    A function designated by an operator symbol is an :class:`~pyGHDL.dom.Subprogram.OperatorDeclaration` resp.
+    :class:`~pyGHDL.dom.Subprogram.OperatorBody`, whose identifier is the operator symbol without quotation marks
+    (``+``). It was a function named ``"+"``,
     which the analysis didn't find for the operator symbol ``"+"`` (looked up as ``+``). A generic function and a
     function instantiation are named the same way.
     """
@@ -268,15 +271,15 @@ class OperatorSymbolDesignators(TestCase):
             """)
         plus, andFunction, condition, named = document.Packages["p"].DeclaredItems
 
-        self.assertIsInstance(plus, Operator)
+        self.assertIsInstance(plus, OperatorDeclaration)
         self.assertEqual("+", plus.Identifier)
-        self.assertIsInstance(andFunction, Operator)
+        self.assertIsInstance(andFunction, OperatorDeclaration)
         self.assertEqual("AND", andFunction.Identifier)
         self.assertEqual("and", andFunction.NormalizedIdentifier)
-        self.assertIsInstance(condition, Operator)
+        self.assertIsInstance(condition, OperatorDeclaration)
         self.assertEqual("??", condition.Identifier)
         self.assertNotIsInstance(named, Operator)
-        self.assertIsInstance(named, Function)
+        self.assertIsInstance(named, FunctionDeclaration)
         self.assertEqual("plus", named.Identifier)
         self.assertEqual('function "+" (constant a, b : bit) return bit;\n', VHDLWriter().Format(plus))
         self.assertEqual('function "AND" (constant a, b : bit) return bit;\n', VHDLWriter().Format(andFunction))
@@ -296,7 +299,7 @@ class OperatorSymbolDesignators(TestCase):
             """)
         (plus,) = document.PackageBodies["p"].DeclaredItems
 
-        self.assertIsInstance(plus, Operator)
+        self.assertIsInstance(plus, OperatorBody)
         self.assertEqual("+", plus.Identifier)
         self.assertEqual(1, len(plus.Statements))
         self.assertIn('end function "+";', VHDLWriter().Format(plus))
@@ -353,7 +356,8 @@ class OperatorSymbolDesignators(TestCase):
 class ProtectedTypeMethods(TestCase):
     """
     The subprograms declared by a protected type are its methods: ``ProcedureMethod`` and ``FunctionMethod``, not
-    ``Procedure`` and ``Function``.
+    ``ProcedureDeclaration`` and ``FunctionDeclaration``. The subprogram bodies of a protected type body are
+    ``ProcedureMethodBody`` and ``FunctionMethodBody``.
     """
 
     _root = Path(__file__).resolve().parent
@@ -417,7 +421,84 @@ class ProtectedTypeMethods(TestCase):
             )
         )
 
-        self.assertIsInstance(procedure, Procedure)
+        self.assertIsInstance(procedure, ProcedureDeclaration)
         self.assertNotIsInstance(procedure, MethodMixin)
-        self.assertIsInstance(function, Function)
+        self.assertIsInstance(function, FunctionDeclaration)
+        self.assertNotIsInstance(function, MethodMixin)
+
+    def test_MethodBodies(self) -> None:
+        """The subprogram bodies of a protected type body are method bodies."""
+        design = Design()
+        document = Document(
+            self._root / "ProtectedTypeMethods_MethodBodies.vhdl",
+            dedent("""\
+                package p is
+                  type counter is protected
+                    procedure increment;
+                    impure function value return natural;
+                  end protected;
+                end package;
+
+                package body p is
+                  type counter is protected body
+                    variable count : natural := 0;
+
+                    procedure increment is
+                    begin
+                      count := count + 1;
+                    end procedure;
+
+                    impure function value return natural is
+                    begin
+                      return count;
+                    end function;
+                  end protected body;
+                end package body;
+                """),
+        )
+        design.Documents.append(document)
+
+        (protectedTypeBody,) = document.PackageBodies["p"].DeclaredItems
+        variable, procedure, function = protectedTypeBody.DeclaredItems
+
+        self.assertEqual([procedure, function], protectedTypeBody.Methods)
+        self.assertIsInstance(procedure, ProcedureMethodBody)
+        self.assertIsInstance(procedure, MethodMixin)
+        self.assertEqual("increment", procedure.Identifier)
+        self.assertEqual(1, len(procedure.Statements))
+        self.assertIsInstance(function, FunctionMethodBody)
+        self.assertIsInstance(function, MethodMixin)
+        self.assertEqual("value", function.Identifier)
+        self.assertFalse(function.IsPure)
+        self.assertEqual(1, len(function.Statements))
+
+        writtenCode = VHDLWriter().Format(protectedTypeBody)
+        self.assertIn("procedure increment is\n", writtenCode)
+        self.assertIn("impure function value return natural is\n", writtenCode)
+
+    def test_SubprogramBodiesOutsideAProtectedTypeBody(self) -> None:
+        """A subprogram body in a package body is no method body."""
+        design = Design()
+        document = Document(
+            self._root / "ProtectedTypeMethods_SubprogramBodiesOutsideAProtectedTypeBody.vhdl",
+            dedent("""\
+                package body p is
+                  procedure increment is
+                  begin
+                  end procedure;
+
+                  impure function value return natural is
+                  begin
+                    return 0;
+                  end function;
+                end package body;
+                """),
+        )
+        design.Documents.append(document)
+
+        procedure, function = document.PackageBodies["p"].DeclaredItems
+
+        self.assertIsInstance(procedure, ProcedureBody)
+        self.assertNotIsInstance(procedure, MethodMixin)
+        self.assertIsInstance(function, FunctionBody)
         self.assertNotIsInstance(function, MethodMixin)
