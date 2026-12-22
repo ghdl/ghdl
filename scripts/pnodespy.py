@@ -74,6 +74,7 @@ ENUM_DESCRIPTIONS = {
     "Iir_Staticness": "How static an expression or a type is: unknown, none, globally or locally.",
     "Iir_Constraint": "How constrained a composite type is: unconstrained, partially or fully.",
     "Iir_Delay_Mechanism": "The delay mechanism of a signal assignment: ``inertial`` or ``transport``.",
+    "Iir_Force_Mode": "The force mode of a force or release assignment: ``in`` (effective) or ``out`` (driving).",
     "DateStateType": "How far a design unit has been processed: extern, disk, parse or analyze.",
     "NumberBaseType": "The base a literal was written in.",
     "Iir_Predefined": "The predefined operation an implicit subprogram implements.",
@@ -337,6 +338,7 @@ def do_libghdl_nodes():
     read_spec_enum("Iir_Staticness", "", "Iir_Staticness")
     read_spec_enum("Iir_Constraint", "", "Iir_Constraint")
     read_spec_enum("Iir_Delay_Mechanism", "Iir_", "Iir_Delay_Mechanism")
+    read_spec_enum("Iir_Force_Mode", "Iir_", "Iir_Force_Mode")
     read_spec_enum("Date_State_Type", "Date_", "DateStateType")
     read_spec_enum("Number_Base_Type", "", "NumberBaseType")
     read_spec_enum("Iir_Predefined_Functions", "Iir_Predefined_", "Iir_Predefined")
