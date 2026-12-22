@@ -1286,6 +1286,17 @@ class Iir_Delay_Mechanism(IntEnum):
 
 @export
 @unique
+class Iir_Force_Mode(IntEnum):
+    """
+    The force mode of a force or release assignment: ``in`` (effective) or ``out`` (driving).
+    """
+
+    Force_In = 0
+    Force_Out = 1
+
+
+@export
+@unique
 class DateStateType(IntEnum):
     """
     How far a design unit has been processed: extern, disk, parse or analyze.
