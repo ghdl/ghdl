@@ -40,7 +40,7 @@ from typing import Optional as Nullable
 
 from pyTooling.Decorators import export
 
-from pyVHDLModel.Base import Mode
+from pyVHDLModel.Base import ForceMode, Mode
 
 from pyGHDL.libghdl import ENCODING, LibGHDLException, name_table, errorout_memory, files_map, file_comments
 from pyGHDL.libghdl._types import Iir
@@ -57,6 +57,14 @@ __MODE_TRANSLATION = {
 }
 """
 Translation table if IIR modes to pyVHDLModel mode enumeration values.
+"""
+
+__FORCE_MODE_TRANSLATION = {
+    nodes.Iir_Force_Mode.Force_In: ForceMode.In,
+    nodes.Iir_Force_Mode.Force_Out: ForceMode.Out,
+}
+"""
+Translation table of IIR force modes to pyVHDLModel force mode enumeration values.
 """
 
 
@@ -296,3 +304,22 @@ def GetModeOfNode(node: Iir) -> Mode:
         return __MODE_TRANSLATION[nodes.Get_Mode(node)]
     except KeyError as ex:
         raise DOMException(f"Unknown mode '{ex.args[0]}'.") from ex
+
+
+@export
+def GetForceModeOfNode(node: Iir) -> Nullable[ForceMode]:
+    """
+    Return the force mode of a force or release assignment ``node``.
+
+    :param node:          The IIR node of the force or release assignment.
+    :returns:             The node's force mode as a pyVHDLModel enumeration value, or ``None`` if the source text
+                          gives no force mode (``s <= force '1';``).
+    :raises DOMException: If the force mode returned by libghdl is not known by :data:`__FORCE_MODE_TRANSLATION`.
+    """
+    if not nodes.Get_Has_Force_Mode(node):
+        return None
+
+    try:
+        return __FORCE_MODE_TRANSLATION[nodes.Get_Force_Mode(node)]
+    except KeyError as ex:
+        raise DOMException(f"Unknown force mode '{ex.args[0]}'.") from ex

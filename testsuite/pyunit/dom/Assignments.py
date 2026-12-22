@@ -32,10 +32,11 @@
 # ============================================================================
 from pathlib import Path
 from textwrap import dedent
-from unittest import TestCase
+from unittest import TestCase, expectedFailure
 
 from pyGHDL.dom.NonStandard import Design, Document
 from pyGHDL.dom import DOMException
+from pyVHDLModel.Base import ForceMode
 from pyVHDLModel.Formatting.VHDL import VHDLWriter
 
 from pyGHDL.dom.Symbol import SignalSymbol, VariableSymbol, AggregateSymbol
@@ -329,3 +330,69 @@ class MatchingSelectedAssignments(TestCase):
         self.assertIsInstance(matching, SequentialSelectedSignalAssignment)
         self.assertTrue(matching.IsMatching)
         self.assertEqual("ss", matching.Label)
+
+
+class ForceModes(TestCase):
+    """
+    A force or release assignment has a force mode (``ForceMode``): :vhdlkw:`in`, :vhdlkw:`out`, or ``None`` if the
+    source text gives none.
+    """
+
+    _root = Path(__file__).resolve().parent
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._design = Design()
+
+    def parse(self, name: str, statements: str) -> list:
+        sourceCode = dedent("""\
+            entity e is
+            end entity;
+
+            architecture rtl of e is
+              signal s : bit;
+            begin
+              process is
+              begin
+            {statements}
+                wait;
+              end process;
+            end architecture;
+            """).format(statements=statements)
+        document = Document(self._root / f"ForceModes_{name}.vhdl", sourceCode)
+        self._design.Documents.append(document)
+
+        return document.Architectures["e"]["rtl"].Statements[0].Statements[:-1]
+
+    def test_WithoutForceMode(self) -> None:
+        """``fs: s <= force '1';`` and ``rs: s <= release;``"""
+        force, release = self.parse("WithoutForceMode", "    fs: s <= force '1';\n    rs: s <= release;")
+
+        self.assertIsInstance(force, SignalForceAssignment)
+        self.assertIsNone(force.ForceMode)
+        self.assertEqual("fs", force.Label)
+        self.assertIsInstance(release, SignalReleaseAssignment)
+        self.assertIsNone(release.ForceMode)
+        self.assertEqual("rs", release.Label)
+        self.assertEqual("fs : s <= force '1';\n", VHDLWriter().Format(force))
+        self.assertEqual("rs : s <= release;\n", VHDLWriter().Format(release))
+
+    @expectedFailure
+    def test_ForceModes(self) -> None:
+        """
+        ``s <= force in '1';``, ``s <= force out '0';``, ``s <= release in;`` and ``s <= release out;``
+
+        GHDL's parser (``Parse_Force_Mode_Opt`` in ``vhdl-parse.adb``) records the force mode, but doesn't skip the
+        reserved word :vhdlkw:`in` or :vhdlkw:`out`, so it reports a syntax error.
+        """
+        forceIn, forceOut, releaseIn, releaseOut = self.parse(
+            "ForceModes",
+            "    s <= force in '1';\n    s <= force out '0';\n    s <= release in;\n    s <= release out;",
+        )
+
+        self.assertIs(ForceMode.In, forceIn.ForceMode)
+        self.assertIs(ForceMode.Out, forceOut.ForceMode)
+        self.assertIs(ForceMode.In, releaseIn.ForceMode)
+        self.assertIs(ForceMode.Out, releaseOut.ForceMode)
+        self.assertEqual("s <= force in '1';\n", VHDLWriter().Format(forceIn))
+        self.assertEqual("s <= release out;\n", VHDLWriter().Format(releaseOut))

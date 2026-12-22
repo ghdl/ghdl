@@ -40,7 +40,7 @@ from typing import Iterable, Self
 
 from pyTooling.Decorators import export, InheritDocString, DocStringMergeStrategy
 
-from pyVHDLModel.Base import ExpressionUnion, Range
+from pyVHDLModel.Base import ExpressionUnion, ForceMode, Range
 from pyVHDLModel.Symbol import Symbol
 from pyVHDLModel.Sequential import SequentialStatement, SequentialChoice, SequentialCase
 from pyVHDLModel.Sequential import IfBranch as VHDLModel_IfBranch
@@ -1104,6 +1104,7 @@ class SignalForceAssignment(VHDLModel_SignalForceAssignment, DOMMixin):
         assignmentNode: Iir,
         target: SignalSymbol,
         expression: ExpressionUnion,
+        forceMode: ForceMode = None,
         label: str = None,
     ) -> None:
         """
@@ -1112,9 +1113,10 @@ class SignalForceAssignment(VHDLModel_SignalForceAssignment, DOMMixin):
         :param assignmentNode: The IIR node of the assignment statement.
         :param target:         Reference to the assignment's destination.
         :param expression:     The value forced onto the signal.
+        :param forceMode:      Optional, the force mode (:vhdlkw:`in` or :vhdlkw:`out`), or ``None`` if none was given.
         :param label:          Optional, the label of the signal force assignment, or ``None`` if it has none.
         """
-        super().__init__(target, expression, label)
+        super().__init__(target, expression, forceMode, label=label)
         DOMMixin.__init__(self, assignmentNode)
 
     @classmethod
@@ -1127,12 +1129,14 @@ class SignalForceAssignment(VHDLModel_SignalForceAssignment, DOMMixin):
         :returns:              The translated assignment statement.
         """
         from pyGHDL.dom._Translate import GetTargetFromNode, GetExpressionFromNode
+        from pyGHDL.dom._Utils import GetForceModeOfNode
 
         targetNode = nodes.Get_Target(assignmentNode)
         targetName = GetTargetFromNode(targetNode, SignalSymbol)
         expression = GetExpressionFromNode(nodes.Get_Expression(assignmentNode))
+        forceMode = GetForceModeOfNode(assignmentNode)
 
-        return cls(assignmentNode, targetName, expression, label)
+        return cls(assignmentNode, targetName, expression, forceMode, label)
 
 
 @export
@@ -1142,15 +1146,18 @@ class SignalReleaseAssignment(VHDLModel_SignalReleaseAssignment, DOMMixin):
     This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Sequential.SignalReleaseAssignment`.
     """
 
-    def __init__(self, assignmentNode: Iir, target: SignalSymbol, label: str = None) -> None:
+    def __init__(
+        self, assignmentNode: Iir, target: SignalSymbol, forceMode: ForceMode = None, label: str = None
+    ) -> None:
         """
         Initializes a signal release assignment.
 
         :param assignmentNode: The IIR node of the assignment statement.
         :param target:         Reference to the assignment's destination.
+        :param forceMode:      Optional, the force mode (:vhdlkw:`in` or :vhdlkw:`out`), or ``None`` if none was given.
         :param label:          Optional, the label of the signal release assignment, or ``None`` if it has none.
         """
-        super().__init__(target, label)
+        super().__init__(target, forceMode, label=label)
         DOMMixin.__init__(self, assignmentNode)
 
     @classmethod
@@ -1163,11 +1170,13 @@ class SignalReleaseAssignment(VHDLModel_SignalReleaseAssignment, DOMMixin):
         :returns:              The translated assignment statement.
         """
         from pyGHDL.dom._Translate import GetTargetFromNode
+        from pyGHDL.dom._Utils import GetForceModeOfNode
 
         targetNode = nodes.Get_Target(assignmentNode)
         targetName = GetTargetFromNode(targetNode, SignalSymbol)
+        forceMode = GetForceModeOfNode(assignmentNode)
 
-        return cls(assignmentNode, targetName, label)
+        return cls(assignmentNode, targetName, forceMode, label)
 
 
 @export
