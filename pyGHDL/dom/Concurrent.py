@@ -408,6 +408,7 @@ class ProcessStatement(VHDLModel_ProcessStatement, DOMMixin):
         declaredItems: Iterable = None,
         statements: Iterable[SequentialStatement] = None,
         sensitivityList: Iterable[Symbol] = None,
+        isPostponed: bool = False,
         documentation: str = None,
     ) -> None:
         """
@@ -419,9 +420,10 @@ class ProcessStatement(VHDLModel_ProcessStatement, DOMMixin):
         :param statements:      Optional, list of all sequential statements in this construct.
         :param sensitivityList: Optional, list of all signal names in the sensitivity list,
                                 or ``None`` if none was given.
+        :param isPostponed:     Optional, ``True`` for a :vhdlkw:`postponed` process.
         :param documentation:   Optional, the documentation comment associated with this statement.
         """
-        super().__init__(label, declaredItems, statements, sensitivityList, documentation)
+        super().__init__(label, declaredItems, statements, sensitivityList, isPostponed, documentation=documentation)
         DOMMixin.__init__(self, processNode)
 
     @classmethod
@@ -455,9 +457,10 @@ class ProcessStatement(VHDLModel_ProcessStatement, DOMMixin):
         statements = GetSequentialStatementsFromChainedNodes(
             nodes.Get_Sequential_Statement_Chain(processNode), "process", label
         )
+        isPostponed = nodes.Get_Postponed_Flag(processNode)
         documentation = GetDocumentationOfNode(processNode)
 
-        return cls(processNode, label, declaredItems, statements, sensitivityList, documentation)
+        return cls(processNode, label, declaredItems, statements, sensitivityList, isPostponed, documentation)
 
 
 @export
@@ -1188,6 +1191,7 @@ class ConcurrentSimpleSignalAssignment(VHDLModel_ConcurrentSimpleSignalAssignmen
         label: str,
         target: SignalSymbol,
         waveform: Iterable[WaveformElement],
+        isPostponed: bool = False,
     ) -> None:
         """
         Initializes a simple concurrent signal assignment.
@@ -1196,8 +1200,9 @@ class ConcurrentSimpleSignalAssignment(VHDLModel_ConcurrentSimpleSignalAssignmen
         :param label:          The label of the concurrent signal assignment, or ``None`` if it has none.
         :param target:         Reference to the assignment's destination.
         :param waveform:       List of all waveform elements, in the order they were written.
+        :param isPostponed:    Optional, ``True`` for a :vhdlkw:`postponed` signal assignment.
         """
-        super().__init__(label, target, waveform)
+        super().__init__(label, target, waveform, isPostponed)
         DOMMixin.__init__(self, assignmentNode)
 
     @classmethod
@@ -1215,8 +1220,9 @@ class ConcurrentSimpleSignalAssignment(VHDLModel_ConcurrentSimpleSignalAssignmen
         targetName = GetTargetFromNode(targetNode, SignalSymbol)
 
         waveform = GetWaveformElementsFromChainedNodes(nodes.Get_Waveform_Chain(assignmentNode))
+        isPostponed = nodes.Get_Postponed_Flag(assignmentNode)
 
-        return cls(assignmentNode, label, targetName, waveform)
+        return cls(assignmentNode, label, targetName, waveform, isPostponed)
 
 
 @export
@@ -1232,6 +1238,7 @@ class ConcurrentConditionalSignalAssignment(VHDLModel_ConcurrentConditionalSigna
         label: str,
         target: SignalSymbol,
         conditionalWaveforms: Iterable[ConditionalWaveform],
+        isPostponed: bool = False,
     ) -> None:
         """
         Initializes a conditional concurrent signal assignment.
@@ -1240,8 +1247,9 @@ class ConcurrentConditionalSignalAssignment(VHDLModel_ConcurrentConditionalSigna
         :param label:                The label of the conditional concurrent signal assignment, or ``None`` if it has none.
         :param target:               Reference to the assignment's destination.
         :param conditionalWaveforms: All alternatives, in order.
+        :param isPostponed:          Optional, ``True`` for a :vhdlkw:`postponed` signal assignment.
         """
-        super().__init__(label, target, conditionalWaveforms)
+        super().__init__(label, target, conditionalWaveforms, isPostponed)
         DOMMixin.__init__(self, assignmentNode)
 
     @classmethod
@@ -1260,8 +1268,9 @@ class ConcurrentConditionalSignalAssignment(VHDLModel_ConcurrentConditionalSigna
         conditionalWaveforms = GetConditionalWaveformsFromChainedNodes(
             nodes.Get_Conditional_Waveform_Chain(assignmentNode)
         )
+        isPostponed = nodes.Get_Postponed_Flag(assignmentNode)
 
-        return cls(assignmentNode, label, targetName, conditionalWaveforms)
+        return cls(assignmentNode, label, targetName, conditionalWaveforms, isPostponed)
 
 
 @export
@@ -1279,6 +1288,7 @@ class ConcurrentSelectedSignalAssignment(VHDLModel_ConcurrentSelectedSignalAssig
         expression: ExpressionUnion,
         selectedWaveforms: Iterable,
         isMatching: bool = False,
+        isPostponed: bool = False,
     ) -> None:
         """
         Initializes a selected concurrent signal assignment.
@@ -1289,8 +1299,9 @@ class ConcurrentSelectedSignalAssignment(VHDLModel_ConcurrentSelectedSignalAssig
         :param expression:        The selector expression.
         :param selectedWaveforms: All alternatives, in order.
         :param isMatching:        Optional, ``True`` for a matching selected assignment (:vhdlkw:`select?`).
+        :param isPostponed:       Optional, ``True`` for a :vhdlkw:`postponed` signal assignment.
         """
-        super().__init__(label, target, expression, selectedWaveforms, isMatching=isMatching)
+        super().__init__(label, target, expression, selectedWaveforms, isMatching=isMatching, isPostponed=isPostponed)
         DOMMixin.__init__(self, assignmentNode)
 
     @classmethod
@@ -1309,8 +1320,9 @@ class ConcurrentSelectedSignalAssignment(VHDLModel_ConcurrentSelectedSignalAssig
         expression = GetExpressionFromNode(nodes.Get_Expression(assignmentNode))
         selectedWaveforms = GetSelectedWaveformsFromChainedNodes(nodes.Get_Selected_Waveform_Chain(assignmentNode))
         isMatching = nodes.Get_Matching_Flag(assignmentNode)
+        isPostponed = nodes.Get_Postponed_Flag(assignmentNode)
 
-        return cls(assignmentNode, label, targetName, expression, selectedWaveforms, isMatching)
+        return cls(assignmentNode, label, targetName, expression, selectedWaveforms, isMatching, isPostponed)
 
 
 @export
@@ -1326,6 +1338,7 @@ class ConcurrentProcedureCall(VHDLModel_ConcurrentProcedureCall, DOMMixin):
         label: str,
         procedureName: Symbol,
         parameterAssociationItems: Iterable,
+        isPostponed: bool = False,
     ) -> None:
         """
         Initializes a concurrent procedure call.
@@ -1334,8 +1347,9 @@ class ConcurrentProcedureCall(VHDLModel_ConcurrentProcedureCall, DOMMixin):
         :param label:                     The label of the concurrent procedure call, or ``None`` if it has none.
         :param procedureName:             Reference to the called procedure.
         :param parameterAssociationItems: List of all parameter associations of the call.
+        :param isPostponed:               Optional, ``True`` for a :vhdlkw:`postponed` procedure call.
         """
-        super().__init__(label, procedureName, parameterAssociationItems)
+        super().__init__(label, procedureName, parameterAssociationItems, isPostponed)
         DOMMixin.__init__(self, callNode)
 
     @classmethod
@@ -1354,8 +1368,9 @@ class ConcurrentProcedureCall(VHDLModel_ConcurrentProcedureCall, DOMMixin):
         prefix = nodes.Get_Prefix(callNode)
         procedureName = GetName(prefix)
         parameterAssociations = GetParameterMapAspect(nodes.Get_Parameter_Association_Chain(callNode))
+        isPostponed = nodes.Get_Postponed_Flag(concurrentCallNode)
 
-        return cls(concurrentCallNode, label, procedureName, parameterAssociations)
+        return cls(concurrentCallNode, label, procedureName, parameterAssociations, isPostponed)
 
 
 @export
@@ -1371,18 +1386,20 @@ class ConcurrentAssertStatement(VHDLModel_ConcurrentAssertStatement, DOMMixin):
         condition: ExpressionUnion,
         message: ExpressionUnion = None,
         severity: ExpressionUnion = None,
+        isPostponed: bool = False,
         label: str = None,
     ) -> None:
         """
         Initializes a concurrent assertion statement.
 
-        :param assertNode: The IIR node of the assertion.
-        :param condition:  The condition that must hold; the report is issued when it is false.
-        :param message:    Optional, the reported message, or ``None`` if none was given.
-        :param severity:   Optional, the reported severity level, or ``None`` if none was given.
-        :param label:      Optional, the label of the concurrent assertion statement, or ``None`` if it has none.
+        :param assertNode:  The IIR node of the assertion.
+        :param condition:   The condition that must hold; the report is issued when it is false.
+        :param message:     Optional, the reported message, or ``None`` if none was given.
+        :param severity:    Optional, the reported severity level, or ``None`` if none was given.
+        :param isPostponed: Optional, ``True`` for a :vhdlkw:`postponed` assertion.
+        :param label:       Optional, the label of the concurrent assertion statement, or ``None`` if it has none.
         """
-        super().__init__(condition, message, severity, label)
+        super().__init__(condition, message, severity, isPostponed, label=label)
         DOMMixin.__init__(self, assertNode)
 
     @classmethod
@@ -1401,5 +1418,6 @@ class ConcurrentAssertStatement(VHDLModel_ConcurrentAssertStatement, DOMMixin):
         condition = None  # GetOptionalExpressionFromNode(nodes.Get_Assertion_Condition(assertNode))
         message = GetOptionalExpressionFromNode(nodes.Get_Report_Expression(assertNode))
         severity = GetOptionalExpressionFromNode(nodes.Get_Severity_Expression(assertNode))
+        isPostponed = nodes.Get_Postponed_Flag(assertNode)
 
-        return cls(assertNode, condition, message, severity, label)
+        return cls(assertNode, condition, message, severity, isPostponed, label)
