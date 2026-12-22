@@ -44,6 +44,8 @@ from pyGHDL.dom.Subprogram import FunctionInstantiation, OperatorDeclaration, Op
 from pyGHDL.dom.Subprogram import ProcedureDeclaration, ProcedureBody, ProcedureMethod, ProcedureMethodBody
 from pyGHDL.dom.Type import ProtectedType
 from pyGHDL.dom.InterfaceItem import GenericFunctionInterfaceItem, GenericProcedureInterfaceItem
+from pyGHDL.dom.Name import SelectedName, SimpleName
+from pyGHDL.dom.Symbol import SubprogramBoxSymbol, SubprogramReferenceSymbol
 
 
 if __name__ == "__main__":
@@ -234,6 +236,70 @@ class GenericSubprograms(TestCase):
         self.assertEqual(1, len(function.ParameterItems))
         self.assertEqual("--! P doc.", procedure.Documentation)
         self.assertEqual(1, len(procedure.ParameterItems))
+
+
+class InterfaceSubprogramDefaults(TestCase):
+    """
+    A generic subprogram can have a default (``Default``): a ``SubprogramBoxSymbol`` for ``is <>``, a
+    ``SubprogramReferenceSymbol`` for ``is name``, or ``None``.
+    """
+
+    _root = Path(__file__).resolve().parent
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        sourceCode = dedent("""\
+            package p is
+              generic (
+                type T;
+                function "<" (l, r : T) return boolean is <>;
+                function less (l, r : T) return boolean is "<";
+                function f (l : T) return boolean is work.q.f;
+                procedure p1 (l : T) is <>;
+                procedure p2 (l : T) is log;
+                procedure p3 (l : T)
+              );
+            end package;
+            """)
+        cls._design = Design()
+        cls._document = Document(cls._root / "InterfaceSubprogramDefaults.vhdl", sourceCode)
+        cls._design.Documents.append(cls._document)
+        cls._package = cls._document.Packages["p"]
+
+    def test_Box(self) -> None:
+        _, function, _, _, procedure, _, _ = self._package.GenericItems
+
+        self.assertIsInstance(function.Default, SubprogramBoxSymbol)
+        self.assertIsNone(function.Default.Name)
+        self.assertIsInstance(procedure.Default, SubprogramBoxSymbol)
+
+    def test_Name(self) -> None:
+        _, _, operator, selected, _, procedure, _ = self._package.GenericItems
+
+        self.assertIsInstance(operator.Default, SubprogramReferenceSymbol)
+        self.assertEqual('"<"', operator.Default.Name.Identifier)
+        self.assertIsInstance(selected.Default, SubprogramReferenceSymbol)
+        self.assertIsInstance(selected.Default.Name, SelectedName)
+        self.assertEqual("work.q.f", str(selected.Default.Name))
+        self.assertIsInstance(procedure.Default, SubprogramReferenceSymbol)
+        self.assertIsInstance(procedure.Default.Name, SimpleName)
+        self.assertEqual("log", procedure.Default.Name.Identifier)
+
+    def test_None(self) -> None:
+        procedure = self._package.GenericItems[-1]
+
+        self.assertIsInstance(procedure, GenericProcedureInterfaceItem)
+        self.assertIsNone(procedure.Default)
+
+    def test_Write(self) -> None:
+        writtenCode = VHDLWriter().Format(self._package)
+
+        self.assertIn('function "<" (constant l, r : T) return boolean is <>;', writtenCode)
+        self.assertIn('function less (constant l, r : T) return boolean is "<";', writtenCode)
+        self.assertIn("function f (constant l : T) return boolean is work.q.f;", writtenCode)
+        self.assertIn("procedure p1 (constant l : T) is <>;", writtenCode)
+        self.assertIn("procedure p2 (constant l : T) is log;", writtenCode)
+        self.assertIn("procedure p3 (constant l : T)\n", writtenCode)
 
 
 class OperatorSymbolDesignators(TestCase):

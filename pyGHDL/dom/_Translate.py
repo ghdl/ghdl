@@ -43,7 +43,7 @@ from pyTooling.Warning import WarningCollector
 
 from pyVHDLModel.Base import ModelEntity, Direction, ExpressionUnion, Range
 from pyVHDLModel.Name import Name
-from pyVHDLModel.Symbol import Symbol, ResolutionIndicationMixin
+from pyVHDLModel.Symbol import Symbol, ResolutionIndicationMixin, InterfaceSubprogramDefaultSymbols
 from pyVHDLModel.Association import AssociationItem
 from pyVHDLModel.Interface import GenericInterfaceItemMixin, PortInterfaceItemMixin, ParameterInterfaceItemMixin
 from pyVHDLModel.Type import BaseType
@@ -51,7 +51,7 @@ from pyVHDLModel.Expression import UnaryExpression, BinaryExpression
 from pyVHDLModel.Sequential import SequentialStatement
 from pyVHDLModel.Concurrent import ConcurrentStatement
 
-from pyGHDL.libghdl import utils
+from pyGHDL.libghdl import str_table, utils
 from pyGHDL.libghdl._types import Iir
 from pyGHDL.libghdl.vhdl import nodes
 from pyGHDL.dom.Sequential import (
@@ -107,6 +107,8 @@ from pyGHDL.dom.Symbol import (
     ArrayElementResolution,
     RecordResolution,
     RecordElementResolution,
+    SubprogramBoxSymbol,
+    SubprogramReferenceSymbol,
 )
 from pyGHDL.dom.Type import (
     IntegerType,
@@ -1083,6 +1085,35 @@ def GetGenericsFromChainedNodes(nodeChain: Iir) -> Generator[GenericInterfaceIte
                 raise DOMException(f"Unknown generic kind '{kind.name}' in generic '{generic}' at {position}.")
 
         generic = nodes.Get_Chain(generic)
+
+
+@export
+def GetInterfaceSubprogramDefaultFromNode(genericNode: Iir) -> Nullable[InterfaceSubprogramDefaultSymbols]:
+    """
+    Translates the default of an interface subprogram (``is <>`` or ``is name``).
+
+    GHDL's parser keeps an operator symbol as default (``is "<"``) as a string literal. It becomes a name with the
+    operator symbol in quotation marks, as an operator symbol used as a name elsewhere.
+
+    :param genericNode: The IIR node of the interface subprogram declaration.
+    :returns:           A :class:`~pyGHDL.dom.Symbol.SubprogramBoxSymbol` for ``is <>``, a
+                        :class:`~pyGHDL.dom.Symbol.SubprogramReferenceSymbol` for ``is name``, or ``None`` if the
+                        interface subprogram has no default.
+    """
+    defaultNode = nodes.Get_Default_Subprogram(genericNode)
+    if defaultNode == nodes.Null_Iir:
+        return None
+
+    kind = GetIirKindOfNode(defaultNode)
+    if kind == nodes.Iir_Kind.Box_Name:
+        return SubprogramBoxSymbol(defaultNode)
+    elif kind == nodes.Iir_Kind.String_Literal8:
+        operatorSymbol = str_table.Get_String8_Ptr(
+            nodes.Get_String8_Id(defaultNode), nodes.Get_String_Length(defaultNode)
+        )
+        return SubprogramReferenceSymbol(defaultNode, SimpleName(defaultNode, f'"{operatorSymbol}"'))
+    else:
+        return SubprogramReferenceSymbol(defaultNode, GetName(defaultNode))
 
 
 @export

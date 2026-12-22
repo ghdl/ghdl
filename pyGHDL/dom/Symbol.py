@@ -49,6 +49,7 @@ from pyVHDLModel.Symbol import LibraryReferenceSymbol as VHDLModel_LibraryRefere
 from pyVHDLModel.Symbol import PackageReferenceSymbol as VHDLModel_PackageReferenceSymbol
 from pyVHDLModel.Symbol import ModeViewSymbol as VHDLModel_ModeViewSymbol
 from pyVHDLModel.Symbol import SubprogramReferenceSymbol as VHDLModel_SubprogramReferenceSymbol
+from pyVHDLModel.Symbol import SubprogramBoxSymbol as VHDLModel_SubprogramBoxSymbol
 from pyVHDLModel.Symbol import ConfigurationSymbol as VHDLModel_ConfigurationSymbol
 from pyVHDLModel.Symbol import SignalSymbol as VHDLModel_SignalSymbol
 from pyVHDLModel.Symbol import VariableSymbol as VHDLModel_VariableSymbol
@@ -209,6 +210,31 @@ class SubprogramReferenceSymbol(VHDLModel_SubprogramReferenceSymbol, DOMMixin):
         """
         super().__init__(name)
         DOMMixin.__init__(self, identifierNode)
+
+
+@export
+class SubprogramBoxSymbol(VHDLModel_SubprogramBoxSymbol, DOMMixin):
+    """
+    Represents the box (``<>``) of an interface subprogram default.
+
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Symbol.SubprogramBoxSymbol`.
+
+    .. admonition:: Example
+
+       .. code-block:: VHDL
+
+          generic (function compare(a, b : integer) return boolean is <>);
+          --                                                          ^^
+    """
+
+    def __init__(self, boxNode: Iir) -> None:
+        """
+        Initializes a box of an interface subprogram default.
+
+        :param boxNode: The IIR node of the box this symbol was translated from.
+        """
+        super().__init__()
+        DOMMixin.__init__(self, boxNode)
 
 
 @export
