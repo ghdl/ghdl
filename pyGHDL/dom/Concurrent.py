@@ -319,6 +319,7 @@ class ConcurrentBlockStatement(VHDLModel_ConcurrentBlockStatement, DOMMixin):
         portAssociationItems: Iterable = None,
         declaredItems: Iterable = None,
         statements: Iterable[ConcurrentStatement] = None,
+        guardCondition: ExpressionUnion = None,
         documentation: str = None,
     ) -> None:
         """
@@ -332,6 +333,7 @@ class ConcurrentBlockStatement(VHDLModel_ConcurrentBlockStatement, DOMMixin):
         :param portAssociationItems:    Optional, list of all port associations in the port map aspect.
         :param declaredItems:           Optional, list of all declared items in this concurrent declaration region.
         :param statements:              Optional, list of all concurrent statements in this construct.
+        :param guardCondition:          Optional, the guard condition, or ``None`` if none was given.
         :param documentation:           Optional, the documentation comment associated with this statement.
         """
         super().__init__(
@@ -342,7 +344,8 @@ class ConcurrentBlockStatement(VHDLModel_ConcurrentBlockStatement, DOMMixin):
             portAssociationItems,
             declaredItems,
             statements,
-            documentation,
+            guardCondition,
+            documentation=documentation,
         )
         DOMMixin.__init__(self, blockNode)
 
@@ -358,6 +361,7 @@ class ConcurrentBlockStatement(VHDLModel_ConcurrentBlockStatement, DOMMixin):
         from pyGHDL.dom._Translate import (
             GetDeclaredItemsFromChainedNodes,
             GetConcurrentStatementsFromChainedNodes,
+            GetExpressionFromNode,
             GetGenericsFromChainedNodes,
             GetPortsFromChainedNodes,
             GetGenericMapAspect,
@@ -379,6 +383,13 @@ class ConcurrentBlockStatement(VHDLModel_ConcurrentBlockStatement, DOMMixin):
         statements = GetConcurrentStatementsFromChainedNodes(
             nodes.Get_Concurrent_Statement_Chain(blockNode), "block", label
         )
+
+        # The guard condition is the expression of the implicit signal GUARD's declaration.
+        guardCondition = None
+        guardDeclaration = nodes.Get_Guard_Decl(blockNode)
+        if guardDeclaration != nodes.Null_Iir:
+            guardCondition = GetExpressionFromNode(nodes.Get_Guard_Expression(guardDeclaration))
+
         documentation = GetDocumentationOfNode(blockNode)
 
         return cls(
@@ -390,6 +401,7 @@ class ConcurrentBlockStatement(VHDLModel_ConcurrentBlockStatement, DOMMixin):
             portAssociationItems,
             declaredItems,
             statements,
+            guardCondition,
             documentation,
         )
 
@@ -1192,6 +1204,7 @@ class ConcurrentSimpleSignalAssignment(VHDLModel_ConcurrentSimpleSignalAssignmen
         target: SignalSymbol,
         waveform: Iterable[WaveformElement],
         isPostponed: bool = False,
+        isGuarded: bool = False,
     ) -> None:
         """
         Initializes a simple concurrent signal assignment.
@@ -1201,8 +1214,9 @@ class ConcurrentSimpleSignalAssignment(VHDLModel_ConcurrentSimpleSignalAssignmen
         :param target:         Reference to the assignment's destination.
         :param waveform:       List of all waveform elements, in the order they were written.
         :param isPostponed:    Optional, ``True`` for a :vhdlkw:`postponed` signal assignment.
+        :param isGuarded:      Optional, ``True`` for a :vhdlkw:`guarded` signal assignment.
         """
-        super().__init__(label, target, waveform, isPostponed)
+        super().__init__(label, target, waveform, isPostponed, isGuarded)
         DOMMixin.__init__(self, assignmentNode)
 
     @classmethod
@@ -1221,8 +1235,9 @@ class ConcurrentSimpleSignalAssignment(VHDLModel_ConcurrentSimpleSignalAssignmen
 
         waveform = GetWaveformElementsFromChainedNodes(nodes.Get_Waveform_Chain(assignmentNode))
         isPostponed = nodes.Get_Postponed_Flag(assignmentNode)
+        isGuarded = nodes.Get_Guard(assignmentNode) != nodes.Null_Iir
 
-        return cls(assignmentNode, label, targetName, waveform, isPostponed)
+        return cls(assignmentNode, label, targetName, waveform, isPostponed, isGuarded)
 
 
 @export
@@ -1239,6 +1254,7 @@ class ConcurrentConditionalSignalAssignment(VHDLModel_ConcurrentConditionalSigna
         target: SignalSymbol,
         conditionalWaveforms: Iterable[ConditionalWaveform],
         isPostponed: bool = False,
+        isGuarded: bool = False,
     ) -> None:
         """
         Initializes a conditional concurrent signal assignment.
@@ -1248,8 +1264,9 @@ class ConcurrentConditionalSignalAssignment(VHDLModel_ConcurrentConditionalSigna
         :param target:               Reference to the assignment's destination.
         :param conditionalWaveforms: All alternatives, in order.
         :param isPostponed:          Optional, ``True`` for a :vhdlkw:`postponed` signal assignment.
+        :param isGuarded:            Optional, ``True`` for a :vhdlkw:`guarded` signal assignment.
         """
-        super().__init__(label, target, conditionalWaveforms, isPostponed)
+        super().__init__(label, target, conditionalWaveforms, isPostponed, isGuarded)
         DOMMixin.__init__(self, assignmentNode)
 
     @classmethod
@@ -1269,8 +1286,9 @@ class ConcurrentConditionalSignalAssignment(VHDLModel_ConcurrentConditionalSigna
             nodes.Get_Conditional_Waveform_Chain(assignmentNode)
         )
         isPostponed = nodes.Get_Postponed_Flag(assignmentNode)
+        isGuarded = nodes.Get_Guard(assignmentNode) != nodes.Null_Iir
 
-        return cls(assignmentNode, label, targetName, conditionalWaveforms, isPostponed)
+        return cls(assignmentNode, label, targetName, conditionalWaveforms, isPostponed, isGuarded)
 
 
 @export
@@ -1289,6 +1307,7 @@ class ConcurrentSelectedSignalAssignment(VHDLModel_ConcurrentSelectedSignalAssig
         selectedWaveforms: Iterable,
         isMatching: bool = False,
         isPostponed: bool = False,
+        isGuarded: bool = False,
     ) -> None:
         """
         Initializes a selected concurrent signal assignment.
@@ -1300,8 +1319,17 @@ class ConcurrentSelectedSignalAssignment(VHDLModel_ConcurrentSelectedSignalAssig
         :param selectedWaveforms: All alternatives, in order.
         :param isMatching:        Optional, ``True`` for a matching selected assignment (:vhdlkw:`select?`).
         :param isPostponed:       Optional, ``True`` for a :vhdlkw:`postponed` signal assignment.
+        :param isGuarded:         Optional, ``True`` for a :vhdlkw:`guarded` signal assignment.
         """
-        super().__init__(label, target, expression, selectedWaveforms, isMatching=isMatching, isPostponed=isPostponed)
+        super().__init__(
+            label,
+            target,
+            expression,
+            selectedWaveforms,
+            isMatching=isMatching,
+            isPostponed=isPostponed,
+            isGuarded=isGuarded,
+        )
         DOMMixin.__init__(self, assignmentNode)
 
     @classmethod
@@ -1321,8 +1349,9 @@ class ConcurrentSelectedSignalAssignment(VHDLModel_ConcurrentSelectedSignalAssig
         selectedWaveforms = GetSelectedWaveformsFromChainedNodes(nodes.Get_Selected_Waveform_Chain(assignmentNode))
         isMatching = nodes.Get_Matching_Flag(assignmentNode)
         isPostponed = nodes.Get_Postponed_Flag(assignmentNode)
+        isGuarded = nodes.Get_Guard(assignmentNode) != nodes.Null_Iir
 
-        return cls(assignmentNode, label, targetName, expression, selectedWaveforms, isMatching, isPostponed)
+        return cls(assignmentNode, label, targetName, expression, selectedWaveforms, isMatching, isPostponed, isGuarded)
 
 
 @export
