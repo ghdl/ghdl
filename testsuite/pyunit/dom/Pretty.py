@@ -233,7 +233,8 @@ class PrettyCommand(TestCase):
                 context StopWatch_ctx is
                   library lib_Utilities;
                   context lib_Utilities.Utilities_ctx;
-                  use work.StopWatch_pkg.all;
+                  library lib_StopWatch;
+                  use lib_StopWatch.StopWatch_pkg.all;
                 end context StopWatch_ctx;
                 """),
             stdout,
