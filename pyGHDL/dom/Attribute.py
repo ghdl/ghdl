@@ -36,7 +36,7 @@ This module implements derived attribute classes from :mod:`pyVHDLModel.Declarat
 
 from __future__ import annotations
 
-from typing import List, Self
+from typing import Self
 
 from pyTooling.Decorators import export, InheritDocString, DocStringMergeStrategy
 from pyTooling.Warning import WarningCollector
@@ -45,6 +45,9 @@ from pyVHDLModel.Name import Name
 from pyVHDLModel.Symbol import Symbol
 from pyVHDLModel.Declaration import EntityClass, Attribute as VHDLModel_Attribute
 from pyVHDLModel.Declaration import AttributeSpecification as VHDLModel_AttributeSpecification
+from pyVHDLModel.Declaration import AllEntityNameList as VHDLModel_AllEntityNameList
+from pyVHDLModel.Declaration import OthersEntityNameList as VHDLModel_OthersEntityNameList
+from pyVHDLModel.Declaration import EntityNameListUnion
 
 from pyGHDL.libghdl import utils
 from pyGHDL.libghdl._types import Iir
@@ -122,6 +125,40 @@ Translation table of *libghdl* tokens to pyVHDLModel entity class enumeration va
 
 
 @export
+@InheritDocString(VHDLModel_AllEntityNameList, strategy=DocStringMergeStrategy.BaseLast)
+class AllEntityNameList(VHDLModel_AllEntityNameList, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Declaration.AllEntityNameList`.
+    """
+
+    def __init__(self, node: Iir) -> None:
+        """
+        Initializes an entity name list denoting :vhdlkw:`all`.
+
+        :param node: The IIR node this object was translated from.
+        """
+        super().__init__()
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_OthersEntityNameList, strategy=DocStringMergeStrategy.BaseLast)
+class OthersEntityNameList(VHDLModel_OthersEntityNameList, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Declaration.OthersEntityNameList`.
+    """
+
+    def __init__(self, node: Iir) -> None:
+        """
+        Initializes an entity name list denoting :vhdlkw:`others`.
+
+        :param node: The IIR node this object was translated from.
+        """
+        super().__init__()
+        DOMMixin.__init__(self, node)
+
+
+@export
 @InheritDocString(VHDLModel_AttributeSpecification, strategy=DocStringMergeStrategy.BaseLast)
 class AttributeSpecification(VHDLModel_AttributeSpecification, DOMMixin):
     """
@@ -131,7 +168,7 @@ class AttributeSpecification(VHDLModel_AttributeSpecification, DOMMixin):
     def __init__(
         self,
         node: Iir,
-        identifiers: List[Name],
+        identifiers: EntityNameListUnion,
         attribute: Name,
         entityClass: EntityClass,
         expression: Expression,
@@ -141,7 +178,8 @@ class AttributeSpecification(VHDLModel_AttributeSpecification, DOMMixin):
         Initializes an attribute specification.
 
         :param node:          The IIR node this object was translated from.
-        :param identifiers:   List of all names the attribute is specified for.
+        :param identifiers:   List of all names the attribute is specified for, or the marker for :vhdlkw:`all` or
+                              :vhdlkw:`others`.
         :param attribute:     Reference to the specified attribute.
         :param entityClass:   The entity class the named items belong to.
         :param expression:    The value assigned to the attribute.
@@ -165,19 +203,24 @@ class AttributeSpecification(VHDLModel_AttributeSpecification, DOMMixin):
         attributeName = GetName(attributeDesignator)
         documentation = GetDocumentationOfNode(attributeNode)
 
-        names = []
         entityNameList = nodes.Get_Entity_Name_List(attributeNode)
-        for name in utils.flist_iter(entityNameList):
-            nameKind = GetIirKindOfNode(name)
-            if nameKind == nodes.Iir_Kind.Simple_Name:
-                names.append(SimpleName(name, GetNameOfNode(name)))
-            elif nameKind == nodes.Iir_Kind.Signature:
-                WarningCollector.Raise(NotImplementedError("Signature name in attribute specifications."))
-            else:
-                position = Position.parse(name)
-                raise DOMException(
-                    f"Unknown name kind '{nameKind.name}' in attribute specification '{attributeNode}' at {position}."
-                )
+        if entityNameList == nodes.Iir_Flist_All:
+            names = AllEntityNameList(attributeNode)
+        elif entityNameList == nodes.Iir_Flist_Others:
+            names = OthersEntityNameList(attributeNode)
+        else:
+            names = []
+            for name in utils.flist_iter(entityNameList):
+                nameKind = GetIirKindOfNode(name)
+                if nameKind == nodes.Iir_Kind.Simple_Name:
+                    names.append(SimpleName(name, GetNameOfNode(name)))
+                elif nameKind == nodes.Iir_Kind.Signature:
+                    WarningCollector.Raise(NotImplementedError("Signature name in attribute specifications."))
+                else:
+                    position = Position.parse(name)
+                    raise DOMException(
+                        f"Unknown name kind '{nameKind.name}' in attribute specification '{attributeNode}' at {position}."
+                    )
 
         entityClassToken = nodes.Get_Entity_Class(attributeNode)
         try:
