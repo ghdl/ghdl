@@ -1115,18 +1115,25 @@ package body Vhdl.Utils is
 
    procedure Clear_Seen_Flag (Top : Iir)
    is
+      Holder : Iir;
       Callees_List : Iir_Callees_List;
       It : List_Iterator;
       El: Iir;
    begin
       if Get_Seen_Flag (Top) then
          Set_Seen_Flag (Top, False);
-         Callees_List := Get_Callees_List (Get_Callees_List_Holder (Top));
+         Holder := Get_Callees_List_Holder (Top);
+         if Holder = Null_Iir then
+            --  The body of a subprogram declared in another design unit
+            --  may not be loaded (when not elaborating).
+            return;
+         end if;
+         Callees_List := Get_Callees_List (Holder);
          if Callees_List /= Null_Iir_List then
             It := List_Iterate (Callees_List);
             while Is_Valid (It) loop
                El := Get_Element (It);
-               if Get_Seen_Flag (El) = False then
+               if Get_Seen_Flag (El) then
                   Clear_Seen_Flag (El);
                end if;
                Next (It);
