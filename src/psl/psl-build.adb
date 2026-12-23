@@ -413,8 +413,14 @@ package body PSL.Build is
 
          E_R := Get_First_Src_Edge (Start_R);
          while E_R /= No_Edge loop
-            Expr := Build_Bool_And (N_L, Get_Edge_Expr (E_R));
-            Expr := PSL.QM.Reduce (Expr);
+            if PSL.NFAs.Utils.Has_EOS (Get_Edge_Expr (E_R)) then
+               --  There is no clock tick at the end of simulation, so N_L
+               --  cannot be true.
+               Expr := False_Node;
+            else
+               Expr := Build_Bool_And (N_L, Get_Edge_Expr (E_R));
+               Expr := PSL.QM.Reduce (Expr);
+            end if;
             if Expr /= False_Node then
                Add_Edge (S_L, Get_Edge_Dest (E_R), Expr);
             end if;
