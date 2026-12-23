@@ -26,6 +26,10 @@ package Netlists.Disp_Common is
    procedure Put_Id (N : Name_Id);
    procedure Disp_Binary_Digits (Va : Uns32; Zx : Uns32; W : Natural);
 
+   --  Likewise for the value of an Id_Const_SB32: VA is sign extended if W is
+   --  larger than 32.
+   procedure Disp_Binary_Digits_Signed (Va : Uns32; W : Natural);
+
    --  Display the digits of binary value PV.
    procedure Disp_Pval_Binary_Digits (Pv : Pval);
 

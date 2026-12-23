@@ -186,9 +186,13 @@ package body Netlists.Disp_Verilog is
       O : constant Net := Get_Output (Inst, 0);
    begin
       case Get_Id (Imod) is
-         when Id_Const_UB32
-           | Id_Const_SB32 =>
+         when Id_Const_UB32 =>
             Disp_Binary_Lit (Get_Param_Uns32 (Inst, 0), 0,  Get_Width (O));
+         when Id_Const_SB32 =>
+            Wr_Uns32 (Get_Width (O));
+            Wr ("'b");
+            Disp_Binary_Digits_Signed
+              (Get_Param_Uns32 (Inst, 0), Natural (Get_Width (O)));
          when Id_Const_UL32 =>
             Disp_Binary_Lit (Get_Param_Uns32 (Inst, 0),
                              Get_Param_Uns32 (Inst, 1),

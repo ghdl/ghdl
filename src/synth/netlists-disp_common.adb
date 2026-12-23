@@ -319,6 +319,16 @@ package body Netlists.Disp_Common is
       end loop;
    end Disp_Binary_Digits;
 
+   procedure Disp_Binary_Digits_Signed (Va : Uns32; W : Natural)
+   is
+      Sign : constant Uns32 := Shift_Right (Va, 31);
+   begin
+      for I in 33 .. W loop
+         Wr (Bchar (Sign));
+      end loop;
+      Disp_Binary_Digits (Va, 0, Natural'Min (W, 32));
+   end Disp_Binary_Digits_Signed;
+
    procedure Disp_Pval_Binary_Digits (Pv : Pval)
    is
       Len : constant Uns32 := Get_Pval_Length (Pv);
