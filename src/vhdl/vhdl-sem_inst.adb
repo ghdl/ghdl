@@ -356,8 +356,15 @@ package body Vhdl.Sem_Inst is
                R := Instantiate_Iir_Flist (S, Ref);
                Set_Iir_Flist (Res, F, R);
             end;
-         when Type_PSL_NFA
-           | Type_PSL_Node =>
+         when Type_PSL_Node =>
+            if F = Field_Default_Clock then
+               --  Clock of a PSL function call: always a reference.
+               Set_PSL_Node (Res, F, Get_PSL_Node (N, F));
+            else
+               --  TODO
+               raise Internal_Error;
+            end if;
+         when Type_PSL_NFA =>
             --  TODO
             raise Internal_Error;
          when Type_String8_Id =>

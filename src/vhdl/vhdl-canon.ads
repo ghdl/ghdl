@@ -45,6 +45,11 @@ package Vhdl.Canon is
    --  Add suspend state variables and statements.
    Canon_Flag_Add_Suspend_State : Boolean := True;
 
+   --  If true, replace the PSL clocked functions (prev, stable, rose, fell) of
+   --  directives by expressions that use signals delayed by a process.  Needed
+   --  for simulation; synthesis handles these functions directly.
+   Canon_Flag_Psl_Functions : Boolean := False;
+
    --  Do canonicalization:
    --  Transforms concurrent statements into sensitized process statements
    --   (all but component instanciation and block).

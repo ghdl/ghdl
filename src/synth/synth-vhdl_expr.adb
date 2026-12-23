@@ -2091,6 +2091,27 @@ package body Synth.Vhdl_Expr is
       return Res;
    end Synth_Onehot0;
 
+   --  Return the number of '1' (and 'H') of static vector V.
+   function Count_Static_Ones (V : Valtyp) return Uns32
+   is
+      Mt  : constant Memtyp := Get_Memtyp (V);
+      El_Typ : constant Type_Acc := Mt.Typ.Arr_El;
+      Val : Ghdl_U8;
+      Res : Uns32 := 0;
+   begin
+      for I in 1 .. Mt.Typ.Abound.Len loop
+         Val := Read_U8 (Mt.Mem + Size_Type (I - 1) * El_Typ.Sz);
+         if El_Typ.Kind = Type_Logic then
+            if Val = 3 or Val = 7 then
+               Res := Res + 1;
+            end if;
+         elsif Val = 1 then
+            Res := Res + 1;
+         end if;
+      end loop;
+      return Res;
+   end Count_Static_Ones;
+
    function Synth_Psl_Onehot (Syn_Inst : Synth_Instance_Acc; Call : Node)
                               return Valtyp
    is
@@ -2104,6 +2125,13 @@ package body Synth.Vhdl_Expr is
    begin
       -- Get parameter & its length
       Expr := Synth_Expression (Syn_Inst, Get_Expression (Call));
+
+      if Is_Static_Val (Expr.Val) then
+         --  In simulation, or for a constant.
+         return Create_Value_Memtyp
+           (Create_Memory_U8 (Boolean'Pos (Count_Static_Ones (Expr) = 1),
+                              Boolean_Type));
+      end if;
       Vlen := Expr.Typ.W;
 
       -- First get net of parameter
@@ -2137,6 +2165,13 @@ package body Synth.Vhdl_Expr is
    begin
       -- Get parameter & its length
       Expr := Synth_Expression (Syn_Inst, Get_Expression (Call));
+
+      if Is_Static_Val (Expr.Val) then
+         --  In simulation, or for a constant.
+         return Create_Value_Memtyp
+           (Create_Memory_U8 (Boolean'Pos (Count_Static_Ones (Expr) <= 1),
+                              Boolean_Type));
+      end if;
       Vlen := Expr.Typ.W;
 
       -- First get net of parameter

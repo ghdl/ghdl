@@ -285,6 +285,7 @@ package body Translation is
 
       --  Set flags for canon.
       Vhdl.Canon.Canon_Flag_Add_Labels := True;
+      Vhdl.Canon.Canon_Flag_Psl_Functions := True;
 
       --  Force to unnest subprograms is the code generator doesn't support
       --  nested subprograms.

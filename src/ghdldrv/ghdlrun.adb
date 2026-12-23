@@ -114,6 +114,7 @@ package body Ghdlrun is
       --  The design is always analyzed in whole.
       Flags.Flag_Whole_Analyze := True;
       Vhdl.Canon.Canon_Flag_Add_Labels := True;
+      Vhdl.Canon.Canon_Flag_Psl_Functions := True;
 
       case Run_Mode is
          when Run_Interp =>

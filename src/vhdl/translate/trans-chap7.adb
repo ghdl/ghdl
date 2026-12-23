@@ -2513,6 +2513,73 @@ package body Trans.Chap7 is
       return New_Obj_Value (Res);
    end Translate_Predefined_TF_Reduction;
 
+   --  Translate PSL functions onehot and onehot0: count the number of '1' (and
+   --  'H') in the vector.
+   function Translate_Psl_Onehot (Call : Iir) return O_Enode
+   is
+      Operand  : constant Iir := Get_Expression (Call);
+      Arr_Type : constant Iir := Get_Type (Operand);
+      El_Btype : constant Iir :=
+        Get_Base_Type (Get_Element_Subtype (Arr_Type));
+      Bool     : constant O_Tnode :=
+        Get_Ortho_Type (Boolean_Type_Definition, Mode_Value);
+      Op       : ON_Op_Kind;
+      Cnt      : O_Dnode;
+      Arr_Expr : O_Enode;
+      Arr      : Mnode;
+      Len      : O_Dnode;
+      Label    : O_Snode;
+      Val      : O_Enode;
+      Blk      : O_If_Block;
+   begin
+      Cnt := Create_Temp_Init (Ghdl_Index_Type, New_Lit (Ghdl_Index_0));
+
+      Open_Temp;
+      Arr_Expr := Translate_Expression (Operand);
+      Arr := Stabilize (E2M (Arr_Expr, Get_Info (Arr_Type), Mode_Value));
+      Len := Create_Temp_Init
+        (Ghdl_Index_Type,
+         M2E (Chap3.Range_To_Length
+                (Chap3.Get_Array_Range (Arr, Arr_Type, 1))));
+
+      --  Create:
+      --    loop
+      --      exit when LEN = 0;
+      --      LEN := LEN - 1;
+      --      if ARR[LEN] then
+      --        CNT := CNT + 1;
+      --      end if;
+      --    end loop;
+      Start_Loop_Stmt (Label);
+      Gen_Exit_When (Label, New_Compare_Op (ON_Eq, New_Obj_Value (Len),
+                                            New_Lit (Ghdl_Index_0),
+                                            Ghdl_Bool_Type));
+      Dec_Var (Len);
+      Val := M2E (Chap3.Index_Base (Chap3.Get_Composite_Base (Arr),
+                                    Arr_Type, New_Obj_Value (Len)));
+      if El_Btype = Bit_Type_Definition then
+         Val := New_Compare_Op
+           (ON_Eq, Val, New_Lit (Get_Ortho_Literal (Bit_1)), Bool);
+      elsif El_Btype /= Boolean_Type_Definition then
+         Val := New_Value
+           (New_Indexed_Element (New_Obj (Ghdl_Std_Ulogic_To_Boolean_Array),
+                                 New_Convert_Ov (Val, Ghdl_Index_Type)));
+      end if;
+      Start_If_Stmt (Blk, Val);
+      Inc_Var (Cnt);
+      Finish_If_Stmt (Blk);
+      Finish_Loop_Stmt (Label);
+      Close_Temp;
+
+      if Get_Kind (Call) = Iir_Kind_Psl_Onehot then
+         Op := ON_Eq;
+      else
+         Op := ON_Le;
+      end if;
+      return New_Compare_Op
+        (Op, New_Obj_Value (Cnt), New_Lit (Ghdl_Index_1), Bool);
+   end Translate_Psl_Onehot;
+
    function Translate_Predefined_Array_Min_Max
      (Is_Min                : Boolean;
       Left, Right           : O_Enode;
@@ -5348,16 +5415,20 @@ package body Trans.Chap7 is
                return New_Value (Get_Var (Info.Psl_Finish_Count_Var));
             end;
 
-         when Iir_Kinds_Psl_Builtin =>
-            --  PSL builtin functions (prev, stable, rose, fell, onehot,
-            --  onehot0) are handled for synthesis (src/synth) but are
-            --  not implemented in this translator, which is used for
-            --  ordinary simulation.  Report it instead of ending in
-            --  Error_Kind's internal error, and make the generated code
-            --  stop if it is ever reached: with the mcode backend the
-            --  translation happens while the simulation is already
-            --  running, so without this the assertion would silently be
-            --  evaluated on a made-up value.  See #1530.
+         when Iir_Kind_Psl_Onehot
+           | Iir_Kind_Psl_Onehot0 =>
+            Res := Translate_Psl_Onehot (Expr);
+
+         when Iir_Kind_Psl_Prev
+           | Iir_Kind_Psl_Stable
+           | Iir_Kind_Psl_Rose
+           | Iir_Kind_Psl_Fell =>
+            --  The clocked functions (prev, stable, rose, fell) of directives
+            --  have been replaced by Canon_Psl.  Report the others, and make
+            --  the generated code stop if it is ever reached: with the mcode
+            --  backend the translation happens while the simulation is
+            --  already running, so without this the assertion would silently
+            --  be evaluated on a made-up value.
             Error_Msg_Elab
               (Expr, "PSL builtin function not supported in simulation");
             Chap6.Gen_Program_Error (Expr, Chap6.Prg_Err_Unsupported);
