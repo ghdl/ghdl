@@ -150,7 +150,9 @@ or use a clocked expression (note the use of parentheses):
 Of course only the simple subset of PSL is allowed.
 
 Currently, the built-in functions are not implemented, see :ghdlsharp:`662`.
-PSL functions `prev()`, `stable()`, `rose()`, `fell()`, `onehot()` and `onehot0()` are supported with GHDL synthesis.
+PSL functions `prev()`, `stable()`, `rose()`, `fell()`, `onehot()` and `onehot0()` are supported with GHDL synthesis
+and simulation. In simulation, `prev()` returns the value of an uninitialized signal (like `'U'` for `std_logic`) until
+enough clock cycles have elapsed, and `rose()` and `fell()` cannot be operands of a VHDL operator other than `and`, `or` and `not`.
 
 PSL usage
 ---------

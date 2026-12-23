@@ -2251,6 +2251,9 @@ package body Vhdl.Canon is
       end if;
 
       Canon_Psl_Clocked_NFA (Stmt);
+      if Canon_Flag_Psl_Functions then
+         Canon_PSL.Canon_Psl_Functions (Stmt);
+      end if;
       if Canon_Flag_Expressions then
          Canon_PSL_Expression (Get_PSL_Clock (Stmt));
       end if;
@@ -2277,6 +2280,9 @@ package body Vhdl.Canon is
       Set_PSL_NFA (Stmt, Fa);
 
       Canon_Psl_Clocked_NFA (Stmt);
+      if Canon_Flag_Psl_Functions then
+         Canon_PSL.Canon_Psl_Functions (Stmt);
+      end if;
       if Canon_Flag_Expressions then
          Canon_PSL_Expression (Get_PSL_Clock (Stmt));
       end if;

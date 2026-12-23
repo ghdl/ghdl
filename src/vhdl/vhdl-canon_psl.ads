@@ -21,4 +21,14 @@ package Vhdl.Canon_PSL is
    --  Version of Canon.Canon_Extract_Sensitivity for PSL nodes.
    procedure Canon_Extract_Sensitivity
      (Expr: PSL_Node; Sensitivity_List: Iir_List);
+
+   --  Replace the PSL functions in the NFA and in the abort condition of
+   --  directive STMT:
+   --  * prev (E, N) is E with each signal replaced by the signal delayed by N
+   --    cycles
+   --  * stable (E) is E = prev (E)
+   --  * rose (E) and fell (E) are conditions on E and prev (E).
+   --  The delayed signals are declared in the parent of STMT, and assigned by
+   --  a process added after STMT.
+   procedure Canon_Psl_Functions (Stmt : Iir);
 end Vhdl.Canon_PSL;

@@ -96,6 +96,9 @@ package body Vhdl.Sem_Psl is
       return Is_Psl_Bit_Type (Get_Element_Subtype (Atype));
    end Is_Psl_Bitvector_Type;
 
+   --  Set when a clocked function (prev, stable, rose or fell) is analyzed.
+   Has_Clocked_Builtin : Boolean := False;
+
    function Sem_Prev_Builtin (Call : Iir; Atype : Iir) return Iir
    is
       use Vhdl.Sem_Expr;
@@ -105,6 +108,8 @@ package body Vhdl.Sem_Psl is
       Clock : Iir;
       First : Boolean;
    begin
+      Has_Clocked_Builtin := True;
+
       Expr := Get_Expression (Call);
       First := Is_Expr_Not_Analyzed (Expr);
       Expr := Sem_Expression_Ov (Expr, Atype);
@@ -148,6 +153,8 @@ package body Vhdl.Sem_Psl is
       Clock : Iir;
       First : Boolean;
    begin
+      Has_Clocked_Builtin := True;
+
       Expr := Get_Expression (Call);
       First := Is_Expr_Not_Analyzed (Expr);
       Expr := Sem_Expression (Expr, Null_Iir);
@@ -1044,11 +1051,15 @@ package body Vhdl.Sem_Psl is
 
       Set_Current_Clock;
 
+      Has_Clocked_Builtin := False;
       Prop := Get_Psl_Property (Stmt);
       Prop := Sem_Property (Prop, True);
       Set_Psl_Property (Stmt, Prop);
 
-      if Can_Rewrite and then Is_Boolean_Assertion (Prop) then
+      if Can_Rewrite
+        and then Is_Boolean_Assertion (Prop)
+        and then not Has_Clocked_Builtin
+      then
          --  This is a simple assertion.  Convert to a non-PSL statement, as
          --  the handling is simpler (and the assertion doesn't need a clock).
          Res := Rewrite_As_Concurrent_Assertion (Stmt);

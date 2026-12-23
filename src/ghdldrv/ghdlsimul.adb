@@ -90,6 +90,7 @@ package body Ghdlsimul is
       --  The design is always analyzed in whole.
       Flags.Flag_Whole_Analyze := True;
       Vhdl.Canon.Canon_Flag_Add_Labels := True;
+      Vhdl.Canon.Canon_Flag_Psl_Functions := True;
       Vhdl.Canon.Canon_Flag_Add_Suspend_State := True;
 
       if not Flag_Compile then
