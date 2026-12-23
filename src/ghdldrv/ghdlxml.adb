@@ -14,7 +14,7 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <gnu.org/licenses>.
 
-with Simple_IO; use Simple_IO;
+with Simple_IO;
 
 with Types; use Types;
 with Flags;
@@ -33,6 +33,46 @@ with Ghdllocal; use Ghdllocal;
 package body Ghdlxml is
 
    procedure Disp_Iir (Id : String; N : Iir);
+
+   --  Output is buffered, as it is large and as many small writes are very
+   --  slow on some file systems.
+   Buf : String (1 .. 32 * 1024);
+   Buf_Len : Natural := 0;
+
+   procedure Flush is
+   begin
+      if Buf_Len > 0 then
+         Simple_IO.Put (Buf (1 .. Buf_Len));
+         Buf_Len := 0;
+      end if;
+   end Flush;
+
+   procedure Put (C : Character) is
+   begin
+      if Buf_Len = Buf'Last then
+         Flush;
+      end if;
+      Buf_Len := Buf_Len + 1;
+      Buf (Buf_Len) := C;
+   end Put;
+
+   procedure Put (S : String) is
+   begin
+      for I in S'Range loop
+         Put (S (I));
+      end loop;
+   end Put;
+
+   procedure New_Line is
+   begin
+      Put (ASCII.LF);
+   end New_Line;
+
+   procedure Put_Line (S : String) is
+   begin
+      Put (S);
+      New_Line;
+   end Put_Line;
 
    --  Try to keep line length below that number.
    Max_Line_Len : constant Natural := 80;
@@ -600,6 +640,12 @@ package body Ghdlxml is
       Put_Stag_End;
       Disp_Iir_Chain_Elements (Libraries.Get_Libraries_Chain);
       Put_Etag ("root");
+
+      --  The last newline must be known by Text_IO, otherwise it adds one.
+      pragma Assert (Buf_Len > 0 and then Buf (Buf_Len) = ASCII.LF);
+      Buf_Len := Buf_Len - 1;
+      Flush;
+      Simple_IO.New_Line;
 
       Success := True;
    exception
