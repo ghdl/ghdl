@@ -62,8 +62,38 @@ package body PSL.Rewrites is
       return Res;
    end Build_Binary;
 
+   --  Return True iff N, which has been rewritten, is [*0].
+   function Is_Empty (N : Node) return Boolean
+   is
+      Decl : Node;
+      Lo : Node;
+   begin
+      case Get_Kind (N) is
+         when N_Star_Repeat_Seq =>
+            Lo := Get_Low_Bound (N);
+            return Lo /= Null_Node
+              and then Get_Kind (Lo) = N_Number
+              and then Get_Value (Lo) = 0
+              and then Get_High_Bound (N) = Null_Node;
+         when N_Sequence_Instance =>
+            --  Instances of declarations with parameters are expanded.
+            Decl := Get_Declaration (N);
+            return Get_Parameter_List (Decl) = Null_Node
+              and then Is_Empty (Get_Sequence (Decl));
+         when others =>
+            return False;
+      end case;
+   end Is_Empty;
+
    function Build_Concat (L, R : Node) return Node is
    begin
+      --  [*0];r  -->  r
+      --  r;[*0]  -->  r
+      if Is_Empty (L) then
+         return R;
+      elsif Is_Empty (R) then
+         return L;
+      end if;
       return Build_Binary (N_Concat_SERE, L, R);
    end Build_Concat;
 
@@ -333,6 +363,18 @@ package body PSL.Rewrites is
            | N_Or_Seq =>
             Set_Left (N, Rewrite_SERE (Get_Left (N)));
             Set_Right (N, Rewrite_SERE (Get_Right (N)));
+            if Get_Kind (N) = N_Concat_SERE then
+               if Is_Empty (Get_Left (N)) then
+                  return Get_Right (N);
+               elsif Is_Empty (Get_Right (N)) then
+                  return Get_Left (N);
+               end if;
+            elsif Get_Kind (N) = N_Fusion_SERE then
+               --  There must be a common cycle.
+               if Is_Empty (Get_Left (N)) or else Is_Empty (Get_Right (N)) then
+                  return False_Node;
+               end if;
+            end if;
             return N;
          when N_Booleans =>
             return Rewrite_Boolean (N);
@@ -516,6 +558,16 @@ package body PSL.Rewrites is
       return Build_Binary (N_Log_Imp_Prop, Build_Bool_Not (B), P);
    end Rewrite_Or;
 
+   --  The numbers of next_event start from 1.
+   function Get_Positive (Num : Node; Loc : Node) return Uns32 is
+   begin
+      if Get_Value (Num) = 0 then
+         Error_Msg_Sem ("number of next_event must be positive", Loc);
+         return 1;
+      end if;
+      return Get_Value (Num);
+   end Get_Positive;
+
    function Rewrite_Property (N : Node) return Node is
    begin
       case Get_Kind (N) is
@@ -533,6 +585,11 @@ package body PSL.Rewrites is
            | N_Overlap_Imp_Seq =>
             Set_Sequence (N, Rewrite_Property (Get_Sequence (N)));
             Set_Property (N, Rewrite_Property (Get_Property (N)));
+            if Get_Kind (N) = N_Imp_Seq and then Is_Empty (Get_Sequence (N))
+            then
+               --  {r} |=> p  is  {r;TRUE} |-> p
+               return Build_Overlap_Imp_Seq (True_Node, Get_Property (N));
+            end if;
             return N;
          when N_Log_Imp_Prop =>
             --  b -> p   -->  {b} |-> p
@@ -551,6 +608,11 @@ package body PSL.Rewrites is
                                  Rewrite_Property (Get_Property (N)),
                                  Get_Strong_Flag (N));
          when N_Next_Event =>
+            if Get_Number (N) /= Null_Node
+              and then Get_Positive (Get_Number (N), N) = 1
+            then
+               Set_Number (N, Null_Node);
+            end if;
             return Rewrite_Next_Event (Rewrite_Boolean (Get_Boolean (N)),
                                        Get_Number (N),
                                        Rewrite_Property (Get_Property (N)),
@@ -563,8 +625,8 @@ package body PSL.Rewrites is
          when N_Next_Event_A =>
             return Rewrite_Next_Event_A
               (Rewrite_Boolean (Get_Boolean (N)),
-               Get_Value (Get_Low_Bound (N)),
-               Get_Value (Get_High_Bound (N)),
+               Get_Positive (Get_Low_Bound (N), N),
+               Get_Positive (Get_High_Bound (N), N),
                Rewrite_Property (Get_Property (N)),
                Get_Strong_Flag (N));
          when N_Next_E =>
@@ -575,8 +637,8 @@ package body PSL.Rewrites is
          when N_Next_Event_E =>
             return Rewrite_Next_Event_E
               (Rewrite_Boolean (Get_Boolean (N)),
-               Get_Value (Get_Low_Bound (N)),
-               Get_Value (Get_High_Bound (N)),
+               Get_Positive (Get_Low_Bound (N), N),
+               Get_Positive (Get_High_Bound (N), N),
                Rewrite_Property (Get_Property (N)),
                Get_Strong_Flag (N));
          when N_Before =>
