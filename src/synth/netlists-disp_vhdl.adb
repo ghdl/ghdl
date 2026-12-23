@@ -210,10 +210,19 @@ package body Netlists.Disp_Vhdl is
       O : constant Net := Get_Output (Inst, 0);
    begin
       case Get_Id (Imod) is
-         when Id_Const_UB32
-           | Id_Const_SB32 =>
+         when Id_Const_UB32 =>
             Disp_Binary_Lit
               (Get_Param_Uns32 (Inst, 0), 0,  Get_Width (O), Force_Arr);
+         when Id_Const_SB32 =>
+            declare
+               W : constant Width := Get_Width (O);
+               Q : constant Character := Get_Lit_Quote (W, Force_Arr);
+            begin
+               Wr (Q);
+               Disp_Binary_Digits_Signed
+                 (Get_Param_Uns32 (Inst, 0), Natural (W));
+               Wr (Q);
+            end;
          when Id_Const_UL32 =>
             Disp_Binary_Lit (Get_Param_Uns32 (Inst, 0),
                              Get_Param_Uns32 (Inst, 1),
