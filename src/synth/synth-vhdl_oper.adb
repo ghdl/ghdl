@@ -449,6 +449,53 @@ package body Synth.Vhdl_Oper is
       return Create_Value_Net (N, Create_Res_Bound (Left));
    end Synth_Shift_Rotate;
 
+   --  For numeric_std.rotate_left and rotate_right.
+   --  The rotation gates need a count less than the length of the vector, so
+   --  reduce it modulo the length.
+   function Synth_Rotate_Nat (Ctxt : Context_Acc;
+                              Id : Shift_Rotate_Module_Id;
+                              Left, Right : Valtyp;
+                              Expr : Node) return Valtyp
+   is
+      Len : constant Width := Left.Typ.W;
+      Cnt_W : constant Width := Netlists.Utils.Clog2 (Len);
+      L : constant Net := Get_Net (Ctxt, Left);
+      Cnt : Net;
+      W : Width;
+      N : Net;
+   begin
+      if Len <= 1 then
+         return Create_Value_Net (L, Create_Res_Bound (Left));
+      end if;
+
+      if Is_Static_Val (Right.Val) then
+         Cnt := Build_Const_UB32
+           (Ctxt, Uns32 (Get_Static_Discrete (Right) mod Int64 (Len)), Cnt_W);
+         Set_Location (Cnt, Expr);
+      else
+         --  Discard the leading zeros, to use the real range of the count.
+         Cnt := Get_Net (Ctxt, Right);
+         while Netlists.Utils.Get_Id (Get_Net_Parent (Cnt)) = Id_Uextend loop
+            Cnt := Netlists.Utils.Get_Input_Net (Get_Net_Parent (Cnt), 0);
+         end loop;
+         W := Get_Width (Cnt);
+
+         if not Mutils.Is_Power2 (Uns64 (Len))
+           and then (W >= 32 or else 2 ** Natural (W) > Uns64 (Len))
+         then
+            N := Build_Const_UB32 (Ctxt, Len, W);
+            Set_Location (N, Expr);
+            Cnt := Build_Dyadic (Ctxt, Id_Umod, Cnt, N);
+            Set_Location (Cnt, Expr);
+         end if;
+         Cnt := Build2_Uresize (Ctxt, Cnt, Cnt_W, +Expr);
+      end if;
+
+      N := Build_Shift_Rotate (Ctxt, Id, L, Cnt);
+      Set_Location (N, Expr);
+      return Create_Value_Net (N, Create_Res_Bound (Left));
+   end Synth_Rotate_Nat;
+
    function Synth_Find_Bit (Syn_Inst : Synth_Instance_Acc;
                             Left, Right : Valtyp;
                             Res_Typ     : Type_Acc;
@@ -2216,9 +2263,9 @@ package body Synth.Vhdl_Oper is
             --  Arithmetic shift right (with unsigned count)
             return Synth_Shift_Rotate (Ctxt, Id_Asr, L, R, Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Rot_Left_Uns_Nat =>
-            return Synth_Shift_Rotate (Ctxt, Id_Rol, L, R, Expr);
+            return Synth_Rotate_Nat (Ctxt, Id_Rol, L, R, Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Rot_Right_Uns_Nat =>
-            return Synth_Shift_Rotate (Ctxt, Id_Ror, L, R, Expr);
+            return Synth_Rotate_Nat (Ctxt, Id_Ror, L, R, Expr);
 
          when Iir_Predefined_Ieee_Numeric_Std_Min_Uns_Uns =>
             return Synth_Dyadic_Uns_Uns (Ctxt, Id_Umin, L, R, Expr);
