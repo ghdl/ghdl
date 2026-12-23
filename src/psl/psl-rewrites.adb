@@ -139,6 +139,9 @@ package body PSL.Rewrites is
             Set_Left (N, Rewrite_Boolean (Get_Left (N)));
             Set_Right (N, Rewrite_Boolean (Get_Right (N)));
             return N;
+         when N_Paren_Bool =>
+            --  Discard the parenthesis.
+            return Rewrite_Boolean (Get_Boolean (N));
          when N_HDL_Expr =>
             return Get_HDL_Hash (N);
          when N_HDL_Bool

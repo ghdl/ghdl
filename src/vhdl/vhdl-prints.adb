@@ -2173,7 +2173,7 @@ package body Vhdl.Prints is
       if B = Null_PSL_Node then
          return;
       end if;
-      Disp_Token (Ctxt, Tok_Colon);
+      Disp_Token (Ctxt, Tok_To);
       Print_Expr (Ctxt, B);
    end Print_Count;
 
@@ -2323,10 +2323,33 @@ package body Vhdl.Prints is
       Print_Property (Ctxt, Get_Right (N), Prio);
    end Print_Binary_Property_SI;
 
-   procedure Print_Range_Property
-     (Ctxt : in out Ctxt_Class; Tok : Token_Type; N : PSL_Node) is
+   --  Display TOK_EM if N is strong, TOK otherwise.
+   procedure Disp_Strong_Token
+     (Ctxt : in out Ctxt_Class; Tok, Tok_Em : Token_Type; N : PSL_Node) is
    begin
-      Disp_Token (Ctxt, Tok);
+      if Get_Strong_Flag (N) then
+         Disp_Token (Ctxt, Tok_Em);
+      else
+         Disp_Token (Ctxt, Tok);
+      end if;
+   end Disp_Strong_Token;
+
+   --  Display the optional '[ number ]' of next and next_event.
+   procedure Print_Next_Number (Ctxt : in out Ctxt_Class; N : PSL_Node)
+   is
+      Num : constant PSL_Node := Get_Number (N);
+   begin
+      if Num /= Null_PSL_Node then
+         Disp_Token (Ctxt, Tok_Left_Bracket);
+         Print_Expr (Ctxt, Num);
+         Disp_Token (Ctxt, Tok_Right_Bracket);
+      end if;
+   end Print_Next_Number;
+
+   procedure Print_Range_Property
+     (Ctxt : in out Ctxt_Class; Tok, Tok_Em : Token_Type; N : PSL_Node) is
+   begin
+      Disp_Strong_Token (Ctxt, Tok, Tok_Em, N);
       Disp_Token (Ctxt, Tok_Left_Bracket);
       Print_Count (Ctxt, N);
       Disp_Token (Ctxt, Tok_Right_Bracket);
@@ -2336,9 +2359,9 @@ package body Vhdl.Prints is
    end Print_Range_Property;
 
    procedure Print_Boolean_Range_Property
-     (Ctxt : in out Ctxt_Class; Tok : Token_Type; N : PSL_Node) is
+     (Ctxt : in out Ctxt_Class; Tok, Tok_Em : Token_Type; N : PSL_Node) is
    begin
-      Disp_Token (Ctxt, Tok);
+      Disp_Strong_Token (Ctxt, Tok, Tok_Em, N);
       Disp_Token (Ctxt, Tok_Left_Paren);
       Print_Expr (Ctxt, Get_Boolean (N));
       Disp_Token (Ctxt, Tok_Right_Paren, Tok_Left_Bracket);
@@ -2383,27 +2406,32 @@ package body Vhdl.Prints is
             Print_Property (Ctxt, Get_Property (Prop), Prio);
             Disp_Token (Ctxt, Tok_Exclam_Mark);
          when N_Next =>
-            Disp_Token (Ctxt, Tok_Next);
---              if Get_Strong_Flag (Prop) then
---                 Put ('!');
---              end if;
+            Disp_Strong_Token (Ctxt, Tok_Next, Tok_Next_Em, Prop);
+            Print_Next_Number (Ctxt, Prop);
             Disp_Token (Ctxt, Tok_Left_Paren);
             Print_Property (Ctxt, Get_Property (Prop), Prio);
             Disp_Token (Ctxt, Tok_Right_Paren);
          when N_Next_A =>
-            Print_Range_Property (Ctxt, Tok_Next_A, Prop);
+            Print_Range_Property
+              (Ctxt, Tok_Next_A, Tok_Next_A_Em, Prop);
          when N_Next_E =>
-            Print_Range_Property (Ctxt, Tok_Next_E, Prop);
+            Print_Range_Property
+              (Ctxt, Tok_Next_E, Tok_Next_E_Em, Prop);
          when N_Next_Event =>
-            Disp_Token (Ctxt, Tok_Next_Event, Tok_Left_Paren);
+            Disp_Strong_Token (Ctxt, Tok_Next_Event, Tok_Next_Event_Em, Prop);
+            Disp_Token (Ctxt, Tok_Left_Paren);
             Print_Expr (Ctxt, Get_Boolean (Prop));
-            Disp_Token (Ctxt, Tok_Right_Paren, Tok_Left_Paren);
+            Disp_Token (Ctxt, Tok_Right_Paren);
+            Print_Next_Number (Ctxt, Prop);
+            Disp_Token (Ctxt, Tok_Left_Paren);
             Print_Property (Ctxt, Get_Property (Prop), Prio);
             Disp_Token (Ctxt, Tok_Right_Paren);
          when N_Next_Event_A =>
-            Print_Boolean_Range_Property (Ctxt, Tok_Next_Event_A, Prop);
+            Print_Boolean_Range_Property
+              (Ctxt, Tok_Next_Event_A, Tok_Next_Event_A_Em, Prop);
          when N_Next_Event_E =>
-            Print_Boolean_Range_Property (Ctxt, Tok_Next_Event_E, Prop);
+            Print_Boolean_Range_Property
+              (Ctxt, Tok_Next_Event_E, Tok_Next_Event_E_Em, Prop);
          when N_Until =>
             Print_Binary_Property_SI
               (Ctxt,

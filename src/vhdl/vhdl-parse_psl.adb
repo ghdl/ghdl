@@ -416,7 +416,11 @@ package body Vhdl.Parse_Psl is
          else
             Scan;
          end if;
-         Check_Positive_Count(N);
+         if Get_Low_Bound (N) /= Null_Node
+           and then Get_High_Bound (N) /= Null_Node
+         then
+            Check_Positive_Count (N);
+         end if;
       end if;
    end Parse_Bracket_Range;
 
@@ -736,8 +740,10 @@ package body Vhdl.Parse_Psl is
             Res := Create_Node_Loc (N_Eventually);
             Scan;
             Set_Property (Res, Parse_FL_Property (Prio_FL_Occurence));
-         when Tok_Next =>
+         when Tok_Next
+           | Tok_Next_Em =>
             Res := Create_Node_Loc (N_Next);
+            Set_Strong_Flag (Res, Current_Token = Tok_Next_Em);
             Scan;
             if Current_Token = Tok_Left_Bracket then
                Set_Number (Res, Parse_Bracket_Number);
@@ -753,8 +759,10 @@ package body Vhdl.Parse_Psl is
             Res := Parse_Range_Property (N_Next_E, False);
          when Tok_Next_E_Em =>
             Res := Parse_Range_Property (N_Next_E, True);
-         when Tok_Next_Event =>
+         when Tok_Next_Event
+           | Tok_Next_Event_Em =>
             Res := Create_Node_Loc (N_Next_Event);
+            Set_Strong_Flag (Res, Current_Token = Tok_Next_Event_Em);
             Scan;
             Set_Boolean (Res, Parse_Parenthesis_Boolean);
             if Current_Token = Tok_Left_Bracket then
