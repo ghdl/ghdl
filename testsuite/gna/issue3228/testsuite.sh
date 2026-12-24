@@ -15,6 +15,13 @@ done
 analyze subprg.vhdl
 elab_simulate tb_subprg
 
+# Alias of a package instance.
+for i in 1 3; do
+  analyze alias$i.vhdl
+  elab_simulate alias$i
+done
+analyze_failure alias2.vhdl
+
 clean
 
 echo "Test successful"

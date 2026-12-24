@@ -2113,7 +2113,9 @@ package body Vhdl.Sem_Decls is
             raise Internal_Error;
          when Iir_Kind_Attribute_Declaration
            | Iir_Kind_Component_Declaration
-           | Iir_Kind_Package_Declaration =>
+           | Iir_Kind_Package_Declaration
+           | Iir_Kind_Package_Instantiation_Declaration
+           | Iir_Kind_Interface_Package_Declaration =>
             null;
          when Iir_Kind_Terminal_Declaration =>
             --  TODO: should have Sem_Terminal_Alias_Declaration.
@@ -2130,7 +2132,10 @@ package body Vhdl.Sem_Decls is
            | Iir_Kind_Subtype_Attribute =>
             null;
          when others =>
-            Error_Kind ("sem_non_object_alias_declaration", Named_Entity);
+            --  Either not allowed (like labels), or not yet handled.
+            Error_Msg_Sem
+              (+Alias, "alias of %n is not supported", +Named_Entity);
+            return;
       end case;
 
       Id := Get_Identifier (Alias);
