@@ -23,6 +23,8 @@ with Vhdl.Nodes; use Vhdl.Nodes;
 with Elab.Vhdl_Context; use Elab.Vhdl_Context;
 
 package Elab.Vhdl_Insts is
+   --  If True, all the entities with Macro_Expand_Flag are duplicated for each
+   --  instance.  Otherwise, only when needed for synthesis.
    Flag_Macro_Expand_Instance : Boolean := False;
 
    --  The result of Elab_Top_Unit, to handle external names.
