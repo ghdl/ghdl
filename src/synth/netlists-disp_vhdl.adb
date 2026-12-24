@@ -990,6 +990,36 @@ package body Netlists.Disp_Vhdl is
       Disp_Template ("    \i1 when others;" & NL, Inst);
    end Disp_Pmux;
 
+   --  Display a register with several clocks.  The other clocks and values are
+   --  given by the chain of registers connected to the ELSE input.
+   procedure Disp_Multiclock_Dff (Inst : Instance)
+   is
+      Q : constant Net := Get_Output (Inst, 0);
+      El : Instance;
+   begin
+      Disp_Template ("  process (\ci0", Inst);
+      El := Inst;
+      while Get_Id (El) in Id_Mdff | Id_Midff loop
+         El := Get_Net_Parent (Get_Input_Net (El, 2));
+         pragma Assert (Get_Id (El) in Dff_Module_Id | Id_Mdff | Id_Midff);
+         Disp_Template (", \ci0", El);
+      end loop;
+      Wr_Line (")");
+      Wr_Line ("  begin");
+      Disp_Template ("    if \ei0 then" & NL, Inst);
+      El := Inst;
+      loop
+         Wr ("      ");
+         Disp_Net_Name (Q);
+         Disp_Template (" <= \i1;" & NL, El);
+         exit when Get_Id (El) not in Id_Mdff | Id_Midff;
+         El := Get_Net_Parent (Get_Input_Net (El, 2));
+         Disp_Template ("    elsif \ei0 then" & NL, El);
+      end loop;
+      Wr_Line ("    end if;");
+      Wr_Line ("  end process;");
+   end Disp_Multiclock_Dff;
+
    procedure Disp_Instance_Inline (Inst : Instance)
    is
       Imod : constant Module := Get_Module (Inst);
@@ -1239,6 +1269,9 @@ package body Netlists.Disp_Vhdl is
                            "      \o0 <= \i1;" & NL &
                            "    end if;" & NL &
                              "  end process;" & NL, Inst);
+         when Id_Mdff
+           | Id_Midff =>
+            Disp_Multiclock_Dff (Inst);
          when Id_Dlatch =>
             Disp_Template
               ("  \o0 <= \i0 when \fi1 = '1' else \o0;" & NL, Inst);
@@ -1659,6 +1692,9 @@ package body Netlists.Disp_Vhdl is
          when Id_Idff =>
             Wr (" := ");
             Disp_Constant_Inline (Get_Net_Parent (Get_Input_Net (Inst, 2)));
+         when Id_Midff =>
+            Wr (" := ");
+            Disp_Constant_Inline (Get_Net_Parent (Get_Input_Net (Inst, 3)));
          when Id_Iadff =>
             Wr (" := ");
             Disp_Constant_Inline (Get_Net_Parent (Get_Input_Net (Inst, 4)));

@@ -927,6 +927,35 @@ package body Netlists.Disp_Verilog is
       Disp_Template ("    endcase" & NL, Inst);
    end Disp_Pmux;
 
+   --  Display a register with several clocks: one always statement per
+   --  clock.  The other clocks and values are given by the chain of registers
+   --  connected to the ELSE input.
+   --  Note: there is no priority if several clocks have an edge at the same
+   --  time.
+   procedure Disp_Multiclock_Dff (Inst : Instance)
+   is
+      Q : constant Net := Get_Output (Inst, 0);
+
+      procedure Disp_Clock (El : Instance) is
+      begin
+         pragma Assert (Get_Id (El) in Dff_Module_Id | Id_Mdff | Id_Midff);
+         if Get_Id (El) in Id_Mdff | Id_Midff then
+            --  Start with the lowest priority.
+            Disp_Clock (Get_Net_Parent (Get_Input_Net (El, 2)));
+         end if;
+         Disp_Template ("  \a0always @(\ei0)" & NL, El);
+         Wr ("    ");
+         Disp_Net_Name (Q);
+         Disp_Template (" <= \i1;" & NL, El);
+      end Disp_Clock;
+   begin
+      Disp_Clock (Inst);
+      if Get_Id (Inst) = Id_Midff then
+         Disp_Template ("  \a0initial" & NL &
+                        "    \o0 = \Ci3;" & NL, Inst);
+      end if;
+   end Disp_Multiclock_Dff;
+
    procedure Disp_Instance_Inline (Inst : Instance)
    is
       Imod : constant Module := Get_Module (Inst);
@@ -1065,6 +1094,9 @@ package body Netlists.Disp_Verilog is
                Disp_Template ("  \a0initial" & NL &
                               "    \o0 = \Ci2;" & NL, Inst);
             end if;
+         when Id_Mdff
+            | Id_Midff =>
+            Disp_Multiclock_Dff (Inst);
          when Id_Dlatch =>
             Disp_Template ("  \a0always @*" & NL &
                            "    if (\i1) \o0 <= \i0;" & NL, Inst);
@@ -1279,6 +1311,8 @@ package body Netlists.Disp_Verilog is
            | Id_Idff
            | Id_Adff
            | Id_Iadff
+           | Id_Mdff
+           | Id_Midff
            | Id_Dlatch
            | Id_Isignal =>
             --  As expected

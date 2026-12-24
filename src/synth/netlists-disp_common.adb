@@ -248,7 +248,9 @@ package body Netlists.Disp_Common is
             when Id_Dff
               | Id_Adff
               | Id_Idff
-              | Id_Iadff =>
+              | Id_Iadff
+              | Id_Mdff
+              | Id_Midff =>
                if I /= Get_Input (Parent, 0) then
                   return True;
                end if;
