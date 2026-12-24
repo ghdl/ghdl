@@ -26,4 +26,19 @@ package Trans_Analyzes is
    --  Dump list of drivers (LIST) for process PROC.
    procedure Dump_Drivers (Proc : Iir; List : Iir_List);
 
+   --  Extract the calls to user functions in the statements of process PROC
+   --  whose result cannot change during simulation: the function is pure and
+   --  all the actuals are static.  When calls are nested, only the outermost
+   --  one is returned.  Return Null_Iir_List if there are none.
+   --  As the variables for these calls are part of the layout of the process,
+   --  the result must be the same when the unit is analyzed and when it is
+   --  read again for elaboration.  So it depends neither on the flags nor on
+   --  the bodies (which may not be known).
+   function Extract_Static_Calls (Proc : Iir) return Iir_List;
+
+   --  Return True if the result of CALL (returned by the above function) can
+   --  really be reused.  This may depend on the flags and on the bodies, so
+   --  it can only be used to generate code.
+   function Is_Reusable_Call (Call : Iir) return Boolean;
+
 end Trans_Analyzes;

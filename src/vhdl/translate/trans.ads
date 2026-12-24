@@ -772,6 +772,7 @@ package Trans is
       Kind_Interface,
       Kind_Disconnect,
       Kind_Process,
+      Kind_Static_Call,
       Kind_Psl_Directive,
       Kind_Loop,
       Kind_Loop_State,
@@ -1243,6 +1244,7 @@ package Trans is
    subtype Signal_Info_Acc is Ortho_Info_Acc (Kind_Signal);
    subtype Alias_Info_Acc is Ortho_Info_Acc (Kind_Alias);
    subtype Proc_Info_Acc is Ortho_Info_Acc (Kind_Process);
+   subtype Static_Call_Info_Acc is Ortho_Info_Acc (Kind_Static_Call);
    subtype Psl_Info_Acc is Ortho_Info_Acc (Kind_Psl_Directive);
    subtype Loop_Info_Acc is Ortho_Info_Acc (Kind_Loop);
    subtype Loop_State_Info_Acc is Ortho_Info_Acc (Kind_Loop_State);
@@ -1978,6 +1980,26 @@ package Trans is
 
             --  RTI for the process.
             Process_Rti_Const : O_Dnode := O_Dnode_Null;
+
+            --  Calls whose result is kept in the process.
+            Process_Static_Calls : Iir_List := Null_Iir_List;
+
+         when Kind_Static_Call =>
+            --  A call (or an operator) whose result cannot change.  It is
+            --  evaluated when it is first reached, and the result is kept.
+            --  It is not evaluated before, as it may never be reached and
+            --  the evaluation can fail.
+
+            --  The constant (created by translate) that holds the result.
+            Static_Call_Obj : Iir;
+
+            --  Set once the result is available.
+            Static_Call_Done : Var_Type;
+
+            --  If true, the call is simply evaluated: either because it
+            --  cannot be reused or because the code that evaluates it is
+            --  being generated.
+            Static_Call_Eval : Boolean := False;
 
          when Kind_Psl_Directive =>
             Psl_Scope : aliased Var_Scope_Type;

@@ -5538,6 +5538,33 @@ package body Trans.Chap7 is
       return E2M (Res, Get_Info (Res_Type), Mode_Value);
    end Translate_Expression;
 
+   --  Translate a call whose result is computed only once.
+   function Translate_Static_Call (Expr : Iir; Info : Static_Call_Info_Acc)
+                                  return O_Enode
+   is
+      Obj : constant Iir := Info.Static_Call_Obj;
+      Obj_Info : constant Object_Info_Acc := Get_Info (Obj);
+      If_Blk : O_If_Block;
+   begin
+      Start_If_Stmt
+        (If_Blk,
+         New_Compare_Op (ON_Eq,
+                         New_Value (Get_Var (Info.Static_Call_Done)),
+                         New_Lit (Ghdl_Bool_False_Node),
+                         Ghdl_Bool_Type));
+      Open_Temp;
+      Info.Static_Call_Eval := True;
+      Chap4.Elab_Object_Value (Obj, Expr);
+      Info.Static_Call_Eval := False;
+      New_Assign_Stmt (Get_Var (Info.Static_Call_Done),
+                       New_Lit (Ghdl_Bool_True_Node));
+      Close_Temp;
+      Finish_If_Stmt (If_Blk);
+
+      return M2E (Get_Var (Obj_Info.Object_Var, Get_Info (Get_Type (Obj)),
+                           Mode_Value));
+   end Translate_Static_Call;
+
    function Translate_Expression (Expr : Iir; Rtype : Iir := Null_Iir)
                                  return O_Enode
    is
@@ -5552,6 +5579,29 @@ package body Trans.Chap7 is
       else
          Res_Type := Rtype;
       end if;
+
+      if Get_Kind (Expr) = Iir_Kind_Function_Call
+        or else Get_Kind (Expr) in Iir_Kinds_Dyadic_Operator
+        or else Get_Kind (Expr) in Iir_Kinds_Monadic_Operator
+      then
+         declare
+            Info : constant Ortho_Info_Acc := Get_Info (Expr);
+         begin
+            if Info /= null
+              and then Info.Kind = Kind_Static_Call
+              and then not Info.Static_Call_Eval
+            then
+               Res := Translate_Static_Call (Expr, Info);
+               Expr_Type := Get_Return_Type (Get_Implementation (Expr));
+               if Expr_Type /= Res_Type then
+                  Res := Translate_Implicit_Conv
+                    (Res, Expr_Type, Res_Type, Mode_Value, Expr);
+               end if;
+               return Res;
+            end if;
+         end;
+      end if;
+
       case Get_Kind (Expr) is
          when Iir_Kind_Integer_Literal
             | Iir_Kind_Enumeration_Literal

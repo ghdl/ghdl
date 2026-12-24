@@ -421,6 +421,71 @@ package body Trans.Chap9 is
       Pop_Identifier_Prefix (Mark);
    end Translate_Component_Instantiation_Statement;
 
+   --  Create the variables for the static calls of PROC.
+   procedure Translate_Static_Call_Declarations (Proc : Iir)
+   is
+      Calls : constant Iir_List := Trans_Analyzes.Extract_Static_Calls (Proc);
+      Proc_Info : constant Proc_Info_Acc := Get_Info (Proc);
+      It : List_Iterator;
+      Call : Iir;
+      Obj : Iir;
+      Res_Type : Iir;
+      Info : Static_Call_Info_Acc;
+      Obj_Info : Object_Info_Acc;
+   begin
+      Proc_Info.Process_Static_Calls := Calls;
+      if Calls = Null_Iir_List then
+         return;
+      end if;
+
+      It := List_Iterate (Calls);
+      while Is_Valid (It) loop
+         Call := Get_Element (It);
+         Res_Type := Get_Return_Type (Get_Implementation (Call));
+
+         Obj := Create_Iir (Iir_Kind_Constant_Declaration);
+         Location_Copy (Obj, Call);
+         Set_Parent (Obj, Proc);
+         Set_Type (Obj, Res_Type);
+         --  The type is not owned, there is nothing to elaborate.
+         Set_Is_Ref (Obj, True);
+         Trans.Update_Node_Infos;
+
+         Obj_Info := Add_Info (Obj, Kind_Object);
+         Obj_Info.Object_Static := False;
+         Obj_Info.Object_Var := Create_Var
+           (Create_Uniq_Identifier,
+            Chap4.Get_Object_Type (Get_Info (Res_Type), Mode_Value));
+
+         Info := Add_Info (Call, Kind_Static_Call);
+         Info.Static_Call_Obj := Obj;
+         Info.Static_Call_Eval := not Trans_Analyzes.Is_Reusable_Call (Call);
+         Info.Static_Call_Done := Create_Var
+           (Create_Uniq_Identifier, Ghdl_Bool_Type);
+
+         Next (It);
+      end loop;
+   end Translate_Static_Call_Declarations;
+
+   --  No result is available at the start of the simulation.
+   procedure Elab_Static_Calls (Proc : Iir)
+   is
+      Proc_Info : constant Proc_Info_Acc := Get_Info (Proc);
+      It : List_Iterator;
+      Info : Static_Call_Info_Acc;
+   begin
+      if Proc_Info.Process_Static_Calls = Null_Iir_List then
+         return;
+      end if;
+      It := List_Iterate (Proc_Info.Process_Static_Calls);
+      while Is_Valid (It) loop
+         Info := Get_Info (Get_Element (It));
+         New_Assign_Stmt (Get_Var (Info.Static_Call_Done),
+                          New_Lit (Ghdl_Bool_False_Node));
+         Next (It);
+      end loop;
+   end Elab_Static_Calls;
+
    procedure Translate_Process_Declarations (Proc : Iir)
    is
       Mark : Id_Mark_Type;
@@ -437,6 +502,8 @@ package body Trans.Chap9 is
       Push_Identifier_Prefix (Mark, Get_Identifier (Proc));
       Push_Instance_Factory (Info.Process_Scope'Access);
       Chap4.Translate_Declaration_Chain (Proc);
+
+      Translate_Static_Call_Declarations (Proc);
 
       if Get_Kind (Proc) = Iir_Kind_Process_Statement then
          --  Add declarations for statements (iterator, call) and state.
@@ -2078,6 +2145,8 @@ package body Trans.Chap9 is
       Open_Temp;
       Chap4.Elab_Declaration_Chain (Proc, Final);
       Close_Temp;
+
+      Elab_Static_Calls (Proc);
 
       --  Register drivers.
       if Flag_Direct_Drivers then

@@ -3190,7 +3190,8 @@ package body Trans.Chap8 is
 
       --  True if the caller is suspendable.  The callee can still be
       --  suspendable, but cannot suspend.
-      Is_Suspendable : constant Boolean := Call_Info /= null;
+      Is_Suspendable : constant Boolean := Is_Procedure
+        and then Call_Info /= null;
 
       --  Where to allocate to store parameters (return stack for suspendable
       --  procedure, stack otherwise).

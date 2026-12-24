@@ -1393,6 +1393,23 @@ package body Simul.Vhdl_Compile is
          Mem => Mem);
    end Override_Process;
 
+   --  Mark the static calls of a process as not yet evaluated.
+   procedure Init_Static_Calls (Mem : Memory_Ptr; Info : Proc_Info_Acc)
+   is
+      It : List_Iterator;
+      Call_Info : Static_Call_Info_Acc;
+   begin
+      if Info.Process_Static_Calls = Null_Iir_List then
+         return;
+      end if;
+      It := List_Iterate (Info.Process_Static_Calls);
+      while Is_Valid (It) loop
+         Call_Info := Get_Info (Get_Element (It));
+         Write_U8 (Get_Var_Mem (Mem, Call_Info.Static_Call_Done), 0);
+         Next (It);
+      end loop;
+   end Init_Static_Calls;
+
    procedure Build_Process_Instance (Mem : Memory_Ptr;
                                      Inst : Synth_Instance_Acc;
                                      Proc : Node;
@@ -1406,6 +1423,7 @@ package body Simul.Vhdl_Compile is
    begin
       Proc_Mem := Add_Field_Offset (Mem, Proc_Ofield);
       Build_Decls_Instance (Proc_Mem, Proc_Inst, Get_Declaration_Chain (Proc));
+      Init_Static_Calls (Proc_Mem, Proc_Info);
 
       Override_Process (Proc_Inst, Proc, Proc_Info.Process_Subprg,
                         Proc_This, Proc_Mem);
