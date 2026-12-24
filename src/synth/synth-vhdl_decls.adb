@@ -604,7 +604,15 @@ package body Synth.Vhdl_Decls is
 
       --  Subtype indication may not be present.
       if Atype /= Null_Node then
-         Synth_Subtype_Indication (Syn_Inst, Atype);
+         if Get_Kind (Name) not in Iir_Kinds_External_Name
+           or else Get_Kind (Get_Parent (Decl)) not in Iir_Kinds_Subprogram_Body
+         then
+            Synth_Subtype_Indication (Syn_Inst, Atype);
+         else
+            --  In a subprogram, there is an implicit declaration for the
+            --  external name, so its subtype is already elaborated.
+            null;
+         end if;
          Obj_Typ := Get_Subtype_Object (Syn_Inst, Atype);
       else
          Obj_Typ := null;
