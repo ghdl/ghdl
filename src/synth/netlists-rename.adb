@@ -17,9 +17,12 @@
 --  along with this program.  If not, see <gnu.org/licenses>.
 
 with Name_Table;
+with Hash; use Hash;
+with Dyn_Maps;
 with Std_Names;
 
 with Netlists.Gates; use Netlists.Gates;
+with Netlists.Disp_Common;
 
 package body Netlists.Rename is
    function Is_Simple_Sname (Name : Sname) return Boolean is
@@ -241,6 +244,215 @@ package body Netlists.Rename is
       end loop;
    end Rename_User_Instance;
 
+   function Hash_Name_Id (V : Name_Id) return Hash_Value_Type is
+   begin
+      return Hash_Value_Type (V);
+   end Hash_Name_Id;
+
+   procedure Build_Name_Id (Key : Name_Id;
+                            Obj : out Name_Id; Val : out Boolean) is
+   begin
+      Obj := Key;
+      Val := False;
+   end Build_Name_Id;
+
+   --  Set of names.  The value is true if the name is used.
+   package Name_Id_Set is new Dyn_Maps
+     (Key_Type => Name_Id,
+      Object_Type => Name_Id,
+      Value_Type => Boolean,
+      Hash => Hash_Name_Id,
+      Build => Build_Name_Id,
+      Equal => "=");
+
+   --  Return the image of ID, without the extended identifier delimiters.
+   function Image_Id (Id : Name_Id) return String
+   is
+      Img : constant String := Name_Table.Image (Id);
+   begin
+      if Img'Length > 2 and then Img (Img'First) = '\' then
+         return Img (Img'First + 1 .. Img'Last - 1);
+      else
+         return Img;
+      end if;
+   end Image_Id;
+
+   function Image_Num (V : Uns32) return String
+   is
+      Img : constant String := Uns32'Image (V);
+   begin
+      return Img (Img'First + 1 .. Img'Last);
+   end Image_Num;
+
+   --  Return the name as it will be displayed, without the extended identifier
+   --  delimiters.
+   --  Must be coherent with Netlists.Disp_Common.
+   function Image_Sname (N : Sname) return String
+   is
+      function Image_Prefix (Sep : String) return String
+      is
+         Prefix : constant Sname := Get_Sname_Prefix (N);
+      begin
+         if Prefix = No_Sname then
+            return "";
+         else
+            return Image_Sname (Prefix) & Sep;
+         end if;
+      end Image_Prefix;
+   begin
+      case Get_Sname_Kind (N) is
+         when Sname_User =>
+            return Image_Prefix ("_") & Image_Id (Get_Sname_Suffix (N));
+         when Sname_System =>
+            return Image_Id (Get_Sname_Suffix (N));
+         when Sname_Field =>
+            return Image_Prefix ("")
+              & '[' & Image_Id (Get_Sname_Suffix (N)) & ']';
+         when Sname_Index =>
+            return Image_Prefix ("")
+              & '[' & Int32'Image (Get_Sname_Index (N)) & ']';
+         when Sname_Version =>
+            return Image_Prefix ("_")
+              & 'n' & Image_Num (Get_Sname_Version (N));
+         when Sname_Unique =>
+            return 'n' & Image_Num (Get_Sname_Version (N));
+      end case;
+   end Image_Sname;
+
+   --  The same name can be created from different objects:
+   --  * a user object can have a name like 'n1' or 'inst_1', which is also
+   --    used for internal nets.
+   --  * a signal 's' in a block 'b' and a signal 'b_s' have the same name.
+   --  Modify the names of instances of M so that they are unique.  Names of
+   --  ports are not modified.
+   procedure Make_Names_Unique
+     (Ctxt : Context_Acc; M : Module; Lang : Language_Type)
+   is
+      use Name_Id_Set;
+
+      Names : Name_Id_Set.Instance;
+
+      --  Return the identifier for name IMG.  Extended identifiers are
+      --  different from normal ones in vhdl but not in verilog.
+      function To_Id (Img : String; Extended : Boolean) return Name_Id is
+      begin
+         if Extended and then Lang = Language_Vhdl then
+            return Name_Table.Get_Identifier ('\' & Img & '\');
+         else
+            return Name_Table.Get_Identifier (Img);
+         end if;
+      end To_Id;
+
+      function To_Id (Name : Sname; Is_Label : Boolean) return Name_Id is
+      begin
+         if Is_Label and then Get_Sname_Kind (Name) = Sname_Unique then
+            return To_Id ("inst_" & Image_Num (Get_Sname_Version (Name)),
+                          False);
+         else
+            return To_Id (Image_Sname (Name),
+                          Disp_Common.Is_Extended_Sname (Name));
+         end if;
+      end To_Id;
+
+      procedure Reserve (Id : Name_Id)
+      is
+         Idx : Name_Id_Set.Index_Type;
+      begin
+         Get_Index (Names, Id, Idx);
+         Set_Value (Names, Idx, True);
+      end Reserve;
+
+      procedure Reserve_Port (Name : Sname)
+      is
+         Base, Prefix : Sname;
+      begin
+         Reserve (To_Id (Name, False));
+
+         --  For records: the name of the port.
+         Base := Name;
+         loop
+            Prefix := Get_Sname_Prefix (Base);
+            exit when Prefix = No_Sname;
+            Base := Prefix;
+         end loop;
+         Reserve (To_Id (Base, False));
+
+         if Lang = Language_Vhdl then
+            --  Nets of the ports of the top module.
+            Reserve (To_Id ("wrap_" & Image_Sname (Name),
+                            Disp_Common.Is_Extended_Sname (Name)));
+         end if;
+      end Reserve_Port;
+
+      procedure Rename_Instance (Inst : Instance)
+      is
+         Is_Label : constant Boolean :=
+           Get_Id (Get_Module (Inst)) >= Id_User_None;
+         Orig : constant Sname := Get_Instance_Name (Inst);
+         Name : Sname;
+         Idx : Name_Id_Set.Index_Type;
+      begin
+         Name := Orig;
+         loop
+            Get_Index (Names, To_Id (Name, Is_Label), Idx);
+            exit when not Get_Value (Names, Idx);
+
+            if Get_Sname_Kind (Orig) = Sname_Unique then
+               Name := New_Internal_Name (Ctxt);
+            else
+               Name := New_Internal_Name (Ctxt, Orig);
+            end if;
+         end loop;
+         Set_Value (Names, Idx, True);
+         if Name /= Orig then
+            Set_Instance_Name (Inst, Name);
+         end if;
+      end Rename_Instance;
+
+      --  Simple user names are handled first, so that they are kept.
+      type Name_Class is (Class_Simple, Class_Prefixed, Class_Internal);
+
+      function Get_Class (Name : Sname) return Name_Class is
+      begin
+         case Get_Sname_Kind (Name) is
+            when Sname_Unique =>
+               return Class_Internal;
+            when Sname_User
+              | Sname_System =>
+               if Get_Sname_Prefix (Name) = No_Sname then
+                  return Class_Simple;
+               else
+                  return Class_Prefixed;
+               end if;
+            when others =>
+               return Class_Prefixed;
+         end case;
+      end Get_Class;
+
+      Inst : Instance;
+   begin
+      Init (Names);
+
+      for I in 1 .. Get_Nbr_Inputs (M) loop
+         Reserve_Port (Get_Input_Desc (M, I - 1).Name);
+      end loop;
+      for I in 1 .. Get_Nbr_Outputs (M) loop
+         Reserve_Port (Get_Output_Desc (M, I - 1).Name);
+      end loop;
+
+      for Class in Name_Class loop
+         Inst := Get_First_Instance (M);
+         while Inst /= No_Instance loop
+            if Get_Class (Get_Instance_Name (Inst)) = Class then
+               Rename_Instance (Inst);
+            end if;
+            Inst := Get_Next_Instance (Inst);
+         end loop;
+      end loop;
+
+      Free (Names);
+   end Make_Names_Unique;
+
    procedure Rename_Module
      (Ctxt : Context_Acc; M : Module; Lang : Language_Type)
    is
@@ -260,6 +472,7 @@ package body Netlists.Rename is
       while Sm /= No_Module loop
          if Get_Id (Sm) >= Id_User_None then
             Rename_User_Instance (Ctxt, Sm, Lang);
+            Make_Names_Unique (Ctxt, Sm, Lang);
          end if;
          Sm := Get_Next_Sub_Module (Sm);
       end loop;
