@@ -16,13 +16,18 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <gnu.org/licenses>.
 
-with Grt.Errors;
+with Grt.Errors; use Grt.Errors;
+with Grt.Errors_Exec; use Grt.Errors_Exec;
 
 package body Elab.Vhdl_Heap.Rt is
-   function Ghdl_Deref (Slot : Heap_Slot) return Memory_Ptr is
+   function Ghdl_Deref (Slot : Heap_Slot) return Memory_Ptr
+   is
+      Bt : Backtrace_Addrs;
    begin
       if Slot = Null_Heap_Slot then
-         Grt.Errors.Error ("NULL access dereferenced");
+         Save_Backtrace (Bt, 1);
+         Error_S ("NULL access dereferenced");
+         Error_E_Call_Stack (Bt);
       else
          return Get_Pointer (Slot);
       end if;

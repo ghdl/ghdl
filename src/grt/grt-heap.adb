@@ -26,7 +26,8 @@ with Ada.Unchecked_Conversion;
 
 with Grt.C; use Grt.C;
 with Grt.Table;
-with Grt.Errors;
+with Grt.Errors; use Grt.Errors;
+with Grt.Errors_Exec; use Grt.Errors_Exec;
 
 package body Grt.Heap is
    package Heap_Table is new Grt.Table
@@ -60,10 +61,14 @@ package body Grt.Heap is
       Heap_Table.Table (Slot) := Ghdl_Ptr (Null_Address);
    end Ghdl_Deallocate;
 
-   function Ghdl_Deref (Slot : Ghdl_Access_Type) return Ghdl_Ptr is
+   function Ghdl_Deref (Slot : Ghdl_Access_Type) return Ghdl_Ptr
+   is
+      Bt : Backtrace_Addrs;
    begin
       if Slot = Ghdl_Access_Null then
-         Errors.Error ("NULL access deferenced");
+         Save_Backtrace (Bt, 1);
+         Error_S ("NULL access dereferenced");
+         Error_E_Call_Stack (Bt);
       else
          return Heap_Table.Table (Slot);
       end if;
