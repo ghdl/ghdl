@@ -205,6 +205,55 @@ package body Netlists.Cleanup is
       Remove_Instance (Inst);
    end Remove_Ioport_Gate;
 
+   --  INST is an output gate.  Return True if the output is not driven but
+   --  is read.
+   function Is_Undriven_Read_Output (Inst : Instance) return Boolean
+   is
+      Drv : constant Net := Get_Input_Net (Inst, 0);
+      O : constant Net := Get_Output (Inst, 0);
+   begin
+      return Drv /= No_Net
+        and then Get_Id (Get_Net_Parent (Drv)) = Id_Const_X
+        and then Is_Connected (O)
+        and then not Has_One_Connection (O);
+   end Is_Undriven_Read_Output;
+
+   --  Replace output gate INST by a signal, so that all the readers get the
+   --  same value (which isn't the case if each of them is connected to X).
+   procedure Replace_Output_By_Signal
+     (Ctxt : Context_Acc; M : Module; Inst : Instance)
+   is
+      O : constant Net := Get_Output (Inst, 0);
+      Self : constant Instance := Get_Self_Instance (M);
+      Inp : Input;
+      Drv : Net;
+      Sig : Net;
+   begin
+      --  Search the port, for the name of the signal (which must be different
+      --  from the name of the port).
+      Inp := Get_First_Sink (O);
+      while Inp /= No_Input and then Get_Input_Parent (Inp) /= Self loop
+         Inp := Get_Next_Sink (Inp);
+      end loop;
+      if Inp = No_Input then
+         Remove_Output_Gate (Inst);
+         return;
+      end if;
+
+      Sig := Netlists.Builders.Build_Signal
+        (Ctxt,
+         New_Sname_Version (0, Get_Output_Desc (M, Get_Input_Idx (Inp)).Name),
+         Get_Width (O));
+      Copy_Location (Sig, Inst);
+
+      Drv := Disconnect_And_Get (Inst, 0);
+      Connect (Get_Input (Get_Net_Parent (Sig), 0), Drv);
+      Redirect_Inputs (O, Sig);
+
+      Set_Location (Inst, No_Location);
+      Remove_Instance (Inst);
+   end Replace_Output_By_Signal;
+
    procedure Remove_Output_Gates (Ctxt : Context_Acc; M : Module)
    is
       Inst : Instance;
@@ -223,7 +272,12 @@ package body Netlists.Cleanup is
                | Id_Enable
                | Id_Nop =>
                --  Keep gates with an attribute.
-               if not Has_Instance_Attribute (Inst) then
+               if Has_Instance_Attribute (Inst) then
+                  null;
+               elsif Mid = Id_Output and then Is_Undriven_Read_Output (Inst)
+               then
+                  Replace_Output_By_Signal (Ctxt, M, Inst);
+               else
                   Remove_Output_Gate (Inst);
                end if;
             when Id_Inout
