@@ -957,6 +957,15 @@ package body Grt.Processes is
                Next_Time := Compute_Next_Time;
             end if;
          end if;
+         if Next_Time /= 0 then
+            --  No simulation cycle at time 0, so this is also the end of the
+            --  first time step.
+            if Has_Callbacks (Hooks.Cb_End_Of_Time_Step) then
+               Call_Callbacks (Hooks.Cb_End_Of_Time_Step);
+               Flush_Active_Chain;
+               Next_Time := Compute_Next_Time;
+            end if;
+         end if;
       end if;
 
       --  Clear current_delta, will be set by Simulation_Cycle.
@@ -1285,6 +1294,11 @@ package body Grt.Processes is
          --  This is the end of a cycle.  This can happen when the time is not
          --  zero after initialization.
          Grt.Hooks.Call_Cycle_Hooks;
+
+         if Options.Break_Simulation then
+            --  If vpi_control is called by a callback at time 0.
+            return 1;
+         end if;
       end if;
 
       return 0;
