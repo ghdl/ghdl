@@ -1991,6 +1991,11 @@ package body Synth.Vhdl_Expr is
 
       Clk_Net := Synth_Psl_Function_Clock (Syn_Inst, Call);
 
+      if Expr.Typ.W = 0 then
+         --  A null vector never changes.
+         return Create_Value_Discrete (1, Boolean_Type);
+      end if;
+
       DffCurr := Get_Net (Ctxt, Expr);
       Set_Location (DffCurr, Call);
       Dff := Build_Dff (Ctxt, Clk_Net, DffCurr);
