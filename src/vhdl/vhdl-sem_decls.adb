@@ -2209,6 +2209,11 @@ package body Vhdl.Sem_Decls is
            | Iir_Kind_Package_Instantiation_Declaration
            | Iir_Kind_Interface_Package_Declaration =>
             null;
+         when Iir_Kind_Mode_View_Declaration =>
+            --  LRM19 16.2.8 Predefined attributes of named mode views
+            --  Prefix: Any named mode view M of composite type T, or an alias
+            --  thereof.
+            null;
          when Iir_Kind_Terminal_Declaration =>
             --  TODO: should have Sem_Terminal_Alias_Declaration.
             null;
