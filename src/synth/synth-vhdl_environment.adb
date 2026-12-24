@@ -199,6 +199,40 @@ package body Synth.Vhdl_Environment is
       Report_End_Group;
    end Error_Multiple_Assignments;
 
+   --  Return True if ATYPE or a subelement of ATYPE is resolved.
+   function Has_Resolution (Atype : Vhdl.Nodes.Node) return Boolean
+   is
+      use Vhdl.Nodes;
+   begin
+      if Get_Resolved_Flag (Atype) then
+         return True;
+      end if;
+      case Get_Kind (Atype) is
+         when Iir_Kinds_Array_Type_Definition =>
+            return Has_Resolution (Get_Element_Subtype (Atype));
+         when Iir_Kind_Record_Type_Definition
+           | Iir_Kind_Record_Subtype_Definition =>
+            declare
+               Els : constant Iir_Flist :=
+                 Get_Elements_Declaration_List (Atype);
+            begin
+               for I in Flist_First .. Flist_Last (Els) loop
+                  if Has_Resolution (Get_Type (Get_Nth_Element (Els, I))) then
+                     return True;
+                  end if;
+               end loop;
+               return False;
+            end;
+         when others =>
+            return False;
+      end case;
+   end Has_Resolution;
+
+   function Is_Resolved (Decl : Decl_Type) return Boolean is
+   begin
+      return Has_Resolution (Vhdl.Nodes.Get_Type (Decl.Obj));
+   end Is_Resolved;
+
    function Get_Location (Decl : Decl_Type) return Location_Type is
    begin
       return Get_Location (Decl.Obj);
