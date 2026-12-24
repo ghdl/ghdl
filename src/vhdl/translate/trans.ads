@@ -269,6 +269,34 @@ package Trans is
       --  Return True iff SCOPE is defined.
       function Has_Scope_Type (Scope : Var_Scope_Type) return Boolean;
 
+      --  Set the type of SCOPE, which is an instance of ORIG.
+      procedure Set_Instance_Scope_Type
+        (Scope : in out Var_Scope_Type; Orig : Var_Scope_Type);
+
+      type Scope_Link_Type is
+        (
+         --  No known parent.
+         Link_None,
+
+         --  SCOPE is a global variable.
+         Link_Decl,
+
+         --  SCOPE is a field of its parent.
+         Link_Field,
+
+         --  SCOPE is designated by a field of its parent.
+         Link_Field_Ptr
+        );
+
+      --  How to access to SCOPE.
+      function Get_Scope_Link (Scope : Var_Scope_Type) return Scope_Link_Type;
+
+      --  For Link_Decl, the variable.
+      function Get_Scope_Decl (Scope : Var_Scope_Type) return O_Dnode;
+
+      --  For Link_Field and Link_Field_Ptr, the parent.
+      function Get_Scope_Parent (Scope : Var_Scope_Type) return Var_Scope_Acc;
+
       --  Create an empty and incomplete scope type for SCOPE using NAME.
       procedure Predeclare_Scope_Type
         (Scope : in out Var_Scope_Type; Name : O_Ident);
@@ -454,6 +482,9 @@ package Trans is
       --  Return TRUE iff VAR is stable, ie get_var (VAR) can be referenced
       --  several times.
       function Is_Var_Stable (Var : Var_Type) return Boolean;
+
+      --  Return the scope of a variable that is a field.
+      function Get_Var_Scope (Var : Var_Type) return Var_Scope_Acc;
 
       --  Used only to generate RTI.
       function Is_Var_Field (Var : Var_Type) return Boolean;

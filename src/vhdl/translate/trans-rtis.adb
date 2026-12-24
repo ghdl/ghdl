@@ -40,6 +40,12 @@ package body Trans.Rtis is
    Ghdl_Rtin_Block_Nbr_Child : O_Fnode;
    Ghdl_Rtin_Block_Children  : O_Fnode;
 
+   --  Path to a location, see Grt.Rtis.
+   Rti_Path_Max : constant := 15;
+   Rti_Depth_Path_Flag : constant := 128;
+   Ghdl_Rti_Path_Offs : O_Tnode;
+   Ghdl_Rti_Path : O_Tnode;
+
    --  A block with a filename: for package, body, entity and architecture.
    Ghdl_Rtin_Block_File : O_Tnode;
    Ghdl_Rtin_Block_File_Block : O_Fnode;
@@ -784,6 +790,28 @@ package body Trans.Rtis is
                         Ghdl_Rtin_Component);
       end;
 
+      --  Create type ghdl_rti_path.
+      declare
+         Constr : O_Element_List;
+         Field : O_Fnode;
+      begin
+         Ghdl_Rti_Path_Offs := New_Array_Subtype
+           (New_Array_Type (Ghdl_Index_Type, Ghdl_Index_Type),
+            Ghdl_Index_Type, New_Index_Lit (Rti_Path_Max));
+         New_Type_Decl (Get_Identifier ("__ghdl_rti_path_offs"),
+                        Ghdl_Rti_Path_Offs);
+
+         Start_Record_Type (Constr);
+         New_Record_Field (Constr, Field, Get_Identifier ("base"),
+                           Ghdl_Ptr_Type);
+         New_Record_Field (Constr, Field, Get_Identifier ("desc"),
+                           Ghdl_Index_Type);
+         New_Record_Field (Constr, Field, Get_Identifier ("offs"),
+                           Ghdl_Rti_Path_Offs);
+         Finish_Record_Type (Constr, Ghdl_Rti_Path);
+         New_Type_Decl (Get_Identifier ("__ghdl_rti_path"), Ghdl_Rti_Path);
+      end;
+
       Null_Loc := New_Null_Access (Ghdl_Ptr_Type);
    end Rti_Initialize;
 
@@ -791,6 +819,15 @@ package body Trans.Rtis is
       type Rti_Block is limited private;
 
       function Get_Depth_From_Var (Var : Var_Type) return Rti_Depth_Type;
+
+      --  Set the scope of the current block.
+      procedure Set_Rti_Scope (Scope : Var_Scope_Acc);
+
+      function Is_Rti_Scope (Scope : Var_Scope_Acc) return Boolean;
+
+      --  Return True if VAR is not directly in the current block, but in a
+      --  package or in a package instance.
+      function Is_Path_Var (Var : Var_Type) return Boolean;
 
       procedure Push_Rti_Node (Prev : out Rti_Block; Deeper : Boolean := True);
 
@@ -819,6 +856,9 @@ package body Trans.Rtis is
          --  Depth of the block.
          Depth     : Rti_Depth_Type;
 
+         --  Scope of the block.  Not changed for a package.
+         Scope     : Var_Scope_Acc;
+
          --  Number of children.
          Nbr       : Integer;
 
@@ -836,6 +876,7 @@ package body Trans.Rtis is
 
    package body Rti_Builders is
       Cur_Block : Rti_Block := (Depth => 0,
+                                Scope => null,
                                 Nbr => 0,
                                 List => (Rtis => (others => O_Dnode_Null),
                                          Next => null),
@@ -844,9 +885,57 @@ package body Trans.Rtis is
 
       Free_List : Rti_Array_List_Acc := null;
 
+      procedure Set_Rti_Scope (Scope : Var_Scope_Acc) is
+      begin
+         Cur_Block.Scope := Scope;
+      end Set_Rti_Scope;
+
+      function Is_Rti_Scope (Scope : Var_Scope_Acc) return Boolean is
+      begin
+         return Scope = Cur_Block.Scope;
+      end Is_Rti_Scope;
+
+      --  Search the outermost scope of VAR up to the current block.
+      --  Return Link_Decl if it is a global variable, Link_Field if it is
+      --  the current block (but not directly) and Link_None otherwise.
+      function Get_Outer_Link (Var : Var_Type) return Scope_Link_Type
+      is
+         Scope : Var_Scope_Acc;
+      begin
+         if Var = Null_Var or else not Is_Var_Field (Var) then
+            return Link_None;
+         end if;
+         Scope := Get_Var_Scope (Var);
+         if Scope = Cur_Block.Scope then
+            return Link_None;
+         end if;
+         loop
+            case Get_Scope_Link (Scope.all) is
+               when Link_None =>
+                  return Link_None;
+               when Link_Decl =>
+                  return Link_Decl;
+               when Link_Field
+                 | Link_Field_Ptr =>
+                  Scope := Get_Scope_Parent (Scope.all);
+                  if Scope = Cur_Block.Scope then
+                     return Link_Field;
+                  end if;
+            end case;
+         end loop;
+      end Get_Outer_Link;
+
+      function Is_Path_Var (Var : Var_Type) return Boolean is
+      begin
+         return Get_Outer_Link (Var) /= Link_None;
+      end Is_Path_Var;
+
       function Get_Depth_From_Var (Var : Var_Type) return Rti_Depth_Type is
       begin
-         if Var = Null_Var or else Is_Var_Field (Var) then
+         if Get_Outer_Link (Var) = Link_Decl then
+            --  In a global variable.  No depth.
+            return 0;
+         elsif Var = Null_Var or else Is_Var_Field (Var) then
             return Cur_Block.Depth;
          else
             --  Global variable.  No depth.
@@ -872,6 +961,7 @@ package body Trans.Rtis is
 
          --  Create new empty state.
          Cur_Block := (Depth => Ndepth,
+                       Scope => Prev.Scope,
                        Nbr => 0,
                        List => (Rtis => (others => O_Dnode_Null),
                                 Next => null),
@@ -1013,6 +1103,9 @@ package body Trans.Rtis is
       Start_Record_Aggr (List, Ghdl_Rti_Common);
       New_Record_Aggr_El (List, Kind);
       Val := Unsigned_64 (Get_Depth_From_Var (Var));
+      if Is_Path_Var (Var) then
+         Val := Val + Rti_Depth_Path_Flag;
+      end if;
       New_Record_Aggr_El (List, New_Unsigned_Literal (Ghdl_Rti_Depth, Val));
       New_Record_Aggr_El
         (List, New_Unsigned_Literal (Ghdl_Rti_U8, Unsigned_64 (Mode)));
@@ -1022,20 +1115,27 @@ package body Trans.Rtis is
    end Generate_Common;
 
    --  Same as Generat_Common but for types.
+   --  VAR is the variable for the location (if any).
    function Generate_Common_Type (Kind : O_Cnode;
                                   Depth : Rti_Depth_Type;
                                   Max_Depth : Rti_Depth_Type;
-                                  Mode : Natural := 0)
+                                  Mode : Natural := 0;
+                                  Var : Var_Type := Null_Var)
                                  return O_Cnode
    is
       List : O_Record_Aggr_List;
       Res  : O_Cnode;
+      Val  : Unsigned_64;
    begin
+      Val := Unsigned_64 (Depth);
+      if Is_Path_Var (Var) then
+         Val := Val + Rti_Depth_Path_Flag;
+      end if;
       Start_Record_Aggr (List, Ghdl_Rti_Common);
       New_Record_Aggr_El (List, Kind);
       New_Record_Aggr_El
         (List,
-         New_Unsigned_Literal (Ghdl_Rti_Depth, Unsigned_64 (Depth)));
+         New_Unsigned_Literal (Ghdl_Rti_Depth, Val));
       New_Record_Aggr_El
         (List, New_Unsigned_Literal (Ghdl_Rti_U8, Unsigned_64 (Mode)));
       New_Record_Aggr_El
@@ -1059,9 +1159,85 @@ package body Trans.Rtis is
       end if;
    end Generate_Name;
 
+   --  Create the constant that describes the path to VAR.
+   function Generate_Path (Var : Var_Type) return O_Cnode
+   is
+      type Offs_Array is array (1 .. Rti_Path_Max) of O_Cnode;
+      --  Offsets, from the innermost to the outermost.
+      Offs : Offs_Array;
+      Nbr : Natural;
+      --  Bit N is for Offs (N + 1).
+      Is_Ptr : array (1 .. Rti_Path_Max) of Boolean;
+
+      Cst : O_Dnode;
+      Scope : Var_Scope_Acc;
+      Base : O_Cnode;
+      Desc : Unsigned_64;
+      List : O_Record_Aggr_List;
+      Arr : O_Array_Aggr_List;
+      Val : O_Cnode;
+   begin
+      Scope := Get_Var_Scope (Var);
+      Offs (1) := Get_Var_Offset (Var, Ghdl_Index_Type);
+      Is_Ptr (1) := False;
+      Nbr := 1;
+      Base := Null_Loc;
+      loop
+         case Get_Scope_Link (Scope.all) is
+            when Link_None =>
+               raise Internal_Error;
+            when Link_Decl =>
+               Base := New_Global_Unchecked_Address
+                 (New_Global (Get_Scope_Decl (Scope.all)), Ghdl_Ptr_Type);
+               exit;
+            when Link_Field
+              | Link_Field_Ptr =>
+               --  Too many nested packages ?
+               pragma Assert (Nbr < Rti_Path_Max);
+               Nbr := Nbr + 1;
+               Offs (Nbr) := Get_Scope_Offset (Scope.all, Ghdl_Index_Type);
+               Is_Ptr (Nbr) := Get_Scope_Link (Scope.all) = Link_Field_Ptr;
+               Scope := Get_Scope_Parent (Scope.all);
+               exit when Is_Rti_Scope (Scope);
+         end case;
+      end loop;
+
+      Desc := Unsigned_64 (Nbr);
+      for I in 1 .. Nbr loop
+         if Is_Ptr (I) then
+            Desc := Desc + 2 ** (8 + Nbr - I);
+         end if;
+      end loop;
+
+      New_Const_Decl
+        (Cst, Create_Identifier ("RTIPATH"), O_Storage_Private, Ghdl_Rti_Path);
+      Start_Init_Value (Cst);
+      Start_Record_Aggr (List, Ghdl_Rti_Path);
+      New_Record_Aggr_El (List, Base);
+      New_Record_Aggr_El (List, New_Index_Lit (Desc));
+      Start_Array_Aggr (Arr, Ghdl_Rti_Path_Offs, Rti_Path_Max);
+      for I in 1 .. Rti_Path_Max loop
+         if I <= Nbr then
+            New_Array_Aggr_El (Arr, Offs (Nbr + 1 - I));
+         else
+            New_Array_Aggr_El (Arr, Ghdl_Index_0);
+         end if;
+      end loop;
+      Finish_Array_Aggr (Arr, Val);
+      New_Record_Aggr_El (List, Val);
+      Finish_Record_Aggr (List, Val);
+      Finish_Init_Value (Cst, Val);
+
+      return New_Global_Unchecked_Address (New_Global (Cst), Ghdl_Ptr_Type);
+   end Generate_Path;
+
+   --  Note: this may create a constant, so it cannot be called while the
+   --  value of a constant is being built.
    function Var_Acc_To_Loc (Var : Var_Type) return O_Cnode is
    begin
-      if Is_Var_Field (Var) then
+      if Is_Path_Var (Var) then
+         return Generate_Path (Var);
+      elsif Is_Var_Field (Var) then
          return Get_Var_Offset (Var, Ghdl_Ptr_Type);
       else
          return New_Global_Unchecked_Address (New_Global (Get_Var_Label (Var)),
@@ -1132,6 +1308,44 @@ package body Trans.Rtis is
 
    function Generate_Type_Definition (Atype : Iir; Force : Boolean := False)
                                          return O_Dnode;
+
+   --  True while generating the RTIs for a package instance.
+   In_Package_Instance : Boolean := False;
+
+   --  The infos of an instance are copied from the infos of the
+   --  uninstantiated package, including the RTIs.  But the locations are
+   --  different, so new RTIs are needed for the types that have one.
+   procedure Reset_Instance_Rti (Atype : Iir)
+   is
+      Info : constant Type_Info_Acc := Get_Info (Atype);
+      Orig : Iir;
+      Orig_Info : Type_Info_Acc;
+   begin
+      if not In_Package_Instance then
+         return;
+      end if;
+      case Get_Kind (Atype) is
+         when Iir_Kind_Array_Type_Definition
+           | Iir_Kind_Array_Subtype_Definition
+           | Iir_Kind_Record_Type_Definition
+           | Iir_Kind_Record_Subtype_Definition
+           | Iir_Kinds_Scalar_Subtype_Definition =>
+            null;
+         when others =>
+            return;
+      end case;
+      Orig := Vhdl.Sem_Inst.Get_Origin (Atype);
+      if Orig = Null_Iir then
+         return;
+      end if;
+      Orig_Info := Get_Info (Orig);
+      if Orig_Info /= null
+        and then Orig_Info /= Info
+        and then Orig_Info.Type_Rti = Info.Type_Rti
+      then
+         Info.Type_Rti := O_Dnode_Null;
+      end if;
+   end Reset_Instance_Rti;
 
    procedure Generate_Enumeration_Type_Definition (Atype : Iir)
    is
@@ -1346,6 +1560,7 @@ package body Trans.Rtis is
       Aggr      : O_Record_Aggr_List;
       Val       : O_Cnode;
       Name      : O_Dnode;
+      Loc       : O_Cnode;
    begin
       Info := Get_Info (Atype);
 
@@ -1379,16 +1594,19 @@ package body Trans.Rtis is
          return;
       end if;
 
+      Loc := Var_Acc_To_Loc (Info.S.Range_Var);
+
       Start_Init_Value (Info.Type_Rti);
       Start_Record_Aggr (Aggr, Ghdl_Rtin_Subtype_Scalar);
       New_Record_Aggr_El
         (Aggr, Generate_Common_Type (Ghdl_Rtik_Subtype_Scalar,
                                      Info.B.Rti_Max_Depth,
-                                     Info.B.Rti_Max_Depth));
+                                     Info.B.Rti_Max_Depth,
+                                     Var => Info.S.Range_Var));
 
       New_Record_Aggr_El (Aggr, New_Name_Address (Name));
       New_Record_Aggr_El (Aggr, New_Rti_Address (Base_Info.Type_Rti));
-      New_Record_Aggr_El (Aggr, Var_Acc_To_Loc (Info.S.Range_Var));
+      New_Record_Aggr_El (Aggr, Loc);
       Finish_Record_Aggr (Aggr, Val);
       Finish_Init_Value (Info.Type_Rti, Val);
    end Generate_Scalar_Subtype_Definition;
@@ -1540,6 +1758,7 @@ package body Trans.Rtis is
       Name := Generate_Type_Name (Atype);
       Element := Get_Element_Subtype (Atype);
       El_Info := Get_Info (Element);
+      Reset_Instance_Rti (Element);
       if El_Info.Type_Rti = O_Dnode_Null then
          declare
             Mark   : Id_Mark_Type;
@@ -1586,6 +1805,7 @@ package body Trans.Rtis is
       Name      : O_Dnode;
       Kind      : O_Cnode;
       Depth     : Rti_Depth_Type;
+      Loc       : O_Cnode;
    begin
       Bounds := Info.S.Composite_Layout;
       Depth := Get_Depth_From_Var (Bounds);
@@ -1600,6 +1820,7 @@ package body Trans.Rtis is
       end if;
 
       Name := Generate_Type_Name (Atype);
+      Loc := Var_Acc_To_Loc_Maybe (Bounds);
 
       Start_Init_Value (Info.Type_Rti);
       Start_Record_Aggr (Aggr, Ghdl_Rtin_Subtype_Composite);
@@ -1618,10 +1839,11 @@ package body Trans.Rtis is
       New_Record_Aggr_El
         (Aggr,
          Generate_Common_Type
-           (Kind, Depth, Info.B.Rti_Max_Depth, Type_To_Mode (Atype)));
+           (Kind, Depth, Info.B.Rti_Max_Depth, Type_To_Mode (Atype),
+            Bounds));
       New_Record_Aggr_El (Aggr, New_Name_Address (Name));
       New_Record_Aggr_El (Aggr, New_Rti_Address (Base_Info.Type_Rti));
-      New_Record_Aggr_El (Aggr, Var_Acc_To_Loc_Maybe (Bounds));
+      New_Record_Aggr_El (Aggr, Loc);
       Finish_Record_Aggr (Aggr, Val);
       Finish_Init_Value (Info.Type_Rti, Val);
    end Generate_Composite_Subtype_Definition;
@@ -1641,6 +1863,7 @@ package body Trans.Rtis is
       end if;
 
       --  Generate base type (when anonymous).
+      Reset_Instance_Rti (Base_Type);
       if Base_Info.Type_Rti = O_Dnode_Null then
          Push_Identifier_Prefix (Mark, "BT");
          Base_Rti := Generate_Type_Definition (Base_Type);
@@ -1755,17 +1978,17 @@ package body Trans.Rtis is
          Name : O_Dnode;
          Rtik : O_Cnode;
          Depth : Rti_Depth_Type;
+         Layout : Var_Type := Null_Var;
          Layout_Loc : O_Cnode;
       begin
          Name := Generate_Type_Name (Atype);
 
-         Start_Init_Value (Info.Type_Rti);
-         Start_Record_Aggr (Aggr, Ghdl_Rtin_Type_Record);
          Depth := 0;
          Layout_Loc := Null_Loc;
          if Get_Constraint_State (Atype) = Fully_Constrained then
             Rtik := Ghdl_Rtik_Type_Record;
             if Info.S.Composite_Layout /= Null_Var then
+               Layout := Info.S.Composite_Layout;
                Depth := Get_Depth_From_Var (Info.S.Composite_Layout);
                Layout_Loc := Var_Acc_To_Loc (Info.S.Composite_Layout);
             end if;
@@ -1777,9 +2000,11 @@ package body Trans.Rtis is
          --  the record can be declared in a deeper scope).
          Max_Depth := Rti_Depth_Type'Max (Max_Depth, Depth);
 
+         Start_Init_Value (Info.Type_Rti);
+         Start_Record_Aggr (Aggr, Ghdl_Rtin_Type_Record);
          New_Record_Aggr_El
            (Aggr, Generate_Common_Type
-              (Rtik, Depth, Max_Depth, Type_To_Mode (Atype)));
+              (Rtik, Depth, Max_Depth, Type_To_Mode (Atype), Layout));
          New_Record_Aggr_El (Aggr, New_Name_Address (Name));
          New_Record_Aggr_El
            (Aggr, New_Index_Lit (Unsigned_64 (Get_Nbr_Elements (El_List))));
@@ -1852,6 +2077,7 @@ package body Trans.Rtis is
    is
       Info : constant Type_Info_Acc := Get_Info (Atype);
    begin
+      Reset_Instance_Rti (Atype);
       if not Force and then Info.Type_Rti /= O_Dnode_Null then
          return Info.Type_Rti;
       end if;
@@ -2027,8 +2253,6 @@ package body Trans.Rtis is
 
          Info := Get_Info (Decl);
 
-         Start_Init_Value (Rti);
-         Start_Record_Aggr (List, Ghdl_Rtin_Object);
          Mode := 0;
          case Get_Kind (Decl) is
             when Iir_Kind_Signal_Declaration =>
@@ -2106,9 +2330,13 @@ package body Trans.Rtis is
             when others =>
                null;
          end case;
+         Val := Var_Acc_To_Loc_Maybe (Var);
+
+         Start_Init_Value (Rti);
+         Start_Record_Aggr (List, Ghdl_Rtin_Object);
          New_Record_Aggr_El (List, Generate_Common (Comm, Var, Mode));
          New_Record_Aggr_El (List, New_Name_Address (Name));
-         New_Record_Aggr_El (List, Var_Acc_To_Loc_Maybe (Var));
+         New_Record_Aggr_El (List, Val);
          Val := New_Rti_Address (Type_Info.Type_Rti);
          New_Record_Aggr_El (List, Val);
          New_Record_Aggr_El (List, Generate_Linecol (Decl));
@@ -2364,6 +2592,74 @@ package body Trans.Rtis is
       Add_Rti_Node (Info.Block_Rti_Const);
    end Generate_Instance;
 
+   --  Generate the RTIs of the types declared in CHAIN.
+   procedure Generate_Instance_Types (Chain : Iir)
+   is
+      Decl : Iir;
+      Def : Iir;
+      Rti : O_Dnode;
+      pragma Unreferenced (Rti);
+      Mark : Id_Mark_Type;
+   begin
+      Decl := Chain;
+      while Decl /= Null_Iir loop
+         case Get_Kind (Decl) is
+            when Iir_Kind_Type_Declaration
+              | Iir_Kind_Subtype_Declaration =>
+               if Get_Kind (Decl) = Iir_Kind_Type_Declaration then
+                  Def := Get_Type_Definition (Decl);
+               else
+                  Def := Get_Subtype_Indication (Decl);
+                  if Def = Null_Iir
+                    or else Get_Kind (Def) in Iir_Kinds_Denoting_Name
+                  then
+                     Def := Get_Type (Decl);
+                  end if;
+               end if;
+               case Get_Kind (Def) is
+                  when Iir_Kind_Array_Type_Definition
+                    | Iir_Kind_Array_Subtype_Definition
+                    | Iir_Kind_Record_Type_Definition
+                    | Iir_Kind_Record_Subtype_Definition
+                    | Iir_Kinds_Scalar_Subtype_Definition =>
+                     Push_Identifier_Prefix (Mark, Get_Identifier (Decl));
+                     Rti := Generate_Type_Definition (Def);
+                     Pop_Identifier_Prefix (Mark);
+                  when others =>
+                     --  No location.
+                     null;
+               end case;
+            when Iir_Kind_Package_Declaration =>
+               Push_Identifier_Prefix (Mark, Get_Identifier (Decl));
+               Generate_Instance_Types (Get_Declaration_Chain (Decl));
+               Pop_Identifier_Prefix (Mark);
+            when Iir_Kind_Package_Instantiation_Declaration =>
+               Generate_Package_Instance (Decl);
+            when others =>
+               null;
+         end case;
+         Decl := Get_Chain (Decl);
+      end loop;
+   end Generate_Instance_Types;
+
+   procedure Generate_Package_Instance (Inst : Iir)
+   is
+      Prev_In_Instance : constant Boolean := In_Package_Instance;
+      Mark : Id_Mark_Type;
+   begin
+      if Get_Info (Inst) = null then
+         --  Not translated.
+         return;
+      end if;
+      if Get_Info (Inst).Kind = Kind_Package_Instance then
+         In_Package_Instance := True;
+      end if;
+      Push_Identifier_Prefix (Mark, Get_Identifier (Inst));
+      Generate_Instance_Types (Get_Declaration_Chain (Inst));
+      Pop_Identifier_Prefix (Mark);
+      In_Package_Instance := Prev_In_Instance;
+   end Generate_Package_Instance;
+
    procedure Generate_Declaration_Chain (Chain : Iir; Parent_Rti : O_Dnode)
    is
       Decl : Iir;
@@ -2501,8 +2797,11 @@ package body Trans.Rtis is
                end if;
 
             when Iir_Kind_Package_Instantiation_Declaration
-               | Iir_Kind_Interface_Package_Declaration
-               | Iir_Kind_Package_Instantiation_Body
+               | Iir_Kind_Interface_Package_Declaration =>
+               --  Only for the types.
+               Generate_Package_Instance (Decl);
+
+            when Iir_Kind_Package_Instantiation_Body
                | Iir_Kind_Interface_Function_Declaration
                | Iir_Kind_Interface_Procedure_Declaration =>
                --  FIXME: todo
@@ -2811,7 +3110,25 @@ package body Trans.Rtis is
                          Global_Storage, Rti_Type);
       end if;
 
-      Push_Rti_Node (Prev);
+      --  A nested package is not a block for the runtime.
+      Push_Rti_Node
+        (Prev, Deeper => (Get_Kind (Blk) not in Iir_Kind_Package_Declaration
+                            | Iir_Kind_Package_Body)
+                 or else Get_Kind (Get_Parent (Blk)) = Iir_Kind_Design_Unit);
+
+      --  Set the scope.
+      case Get_Kind (Blk) is
+         when Iir_Kind_Architecture_Body
+           | Iir_Kind_Entity_Declaration
+           | Iir_Kind_Block_Statement
+           | Iir_Kind_Generate_Statement_Body =>
+            Set_Rti_Scope (Info.Block_Scope'Access);
+         when Iir_Kind_Process_Statement
+           | Iir_Kind_Sensitized_Process_Statement =>
+            Set_Rti_Scope (Info.Process_Scope'Access);
+         when others =>
+            null;
+      end case;
 
       Field_Off := O_Cnode_Null;
       case Get_Kind (Blk) is

@@ -163,6 +163,33 @@ package body Grt.Rtis_Addr is
       end if;
    end Get_If_Case_Generate_Child;
 
+   --  Follow the path at LOC.
+   function Path_To_Addr (Depth : Ghdl_Rti_Depth;
+                          Loc : Ghdl_Rti_Loc;
+                          Ctxt : Rti_Context)
+                         return Address
+   is
+      Path : constant Ghdl_Rti_Path_Acc :=
+        To_Ghdl_Rti_Path_Acc (To_Address (Loc));
+      Mask : Ghdl_Index_Type;
+      Res : Address;
+   begin
+      if Depth = 0 then
+         Res := Path.Base;
+      else
+         Res := Loc_To_Addr (Depth, Null_Rti_Loc, Ctxt);
+      end if;
+      Mask := Path.Desc / 256;
+      for I in 1 .. Path.Desc mod 256 loop
+         Res := Res + Path.Offs (I - 1);
+         if Mask mod 2 = 1 then
+            Res := To_Addr_Acc (Res).all;
+         end if;
+         Mask := Mask / 2;
+      end loop;
+      return Res;
+   end Path_To_Addr;
+
    function Loc_To_Addr (Depth : Ghdl_Rti_Depth;
                          Loc : Ghdl_Rti_Loc;
                          Ctxt : Rti_Context)
@@ -171,6 +198,10 @@ package body Grt.Rtis_Addr is
       Cur_Ctxt : Rti_Context;
       Nctxt : Rti_Context;
    begin
+      if Depth >= Ghdl_Rti_Depth_Path_Flag then
+         return Path_To_Addr (Depth - Ghdl_Rti_Depth_Path_Flag, Loc, Ctxt);
+      end if;
+
       if Depth = 0 then
          return To_Address (Loc);
       elsif Ctxt.Block.Depth = Depth then

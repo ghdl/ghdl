@@ -126,6 +126,9 @@ package Trans.Rtis is
    --  Generate rtis for a library unit.
    procedure Generate_Unit (Lib_Unit : Iir);
 
+   --  Generate RTI for the types of a package instance.
+   procedure Generate_Package_Instance (Inst : Iir);
+
    --  Declare the RTI for entity ENT.
    procedure Generate_Entity_Decl (Ent : Iir);
 
