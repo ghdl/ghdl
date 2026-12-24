@@ -41,7 +41,8 @@ from typing import List, Iterable, Self
 from pyTooling.Decorators import export, InheritDocString, DocStringMergeStrategy
 
 from pyVHDLModel.Base import Mode, ExpressionUnion
-from pyVHDLModel.Symbol import Symbol
+from pyVHDLModel.Symbol import Symbol, InterfaceSubprogramDefaultSymbols
+from pyVHDLModel.Interface import ParameterInterfaceItemMixin
 from pyVHDLModel.Interface import GenericConstantInterfaceItem as VHDLModel_GenericConstantInterfaceItem
 from pyVHDLModel.Interface import GenericTypeInterfaceItem as VHDLModel_GenericTypeInterfaceItem
 from pyVHDLModel.Interface import GenericProcedureInterfaceItem as VHDLModel_GenericProcedureInterfaceItem
@@ -63,8 +64,9 @@ from pyVHDLModel.Interface import CompositeModeViewElement as VHDLModel_Composit
 from pyGHDL.libghdl._types import Iir
 from pyGHDL.libghdl.vhdl import nodes
 from pyGHDL.dom import DOMMixin
-from pyGHDL.dom._Utils import GetNameOfNode, GetModeOfNode, GetDocumentationOfNode
+from pyGHDL.dom._Utils import GetNameOfNode, GetDesignatorOfNode, GetModeOfNode, GetDocumentationOfNode
 from pyGHDL.dom._Translate import GetSubtypeIndicationFromNode, GetExpressionFromNode, GetName
+from pyGHDL.dom._Translate import GetParameterFromChainedNodes, GetInterfaceSubprogramDefaultFromNode
 from pyGHDL.dom.Symbol import ModeViewSymbol, SimpleSubtypeSymbol
 
 
@@ -190,15 +192,24 @@ class GenericProcedureInterfaceItem(VHDLModel_GenericProcedureInterfaceItem, DOM
     This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Interface.GenericProcedureInterfaceItem`.
     """
 
-    def __init__(self, node: Iir, identifier: str, documentation: str = None) -> None:
+    def __init__(
+        self,
+        node: Iir,
+        identifier: str,
+        parameterItems: Iterable[ParameterInterfaceItemMixin] = None,
+        default: InterfaceSubprogramDefaultSymbols = None,
+        documentation: str = None,
+    ) -> None:
         """
         Initializes a procedure in a generic clause.
 
-        :param node:          The IIR node this object was translated from.
-        :param identifier:    The generic procedure's identifier.
-        :param documentation: Optional, the documentation comment associated with this declaration.
+        :param node:           The IIR node this object was translated from.
+        :param identifier:     The generic procedure's identifier.
+        :param parameterItems: Optional, list of all parameters, in declaration order.
+        :param default:        Optional, the default subprogram (``is <>`` or ``is name``), or ``None`` if none was given.
+        :param documentation:  Optional, the documentation comment associated with this declaration.
         """
-        super().__init__(identifier, documentation)
+        super().__init__(identifier, parameterItems, default, documentation=documentation)
         DOMMixin.__init__(self, node)
 
     @classmethod
@@ -211,8 +222,10 @@ class GenericProcedureInterfaceItem(VHDLModel_GenericProcedureInterfaceItem, DOM
         """
         name = GetNameOfNode(genericNode)
         documentation = GetDocumentationOfNode(genericNode)
+        parameters = GetParameterFromChainedNodes(nodes.Get_Interface_Declaration_Chain(genericNode))
+        default = GetInterfaceSubprogramDefaultFromNode(genericNode)
 
-        return cls(genericNode, name, documentation)
+        return cls(genericNode, name, parameters, default, documentation)
 
 
 @export
@@ -222,16 +235,26 @@ class GenericFunctionInterfaceItem(VHDLModel_GenericFunctionInterfaceItem, DOMMi
     This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Interface.GenericFunctionInterfaceItem`.
     """
 
-    def __init__(self, node: Iir, identifier: str, returnType: Symbol, documentation: str = None) -> None:
+    def __init__(
+        self,
+        node: Iir,
+        identifier: str,
+        returnType: Symbol,
+        parameterItems: Iterable[ParameterInterfaceItemMixin] = None,
+        default: InterfaceSubprogramDefaultSymbols = None,
+        documentation: str = None,
+    ) -> None:
         """
         Initializes a function in a generic clause.
 
-        :param node:          The IIR node this object was translated from.
-        :param identifier:    The generic function's identifier.
-        :param returnType:    Reference to the subtype of the function's return value.
-        :param documentation: Optional, the documentation comment associated with this declaration.
+        :param node:           The IIR node this object was translated from.
+        :param identifier:     The generic function's identifier.
+        :param returnType:     Reference to the subtype of the function's return value.
+        :param parameterItems: Optional, list of all parameters, in declaration order.
+        :param default:        Optional, the default subprogram (``is <>`` or ``is name``), or ``None`` if none was given.
+        :param documentation:  Optional, the documentation comment associated with this declaration.
         """
-        super().__init__(identifier, returnType, documentation)
+        super().__init__(identifier, returnType, parameterItems, default, documentation=documentation)
         DOMMixin.__init__(self, node)
 
     @classmethod
@@ -242,14 +265,16 @@ class GenericFunctionInterfaceItem(VHDLModel_GenericFunctionInterfaceItem, DOMMi
         :param genericNode: The IIR node of the generic declaration.
         :returns:           The translated generic declaration.
         """
-        name = GetNameOfNode(genericNode)
+        name = GetDesignatorOfNode(genericNode)
         documentation = GetDocumentationOfNode(genericNode)
 
         returnType = nodes.Get_Return_Type_Mark(genericNode)
         returnTypeName = GetName(returnType)
         returnTypeSymbol = SimpleSubtypeSymbol(returnType, returnTypeName)
+        parameters = GetParameterFromChainedNodes(nodes.Get_Interface_Declaration_Chain(genericNode))
+        default = GetInterfaceSubprogramDefaultFromNode(genericNode)
 
-        return cls(genericNode, name, returnTypeSymbol, documentation)
+        return cls(genericNode, name, returnTypeSymbol, parameters, default, documentation)
 
 
 @export

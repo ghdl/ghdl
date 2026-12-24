@@ -42,12 +42,14 @@ from pyGHDL.dom.Name import SimpleName
 from pyTooling.Decorators import export, InheritDocString, DocStringMergeStrategy
 
 from pyVHDLModel.Name import Name
+from pyVHDLModel.Expression import AggregateElement as VHDLModel_AggregateElement
 from pyVHDLModel.Symbol import Symbol as VHDLModel_Symbol
 from pyVHDLModel.Symbol import PossibleReference
 from pyVHDLModel.Symbol import LibraryReferenceSymbol as VHDLModel_LibraryReferenceSymbol
 from pyVHDLModel.Symbol import PackageReferenceSymbol as VHDLModel_PackageReferenceSymbol
 from pyVHDLModel.Symbol import ModeViewSymbol as VHDLModel_ModeViewSymbol
 from pyVHDLModel.Symbol import SubprogramReferenceSymbol as VHDLModel_SubprogramReferenceSymbol
+from pyVHDLModel.Symbol import SubprogramBoxSymbol as VHDLModel_SubprogramBoxSymbol
 from pyVHDLModel.Symbol import ConfigurationSymbol as VHDLModel_ConfigurationSymbol
 from pyVHDLModel.Symbol import SignalSymbol as VHDLModel_SignalSymbol
 from pyVHDLModel.Symbol import VariableSymbol as VHDLModel_VariableSymbol
@@ -211,6 +213,31 @@ class SubprogramReferenceSymbol(VHDLModel_SubprogramReferenceSymbol, DOMMixin):
 
 
 @export
+class SubprogramBoxSymbol(VHDLModel_SubprogramBoxSymbol, DOMMixin):
+    """
+    Represents the box (``<>``) of an interface subprogram default.
+
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Symbol.SubprogramBoxSymbol`.
+
+    .. admonition:: Example
+
+       .. code-block:: VHDL
+
+          generic (function compare(a, b : integer) return boolean is <>);
+          --                                                          ^^
+    """
+
+    def __init__(self, boxNode: Iir) -> None:
+        """
+        Initializes a box of an interface subprogram default.
+
+        :param boxNode: The IIR node of the box this symbol was translated from.
+        """
+        super().__init__()
+        DOMMixin.__init__(self, boxNode)
+
+
+@export
 class ConfigurationSymbol(VHDLModel_ConfigurationSymbol, DOMMixin):
     """
     Represents a reference (name) to a configuration declaration, e.g. in an entity aspect of a
@@ -297,14 +324,14 @@ class AggregateSymbol(VHDLModel_AggregateSymbol, DOMMixin):
     This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Symbol.AggregateSymbol`.
     """
 
-    def __init__(self, aggregateNode: Iir, targets: Iterable[VHDLModel_Symbol]) -> None:
+    def __init__(self, aggregateNode: Iir, elements: Iterable[VHDLModel_AggregateElement]) -> None:
         """
         Initializes a group of assignment targets.
 
         :param aggregateNode: The IIR node of the aggregate this symbol was translated from.
-        :param targets:       The targets, in source order.
+        :param elements:      The element associations, each holding one target, in source order.
         """
-        super().__init__(targets)
+        super().__init__(elements)
         DOMMixin.__init__(self, aggregateNode)
 
 
@@ -608,17 +635,25 @@ class ConstrainedArraySubtypeSymbol(VHDLModel_ConstrainedArraySubtypeSymbol, DOM
     """
 
     def __init__(
-        self, node: Iir, subtypeName: Name, constraints: List, *, resolution: Nullable[ResolutionIndicationMixin] = None
+        self,
+        node: Iir,
+        subtypeName: Name,
+        constraints: List,
+        elementConstraint: Nullable[ArrayElementConstraint | RecordElementConstraint] = None,
+        *,
+        resolution: Nullable[ResolutionIndicationMixin] = None,
     ) -> None:
         """
         Initializes a reference to an array subtype narrowed by index ranges.
 
-        :param node:        The IIR node this object was translated from.
-        :param subtypeName: The name of the referenced subtype.
-        :param constraints: List of all index ranges, one per dimension.
-        :param resolution:  Optional, the resolution indication. Default: ``None``, no resolution indication.
+        :param node:              The IIR node this object was translated from.
+        :param subtypeName:       The name of the referenced subtype.
+        :param constraints:       List of all index ranges, one per dimension; empty for :vhdlkw:`open`.
+        :param elementConstraint: Optional, the constraint of the array's element. Default: ``None``, no element
+                                  constraint.
+        :param resolution:        Optional, the resolution indication. Default: ``None``, no resolution indication.
         """
-        super().__init__(subtypeName, constraints, resolution=resolution)
+        super().__init__(subtypeName, constraints, elementConstraint, resolution=resolution)
         DOMMixin.__init__(self, node)
 
     # @classmethod
@@ -670,14 +705,21 @@ class ArrayElementConstraint(VHDLModel_ArrayElementConstraint, DOMMixin):
     This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Symbol.ArrayElementConstraint`.
     """
 
-    def __init__(self, node: Iir, constraints: List) -> None:
+    def __init__(
+        self,
+        node: Iir,
+        constraints: List,
+        elementConstraint: Nullable[ArrayElementConstraint | RecordElementConstraint] = None,
+    ) -> None:
         """
         Initializes the constraint of an array element.
 
-        :param node:        The IIR node this object was translated from.
-        :param constraints: List of all index ranges, one per dimension.
+        :param node:              The IIR node this object was translated from.
+        :param constraints:       List of all index ranges, one per dimension; empty for :vhdlkw:`open`.
+        :param elementConstraint: Optional, the constraint of this array's element. Default: ``None``, no element
+                                  constraint.
         """
-        super().__init__(constraints)
+        super().__init__(constraints, elementConstraint)
         DOMMixin.__init__(self, node)
 
 

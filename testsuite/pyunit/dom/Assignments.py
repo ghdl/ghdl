@@ -32,11 +32,15 @@
 # ============================================================================
 from pathlib import Path
 from textwrap import dedent
-from unittest import TestCase
+from unittest import TestCase, expectedFailure
 
 from pyGHDL.dom.NonStandard import Design, Document
 from pyGHDL.dom import DOMException
+from pyVHDLModel.Base import ForceMode
+from pyVHDLModel.Formatting.VHDL import VHDLWriter
+
 from pyGHDL.dom.Symbol import SignalSymbol, VariableSymbol, AggregateSymbol
+from pyGHDL.dom.Aggregates import IndexedAggregateElement, RangedAggregateElement
 from pyGHDL.dom.Concurrent import ConcurrentSimpleSignalAssignment
 from pyGHDL.dom.Concurrent import ConcurrentConditionalSignalAssignment, ConcurrentSelectedSignalAssignment
 from pyGHDL.dom.Concurrent import SelectedWaveform, OthersSelectedWaveform
@@ -197,19 +201,198 @@ class Assignments(TestCase):
             self.assertIsInstance(target, SignalSymbol)
 
     def test_Aggregate_Choice(self) -> None:
-        """``(0 => v, 1 => v2) := ...`` - a target aggregate with choices raises instead of losing the choices."""
+        """``(0 => v, 1 => v2) := ...`` - a target aggregate with choices raised ``DOMException``."""
         sourceCode = dedent(
             """\
             architecture rtl of Choices is
+              type complex is record
+                re, im : bit;
+              end record;
+              signal c : complex;
             begin
               process is
                 variable v, v2 : bit;
+                variable w : bit_vector(3 downto 0);
               begin
                 (0 => v, 1 => v2) := bit_vector'("10");
+                (re => v, im => v2) := c;
+                (3 downto 2 => w(1 downto 0), 1 => v, 0 => v2) := "0000";
+              end process;
+            end architecture;
+            """
+        )
+        document = Document(self._root / "Assignments_AggregateChoice.vhdl", sourceCode)
+        process = document.Architectures["choices"]["rtl"].Statements[0]
+        indexed, named, ranged = process.Statements
+
+        self.assertIsInstance(indexed.Target, AggregateSymbol)
+        first, second = indexed.Target.Elements
+        self.assertIsInstance(first, IndexedAggregateElement)
+        self.assertEqual("0", str(first.Index))
+        self.assertIsInstance(first.Expression, VariableSymbol)
+        self.assertIs(first, first.Expression.Parent)
+        self.assertEqual(["v", "v2"], [target.Name.Identifier for target in indexed.Target.Targets])
+
+        # Without semantic analysis, a record element name is a choice by expression.
+        self.assertEqual(["re", "im"], [element.Index.Name.Identifier for element in named.Target.Elements])
+
+        self.assertIsInstance(ranged.Target.Elements[0], RangedAggregateElement)
+        self.assertEqual(3, len(ranged.Target.Targets))
+
+        writer = VHDLWriter()
+        self.assertEqual('(0 => v, 1 => v2) := bit_vector\'("10");\n', writer.Format(indexed))
+        self.assertEqual("(re => v, im => v2) := c;\n", writer.Format(named))
+
+    def test_Aggregate_Others(self) -> None:
+        """``(others => v) := ...`` - :vhdlkw:`others` isn't allowed in an aggregate target."""
+        sourceCode = dedent(
+            """\
+            architecture rtl of Others is
+            begin
+              process is
+                variable v : bit;
+              begin
+                (others => v) := bit_vector'("10");
               end process;
             end architecture;
             """
         )
         with self.assertRaises(DOMException):
-            Document(self._root / "Assignments_AggregateChoice.vhdl", sourceCode)
+            Document(self._root / "Assignments_AggregateOthers.vhdl", sourceCode)
 
+
+class MatchingSelectedAssignments(TestCase):
+    """
+    A matching selected assignment (``with ... select?``, VHDL-2008) has ``IsMatching`` set; the label of a sequential
+    selected assignment is kept.
+    """
+
+    _root = Path(__file__).resolve().parent
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        sourceCode = dedent(
+            """\
+            entity e is
+            end entity;
+
+            architecture rtl of e is
+              signal sel : bit_vector(1 downto 0);
+              signal s   : bit;
+            begin
+              with sel select s <= '0' when "00", '1' when others;
+              cs: with sel select? s <= '1' when "1-", '0' when others;
+
+              process (sel) is
+                variable v : bit;
+              begin
+                sv: with sel select v := '0' when "00", '1' when others;
+                with sel select? v := '1' when "1-", '0' when others;
+                with sel select s <= '0' when "00", '1' when others;
+                ss: with sel select? s <= '1' when "1-", '0' when others;
+              end process;
+            end architecture;
+            """
+        )
+        cls._design = Design()
+        document = Document(cls._root / "MatchingSelectedAssignments.vhdl", sourceCode)
+        cls._design.Documents.append(document)
+        cls._architecture = document.Architectures["e"]["rtl"]
+
+    def test_ConcurrentSelectedSignalAssignment(self) -> None:
+        """``with sel select s <= ...`` and ``cs: with sel select? s <= ...``"""
+        ordinary, matching = self._architecture.Statements[0:2]
+
+        self.assertIsInstance(ordinary, ConcurrentSelectedSignalAssignment)
+        self.assertFalse(ordinary.IsMatching)
+        self.assertIsInstance(matching, ConcurrentSelectedSignalAssignment)
+        self.assertTrue(matching.IsMatching)
+        self.assertEqual("cs", matching.Label)
+
+    def test_SequentialSelectedVariableAssignment(self) -> None:
+        """``sv: with sel select v := ...`` and ``with sel select? v := ...``"""
+        ordinary, matching = self._architecture.Statements[2].Statements[0:2]
+
+        self.assertIsInstance(ordinary, SequentialSelectedVariableAssignment)
+        self.assertFalse(ordinary.IsMatching)
+        self.assertEqual("sv", ordinary.Label)
+        self.assertIsInstance(matching, SequentialSelectedVariableAssignment)
+        self.assertTrue(matching.IsMatching)
+        self.assertIsNone(matching.Label)
+
+    def test_SequentialSelectedSignalAssignment(self) -> None:
+        """``with sel select s <= ...`` and ``ss: with sel select? s <= ...`` (sequential)"""
+        ordinary, matching = self._architecture.Statements[2].Statements[2:4]
+
+        self.assertIsInstance(ordinary, SequentialSelectedSignalAssignment)
+        self.assertFalse(ordinary.IsMatching)
+        self.assertIsNone(ordinary.Label)
+        self.assertIsInstance(matching, SequentialSelectedSignalAssignment)
+        self.assertTrue(matching.IsMatching)
+        self.assertEqual("ss", matching.Label)
+
+
+class ForceModes(TestCase):
+    """
+    A force or release assignment has a force mode (``ForceMode``): :vhdlkw:`in`, :vhdlkw:`out`, or ``None`` if the
+    source text gives none.
+    """
+
+    _root = Path(__file__).resolve().parent
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._design = Design()
+
+    def parse(self, name: str, statements: str) -> list:
+        sourceCode = dedent("""\
+            entity e is
+            end entity;
+
+            architecture rtl of e is
+              signal s : bit;
+            begin
+              process is
+              begin
+            {statements}
+                wait;
+              end process;
+            end architecture;
+            """).format(statements=statements)
+        document = Document(self._root / f"ForceModes_{name}.vhdl", sourceCode)
+        self._design.Documents.append(document)
+
+        return document.Architectures["e"]["rtl"].Statements[0].Statements[:-1]
+
+    def test_WithoutForceMode(self) -> None:
+        """``fs: s <= force '1';`` and ``rs: s <= release;``"""
+        force, release = self.parse("WithoutForceMode", "    fs: s <= force '1';\n    rs: s <= release;")
+
+        self.assertIsInstance(force, SignalForceAssignment)
+        self.assertIsNone(force.ForceMode)
+        self.assertEqual("fs", force.Label)
+        self.assertIsInstance(release, SignalReleaseAssignment)
+        self.assertIsNone(release.ForceMode)
+        self.assertEqual("rs", release.Label)
+        self.assertEqual("fs : s <= force '1';\n", VHDLWriter().Format(force))
+        self.assertEqual("rs : s <= release;\n", VHDLWriter().Format(release))
+
+    @expectedFailure
+    def test_ForceModes(self) -> None:
+        """
+        ``s <= force in '1';``, ``s <= force out '0';``, ``s <= release in;`` and ``s <= release out;``
+
+        GHDL's parser (``Parse_Force_Mode_Opt`` in ``vhdl-parse.adb``) records the force mode, but doesn't skip the
+        reserved word :vhdlkw:`in` or :vhdlkw:`out`, so it reports a syntax error.
+        """
+        forceIn, forceOut, releaseIn, releaseOut = self.parse(
+            "ForceModes",
+            "    s <= force in '1';\n    s <= force out '0';\n    s <= release in;\n    s <= release out;",
+        )
+
+        self.assertIs(ForceMode.In, forceIn.ForceMode)
+        self.assertIs(ForceMode.Out, forceOut.ForceMode)
+        self.assertIs(ForceMode.In, releaseIn.ForceMode)
+        self.assertIs(ForceMode.Out, releaseOut.ForceMode)
+        self.assertEqual("s <= force in '1';\n", VHDLWriter().Format(forceIn))
+        self.assertEqual("s <= release out;\n", VHDLWriter().Format(releaseOut))

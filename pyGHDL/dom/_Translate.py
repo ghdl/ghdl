@@ -43,7 +43,7 @@ from pyTooling.Warning import WarningCollector
 
 from pyVHDLModel.Base import ModelEntity, Direction, ExpressionUnion, Range
 from pyVHDLModel.Name import Name
-from pyVHDLModel.Symbol import Symbol, ResolutionIndicationMixin
+from pyVHDLModel.Symbol import Symbol, ResolutionIndicationMixin, InterfaceSubprogramDefaultSymbols
 from pyVHDLModel.Association import AssociationItem
 from pyVHDLModel.Interface import GenericInterfaceItemMixin, PortInterfaceItemMixin, ParameterInterfaceItemMixin
 from pyVHDLModel.Type import BaseType
@@ -51,7 +51,7 @@ from pyVHDLModel.Expression import UnaryExpression, BinaryExpression
 from pyVHDLModel.Sequential import SequentialStatement
 from pyVHDLModel.Concurrent import ConcurrentStatement
 
-from pyGHDL.libghdl import utils
+from pyGHDL.libghdl import str_table, utils
 from pyGHDL.libghdl._types import Iir
 from pyGHDL.libghdl.vhdl import nodes
 from pyGHDL.dom.Sequential import (
@@ -80,6 +80,14 @@ from pyGHDL.dom.Name import (
     ParenthesisName,
     AllName,
     OpenName,
+    DesignRootPathName,
+    LibraryRootPathName,
+    RelativeUpPathName,
+    SimplePathName,
+    IndexedPathName,
+    ExternalConstantName,
+    ExternalSignalName,
+    ExternalVariableName,
 )
 from pyGHDL.dom.Symbol import (
     SimpleObjectOrFunctionCallSymbol,
@@ -99,6 +107,8 @@ from pyGHDL.dom.Symbol import (
     ArrayElementResolution,
     RecordResolution,
     RecordElementResolution,
+    SubprogramBoxSymbol,
+    SubprogramReferenceSymbol,
 )
 from pyGHDL.dom.Type import (
     IntegerType,
@@ -192,7 +202,16 @@ from pyGHDL.dom.Concurrent import (
     ParameterAssociationItem,
     ConcurrentAssertStatement,
 )
-from pyGHDL.dom.Subprogram import Function, Procedure
+from pyGHDL.dom.Subprogram import (
+    FunctionDeclaration,
+    FunctionBody,
+    OperatorDeclaration,
+    OperatorBody,
+    ProcedureDeclaration,
+    ProcedureBody,
+    FunctionMethodBody,
+    ProcedureMethodBody,
+)
 from pyGHDL.dom.PSL import DefaultClock
 
 
@@ -227,8 +246,58 @@ def GetName(node: Iir) -> Name:
     elif kind == nodes.Iir_Kind.Selected_By_All_Name:
         prefixName = GetName(nodes.Get_Prefix(node))
         return AllName(node, prefixName)
+    elif kind == nodes.Iir_Kind.External_Signal_Name:
+        return GetExternalNameFromNode(node, ExternalSignalName)
+    elif kind == nodes.Iir_Kind.External_Constant_Name:
+        return GetExternalNameFromNode(node, ExternalConstantName)
+    elif kind == nodes.Iir_Kind.External_Variable_Name:
+        return GetExternalNameFromNode(node, ExternalVariableName)
     else:
         raise DOMException(f"Unknown name kind '{kind.name}'")
+
+
+@export
+def GetExternalNameFromNode(
+    node: Iir, nameClass: Type[ExternalConstantName] | Type[ExternalSignalName] | Type[ExternalVariableName]
+) -> ExternalConstantName | ExternalSignalName | ExternalVariableName:
+    """
+    Translates an external name (``<<signal .tb.dut.s : bit>>``) to an object of class ``nameClass``.
+
+    The external pathname is a chain of IIR nodes linked by ``Pathname_Suffix``: an ``Absolute_Pathname`` (``.``), a
+    ``Package_Pathname`` (``@lib``) or one ``Relative_Pathname`` per ``^.``, followed by one ``Pathname_Element`` per
+    simple name or label, which has a ``Pathname_Expression`` for an index (``gen(3)``).
+
+    :param node:          The IIR node of the external name.
+    :param nameClass:     The external name class, e.g. :class:`~pyGHDL.dom.Name.ExternalSignalName`.
+    :returns:             The translated external name.
+    :raises DOMException: If an element of the external pathname is of an unknown kind.
+    """
+    pathname = None
+    element = nodes.Get_External_Pathname(node)
+    while element != nodes.Null_Iir:
+        kind = GetIirKindOfNode(element)
+        if kind == nodes.Iir_Kind.Pathname_Element:
+            identifier = GetNameOfNode(element)
+            indexNode = nodes.Get_Pathname_Expression(element)
+            if indexNode == nodes.Null_Iir:
+                pathname = SimplePathName(element, identifier, pathname)
+            else:
+                pathname = IndexedPathName(element, identifier, GetExpressionFromNode(indexNode), pathname)
+        elif kind == nodes.Iir_Kind.Absolute_Pathname:
+            pathname = DesignRootPathName(element)
+        elif kind == nodes.Iir_Kind.Package_Pathname:
+            pathname = LibraryRootPathName(element, GetNameOfNode(element))
+        elif kind == nodes.Iir_Kind.Relative_Pathname:
+            pathname = RelativeUpPathName(element, pathname)
+        else:
+            position = Position.parse(element)
+            raise DOMException(f"Unknown pathname kind '{kind.name}' in an external name at {position}.")
+
+        element = nodes.Get_Pathname_Suffix(element)
+
+    subtype = GetSubtypeIndicationFromNode(node, "external name", str(pathname))
+
+    return nameClass(node, pathname, subtype)
 
 
 @export
@@ -238,26 +307,56 @@ def GetTargetFromNode(
     """
     Translates the target IIR node of an assignment to a symbol.
 
-    A name becomes a ``symbolClass`` symbol. An aggregate (``(carry, sum) := ...``) becomes an :class:`AggregateSymbol`
-    holding one target per element, each translated by this function again.
+    A name becomes a ``symbolClass`` symbol. An aggregate (``(carry, sum) := ...``, ``(re => x, im => y) := ...``)
+    becomes an :class:`AggregateSymbol` of element associations, each holding one target translated by this function
+    again.
 
     :param node:          The target IIR node of the assignment.
     :param symbolClass:   The symbol class for a named target, e.g. :class:`SignalSymbol`.
     :returns:             The target symbol.
-    :raises DOMException: If an element of an aggregate target has a choice (``(re => a, im => b)``).
+    :raises DOMException: If an element of an aggregate target has the choice :vhdlkw:`others`.
     """
     if GetIirKindOfNode(node) != nodes.Iir_Kind.Aggregate:
         return symbolClass(node, GetName(node))
 
-    targets = []
+    from pyGHDL.dom.Aggregates import (
+        SimpleAggregateElement,
+        IndexedAggregateElement,
+        RangedAggregateElement,
+        NamedAggregateElement,
+    )
+
+    elements = []
+    ownerNode = nodes.Null_Iir
     for item in utils.chain_iter(nodes.Get_Association_Choices_Chain(node)):
-        if GetIirKindOfNode(item) != nodes.Iir_Kind.Choice_By_None:
+        # The first choice of a choice list (``0 | 1 => v``) owns the associated target.
+        if not nodes.Get_Same_Alternative_Flag(item):
+            ownerNode = item
+
+        target = GetTargetFromNode(nodes.Get_Associated_Expr(ownerNode), symbolClass)
+
+        kind = GetIirKindOfNode(item)
+        if kind == nodes.Iir_Kind.Choice_By_None:
+            elements.append(SimpleAggregateElement(item, target))
+        elif kind == nodes.Iir_Kind.Choice_By_Expression:
+            index = GetExpressionFromNode(nodes.Get_Choice_Expression(item))
+            elements.append(IndexedAggregateElement(item, index, target))
+        elif kind == nodes.Iir_Kind.Choice_By_Range:
+            rng = GetDiscreteRangeFromNode(nodes.Get_Choice_Range(item), "aggregate target choice")
+            elements.append(RangedAggregateElement(item, rng, target))
+        elif kind == nodes.Iir_Kind.Choice_By_Name:
+            # A choice name in an aggregate target denotes a record element.
+            choiceName = nodes.Get_Choice_Name(item)
+            symbol = RecordElementSymbol(choiceName, GetName(choiceName))
+            elements.append(NamedAggregateElement(item, symbol, target))
+        elif kind == nodes.Iir_Kind.Choice_By_Others:
             position = Position.parse(item)
-            raise DOMException(f"Aggregate target with a choice at {position} isn't supported.")
+            raise DOMException(f"Aggregate target with choice 'others' at {position} isn't allowed.")
+        else:
+            position = Position.parse(item)
+            raise DOMException(f"Unknown choice kind '{kind.name}' in aggregate target at {position}.")
 
-        targets.append(GetTargetFromNode(nodes.Get_Associated_Expr(item), symbolClass))
-
-    return AggregateSymbol(node, targets)
+    return AggregateSymbol(node, elements)
 
 
 def GetAssociations(node: Iir) -> List:
@@ -330,6 +429,51 @@ def GetArrayConstraintsFromSubtypeIndication(
 
 
 @export
+def GetElementConstraintFromNode(elementConstraintNode: Iir) -> ArrayElementConstraint | RecordElementConstraint:
+    """
+    Translates an element constraint to an array or a record element constraint.
+
+    An array element constraint holds one range per dimension (none for :vhdlkw:`open`) and may be followed by the
+    element constraint of its own element, e.g. ``(0 to 3)(7 downto 0)``.
+
+    :param elementConstraintNode: The IIR node of the element constraint.
+    :returns:                     The translated element constraint.
+    :raises DOMException:         If the element constraint is neither an array constraint nor a record constraint.
+    """
+    kind = GetIirKindOfNode(elementConstraintNode)
+    if kind == nodes.Iir_Kind.Array_Subtype_Definition:
+        return ArrayElementConstraint(
+            elementConstraintNode,
+            GetArrayConstraintsFromSubtypeIndication(elementConstraintNode),
+            GetArrayElementConstraintFromSubtypeIndication(elementConstraintNode),
+        )
+    elif kind == nodes.Iir_Kind.Record_Subtype_Definition:
+        return RecordElementConstraint(
+            elementConstraintNode, GetRecordConstraintsFromSubtypeIndication(elementConstraintNode)
+        )
+
+    position = Position.parse(elementConstraintNode)
+    raise DOMException(f"Unknown element constraint kind '{kind.name}' at {position}.")
+
+
+@export
+def GetArrayElementConstraintFromSubtypeIndication(
+    subtypeIndication: Iir,
+) -> Nullable[ArrayElementConstraint | RecordElementConstraint]:
+    """
+    Translates the element constraint following the index constraint of an array subtype indication.
+
+    :param subtypeIndication: The IIR node of the array subtype indication.
+    :returns:                 The translated element constraint, or ``None`` if there is none.
+    """
+    elementConstraint = nodes.Get_Array_Element_Constraint(subtypeIndication)
+    if elementConstraint == nodes.Null_Iir:
+        return None
+
+    return GetElementConstraintFromNode(elementConstraint)
+
+
+@export
 def GetRecordConstraintsFromSubtypeIndication(
     subtypeIndication: Iir,
 ) -> Dict:
@@ -343,7 +487,6 @@ def GetRecordConstraintsFromSubtypeIndication(
     :param subtypeIndication: The IIR node of the record subtype indication.
     :returns:                 Mapping from record element symbol to its element constraint.
     :raises DOMException:     If an element of the chain is not a record element constraint.
-    :raises DOMException:     If an element constraint is neither an array constraint nor a record constraint.
     """
     constraints = {}
     recordElementConstraint = nodes.Get_Owned_Elements_Chain(subtypeIndication)
@@ -354,20 +497,7 @@ def GetRecordConstraintsFromSubtypeIndication(
             sym = RecordElementSymbol(recordElementConstraint, SimpleName(recordElementConstraint, recordElementName))
 
             elementConstraint = nodes.Get_Subtype_Indication(recordElementConstraint)
-            elementConstraintKind = GetIirKindOfNode(elementConstraint)
-            if elementConstraintKind == nodes.Iir_Kind.Array_Subtype_Definition:
-                constraints[sym] = ArrayElementConstraint(
-                    elementConstraint, GetArrayConstraintsFromSubtypeIndication(elementConstraint)
-                )
-            elif elementConstraintKind == nodes.Iir_Kind.Record_Subtype_Definition:
-                constraints[sym] = RecordElementConstraint(
-                    elementConstraint, GetRecordConstraintsFromSubtypeIndication(elementConstraint)
-                )
-            else:
-                position = Position.parse(elementConstraint)
-                raise DOMException(
-                    f"Unknown element constraint kind '{elementConstraintKind.name}' for record element '{recordElementName}' in subtype indication '{subtypeIndication}' at {position}."
-                )
+            constraints[sym] = GetElementConstraintFromNode(elementConstraint)
         else:
             position = Position.parse(recordElementConstraint)
             raise DOMException(
@@ -637,15 +767,19 @@ def GetArrayConstrainedSubtypeFromNode(
     Translates an array subtype indication with an index constraint to a constrained array subtype symbol.
 
     :param subtypeIndicationNode: The IIR node of the array subtype indication.
-    :returns:                     A subtype symbol carrying the type mark and one range per dimension.
+    :returns:                     A subtype symbol carrying the type mark, one range per dimension and the element
+                                  constraint.
     """
     typeMark = nodes.Get_Subtype_Type_Mark(subtypeIndicationNode)
     typeMarkName = GetNameOfNode(typeMark)
     simpleTypeMark = SimpleName(typeMark, typeMarkName)
 
     constraints = GetArrayConstraintsFromSubtypeIndication(subtypeIndicationNode)
+    elementConstraint = GetArrayElementConstraintFromSubtypeIndication(subtypeIndicationNode)
     resolution = GetResolutionIndicationFromNode(nodes.Get_Resolution_Indication(subtypeIndicationNode))
-    return ConstrainedArraySubtypeSymbol(subtypeIndicationNode, simpleTypeMark, constraints, resolution=resolution)
+    return ConstrainedArraySubtypeSymbol(
+        subtypeIndicationNode, simpleTypeMark, constraints, elementConstraint, resolution=resolution
+    )
 
 
 @export
@@ -746,6 +880,9 @@ __EXPRESSION_TRANSLATION = {
     nodes.Iir_Kind.Selected_By_All_Name: IndexedObjectOrFunctionCallSymbol,
     nodes.Iir_Kind.Attribute_Name: IndexedObjectOrFunctionCallSymbol,
     nodes.Iir_Kind.Parenthesis_Name: IndexedObjectOrFunctionCallSymbol,
+    nodes.Iir_Kind.External_Constant_Name: IndexedObjectOrFunctionCallSymbol,
+    nodes.Iir_Kind.External_Signal_Name: IndexedObjectOrFunctionCallSymbol,
+    nodes.Iir_Kind.External_Variable_Name: IndexedObjectOrFunctionCallSymbol,
     nodes.Iir_Kind.Null_Literal: NullLiteral,
     nodes.Iir_Kind.Integer_Literal: IntegerLiteral,
     nodes.Iir_Kind.Floating_Point_Literal: FloatingPointLiteral,
@@ -951,6 +1088,35 @@ def GetGenericsFromChainedNodes(nodeChain: Iir) -> Generator[GenericInterfaceIte
 
 
 @export
+def GetInterfaceSubprogramDefaultFromNode(genericNode: Iir) -> Nullable[InterfaceSubprogramDefaultSymbols]:
+    """
+    Translates the default of an interface subprogram (``is <>`` or ``is name``).
+
+    GHDL's parser keeps an operator symbol as default (``is "<"``) as a string literal. It becomes a name with the
+    operator symbol in quotation marks, as an operator symbol used as a name elsewhere.
+
+    :param genericNode: The IIR node of the interface subprogram declaration.
+    :returns:           A :class:`~pyGHDL.dom.Symbol.SubprogramBoxSymbol` for ``is <>``, a
+                        :class:`~pyGHDL.dom.Symbol.SubprogramReferenceSymbol` for ``is name``, or ``None`` if the
+                        interface subprogram has no default.
+    """
+    defaultNode = nodes.Get_Default_Subprogram(genericNode)
+    if defaultNode == nodes.Null_Iir:
+        return None
+
+    kind = GetIirKindOfNode(defaultNode)
+    if kind == nodes.Iir_Kind.Box_Name:
+        return SubprogramBoxSymbol(defaultNode)
+    elif kind == nodes.Iir_Kind.String_Literal8:
+        operatorSymbol = str_table.Get_String8_Ptr(
+            nodes.Get_String8_Id(defaultNode), nodes.Get_String_Length(defaultNode)
+        )
+        return SubprogramReferenceSymbol(defaultNode, SimpleName(defaultNode, f'"{operatorSymbol}"'))
+    else:
+        return SubprogramReferenceSymbol(defaultNode, GetName(defaultNode))
+
+
+@export
 def GetPortsFromChainedNodes(nodeChain: Iir) -> Generator[PortInterfaceItemMixin, None, None]:
     """
     Translates a chain of ports (IIR nodes) to a sequence of :class:`pyVHDLModel.Interface.PortInterfaceItem`.
@@ -1132,16 +1298,25 @@ def GetParameterMapAspect(parameterMapAspect: Iir) -> Generator[ParameterAssocia
     return GetMapAspect(parameterMapAspect, ParameterAssociationItem, "parameter")
 
 
-def GetDeclaredItemsFromChainedNodes(nodeChain: Iir, entity: str, name: str) -> Generator[ModelEntity, None, None]:
+def GetDeclaredItemsFromChainedNodes(
+    nodeChain: Iir, entity: str, name: str, isProtectedTypeBody: bool = False
+) -> Generator[ModelEntity, None, None]:
     """
     Translates a chain of declarations to the matching :mod:`pyGHDL.dom` objects.
 
     GHDL splits a declaration naming several identifiers (``signal a, b : bit;``) into one node per
     identifier. They are collected here and yielded as a single object carrying all identifiers.
 
+    A subprogram declaration followed by its subprogram body becomes a subprogram body (e.g. :class:`FunctionBody`),
+    a subprogram declaration without body a subprogram declaration (e.g. :class:`FunctionDeclaration`). A function
+    designated by an operator symbol becomes an :class:`OperatorDeclaration` resp. :class:`OperatorBody`.
+
     :param nodeChain:                The IIR node starting the chain of declarations.
     :param entity:                   The kind of declarative region the chain belongs to. Used in exception messages.
     :param name:                     The name of that declarative region. Used in exception messages.
+    :param isProtectedTypeBody:      Optional, ``True`` for the declarative part of a protected type body: a function
+                                     or procedure body becomes a :class:`FunctionMethodBody` resp.
+                                     :class:`ProcedureMethodBody`.
     :returns:                        Generator yielding the translated declared items, in source order.
     :raises DOMException:            If a declaration's kind is not handled.
     :raises UnhandledExceptionError: If a declaration's kind is not supported yet (e.g. a group or nature declaration)
@@ -1192,7 +1367,15 @@ def GetDeclaredItemsFromChainedNodes(nodeChain: Iir, entity: str, name: str) -> 
                 yield ModeViewDeclaration.parse(item)
 
             elif kind == nodes.Iir_Kind.Function_Declaration:
-                yield Function.parse(item)
+                hasBody = nodes.Get_Subprogram_Body(item) != nodes.Null_Iir
+                if GetNameOfNode(item).startswith('"'):
+                    yield OperatorBody.parse(item) if hasBody else OperatorDeclaration.parse(item)
+                elif not hasBody:
+                    yield FunctionDeclaration.parse(item)
+                elif isProtectedTypeBody:
+                    yield FunctionMethodBody.parse(item)
+                else:
+                    yield FunctionBody.parse(item)
 
                 lastKind = kind
                 item = nodes.Get_Chain(item)
@@ -1214,7 +1397,12 @@ def GetDeclaredItemsFromChainedNodes(nodeChain: Iir, entity: str, name: str) -> 
                         f"Found unexpected function body '{GetNameOfNode(item)}' in {entity} '{name}' at {position}."
                     )
             elif kind == nodes.Iir_Kind.Procedure_Declaration:
-                yield Procedure.parse(item)
+                if nodes.Get_Subprogram_Body(item) == nodes.Null_Iir:
+                    yield ProcedureDeclaration.parse(item)
+                elif isProtectedTypeBody:
+                    yield ProcedureMethodBody.parse(item)
+                else:
+                    yield ProcedureBody.parse(item)
 
                 lastKind = kind
                 item = nodes.Get_Chain(item)

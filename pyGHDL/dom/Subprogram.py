@@ -36,30 +36,97 @@ This module implements derived subprogram classes from :mod:`pyVHDLModel.Subprog
 
 from __future__ import annotations
 
-from typing import List, Self
+from typing import List, Self, Tuple
 
 from pyTooling.Decorators import export, InheritDocString, DocStringMergeStrategy
 from pyTooling.MetaClasses import ExtendedType
 
 from pyVHDLModel.Symbol import Symbol
 from pyVHDLModel.Interface import GenericInterfaceItemMixin, ParameterInterfaceItemMixin
-from pyVHDLModel.Subprogram import Procedure as VHDLModel_Procedure, Function as VHDLModel_Function
+from pyVHDLModel.Subprogram import ProcedureDeclaration as VHDLModel_ProcedureDeclaration
+from pyVHDLModel.Subprogram import ProcedureBody as VHDLModel_ProcedureBody
+from pyVHDLModel.Subprogram import FunctionDeclaration as VHDLModel_FunctionDeclaration
+from pyVHDLModel.Subprogram import FunctionBody as VHDLModel_FunctionBody
+from pyVHDLModel.Subprogram import OperatorDeclaration as VHDLModel_OperatorDeclaration
+from pyVHDLModel.Subprogram import OperatorBody as VHDLModel_OperatorBody
 from pyVHDLModel.Subprogram import ProcedureMethod as VHDLModel_ProcedureMethod
 from pyVHDLModel.Subprogram import FunctionMethod as VHDLModel_FunctionMethod
+from pyVHDLModel.Subprogram import ProcedureMethodBody as VHDLModel_ProcedureMethodBody
+from pyVHDLModel.Subprogram import FunctionMethodBody as VHDLModel_FunctionMethodBody
 from pyVHDLModel.Instantiation import FunctionInstantiation as VHDLModel_FunctionInstantiation
 from pyVHDLModel.Instantiation import ProcedureInstantiation as VHDLModel_ProcedureInstantiation
 
 from pyGHDL.libghdl._types import Iir
 from pyGHDL.libghdl.vhdl import nodes
 from pyGHDL.dom import DOMMixin
-from pyGHDL.dom._Utils import GetNameOfNode, GetDocumentationOfNode, GetIirKindOfNode
+from pyGHDL.dom._Utils import GetNameOfNode, GetDesignatorOfNode, GetDocumentationOfNode, GetIirKindOfNode
 from pyGHDL.dom.Symbol import SimpleSubtypeSymbol
+
+
+def _GetFunctionSpecification(functionNode: Iir) -> Tuple[str, Symbol, bool, List, List, str]:
+    """
+    Translates the specification of a function declaration or function body.
+
+    :param functionNode: The IIR node of the function declaration.
+    :returns:            Tuple of designator, return type, purity, generics, parameters and documentation comment.
+    """
+    from pyGHDL.dom._Translate import GetName, GetGenericsFromChainedNodes, GetParameterFromChainedNodes
+
+    functionName = GetDesignatorOfNode(functionNode)
+    documentation = GetDocumentationOfNode(functionNode)
+    isPure = nodes.Get_Pure_Flag(functionNode)
+
+    generics = GetGenericsFromChainedNodes(nodes.Get_Generic_Chain(functionNode))
+    parameters = GetParameterFromChainedNodes(nodes.Get_Interface_Declaration_Chain(functionNode))
+
+    returnType = nodes.Get_Return_Type_Mark(functionNode)
+    returnTypeName = GetName(returnType)
+    returnTypeSymbol = SimpleSubtypeSymbol(returnType, returnTypeName)
+
+    return functionName, returnTypeSymbol, isPure, generics, parameters, documentation
+
+
+def _GetProcedureSpecification(procedureNode: Iir) -> Tuple[str, List, List, str]:
+    """
+    Translates the specification of a procedure declaration or procedure body.
+
+    :param procedureNode: The IIR node of the procedure declaration.
+    :returns:             Tuple of identifier, generics, parameters and documentation comment.
+    """
+    from pyGHDL.dom._Translate import GetGenericsFromChainedNodes, GetParameterFromChainedNodes
+
+    procedureName = GetNameOfNode(procedureNode)
+    documentation = GetDocumentationOfNode(procedureNode)
+
+    generics = GetGenericsFromChainedNodes(nodes.Get_Generic_Chain(procedureNode))
+    parameters = GetParameterFromChainedNodes(nodes.Get_Interface_Declaration_Chain(procedureNode))
+
+    return procedureName, generics, parameters, documentation
+
+
+def _GetSubprogramBody(subprogramNode: Iir, entity: str, name: str) -> Tuple[List, List]:
+    """
+    Translates the declarative part and the statements of a subprogram body.
+
+    :param subprogramNode: The IIR node of the subprogram declaration, which has a subprogram body.
+    :param entity:         The kind of subprogram (``function`` or ``procedure``). Used in exception messages.
+    :param name:           The subprogram's designator. Used in exception messages.
+    :returns:              Tuple of the declared items and the sequential statements, in source order.
+    """
+    from pyGHDL.dom._Translate import GetDeclaredItemsFromChainedNodes, GetSequentialStatementsFromChainedNodes
+
+    bodyNode = nodes.Get_Subprogram_Body(subprogramNode)
+    declaredItems = GetDeclaredItemsFromChainedNodes(nodes.Get_Declaration_Chain(bodyNode), entity, name)
+    statements = GetSequentialStatementsFromChainedNodes(nodes.Get_Sequential_Statement_Chain(bodyNode), entity, name)
+
+    return declaredItems, statements
 
 
 @export
 class FunctionParserMixin(metaclass=ExtendedType, mixin=True):
     """
-    Mixin translating the IIR node of a function declaration, shared by :class:`Function` and :class:`FunctionMethod`.
+    Mixin translating the IIR node of a function declaration without body, shared by :class:`FunctionDeclaration`,
+    :class:`OperatorDeclaration` and :class:`FunctionMethod`.
     """
 
     @classmethod
@@ -70,40 +137,33 @@ class FunctionParserMixin(metaclass=ExtendedType, mixin=True):
         :param functionNode: The IIR node of the function declaration.
         :returns:            The translated function declaration.
         """
-        from pyGHDL.dom._Translate import (
-            GetName,
-            GetGenericsFromChainedNodes,
-            GetParameterFromChainedNodes,
-            GetDeclaredItemsFromChainedNodes,
-            GetSequentialStatementsFromChainedNodes,
-        )
+        functionName, returnType, isPure, generics, parameters, documentation = _GetFunctionSpecification(functionNode)
 
-        functionName = GetNameOfNode(functionNode)
-        documentation = GetDocumentationOfNode(functionNode)
-        isPure = nodes.Get_Pure_Flag(functionNode)
+        return cls(functionNode, functionName, returnType, isPure, generics, parameters, documentation)
 
-        generics = GetGenericsFromChainedNodes(nodes.Get_Generic_Chain(functionNode))
-        parameters = GetParameterFromChainedNodes(nodes.Get_Interface_Declaration_Chain(functionNode))
 
-        returnType = nodes.Get_Return_Type_Mark(functionNode)
-        returnTypeName = GetName(returnType)
-        returnTypeSymbol = SimpleSubtypeSymbol(returnType, returnTypeName)
+@export
+class FunctionBodyParserMixin(metaclass=ExtendedType, mixin=True):
+    """
+    Mixin translating the IIR node of a function declaration with body, shared by :class:`FunctionBody`,
+    :class:`OperatorBody` and :class:`FunctionMethodBody`.
+    """
 
-        declaredItems = []
-        statements = []
-        bodyNode = nodes.Get_Subprogram_Body(functionNode)
-        if bodyNode != nodes.Null_Iir:
-            declaredItems = GetDeclaredItemsFromChainedNodes(
-                nodes.Get_Declaration_Chain(bodyNode), "function", functionName
-            )
-            statements = GetSequentialStatementsFromChainedNodes(
-                nodes.Get_Sequential_Statement_Chain(bodyNode), "function", functionName
-            )
+    @classmethod
+    def parse(cls, functionNode: Iir) -> Self:
+        """
+        Translates the IIR node of the function declaration and its subprogram body to an object of this class.
+
+        :param functionNode: The IIR node of the function declaration.
+        :returns:            The translated function body.
+        """
+        functionName, returnType, isPure, generics, parameters, documentation = _GetFunctionSpecification(functionNode)
+        declaredItems, statements = _GetSubprogramBody(functionNode, "function", functionName)
 
         return cls(
             functionNode,
             functionName,
-            returnTypeSymbol,
+            returnType,
             isPure,
             generics,
             parameters,
@@ -114,10 +174,42 @@ class FunctionParserMixin(metaclass=ExtendedType, mixin=True):
 
 
 @export
-@InheritDocString(VHDLModel_Function, strategy=DocStringMergeStrategy.BaseLast)
-class Function(VHDLModel_Function, FunctionParserMixin, DOMMixin):
+@InheritDocString(VHDLModel_FunctionDeclaration, strategy=DocStringMergeStrategy.BaseLast)
+class FunctionDeclaration(VHDLModel_FunctionDeclaration, FunctionParserMixin, DOMMixin):
     """
-    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Subprogram.Function`.
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Subprogram.FunctionDeclaration`.
+    """
+
+    def __init__(
+        self,
+        node: Iir,
+        functionName: str,
+        returnType: Symbol,
+        isPure: bool = True,
+        genericItems: List[GenericInterfaceItemMixin] = None,
+        parameterItems: List[ParameterInterfaceItemMixin] = None,
+        documentation: str = None,
+    ) -> None:
+        """
+        Initializes a function declaration.
+
+        :param node:           The IIR node this object was translated from.
+        :param functionName:   The function's identifier.
+        :param returnType:     Reference to the subtype of the function's return value.
+        :param isPure:         Optional, ``True`` if the subprogram was declared pure.
+        :param genericItems:   Optional, list of all generics, in declaration order.
+        :param parameterItems: Optional, list of all parameters, in declaration order.
+        :param documentation:  Optional, the documentation comment associated with this declaration.
+        """
+        super().__init__(functionName, returnType, isPure, genericItems, parameterItems, documentation=documentation)
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_FunctionBody, strategy=DocStringMergeStrategy.BaseLast)
+class FunctionBody(VHDLModel_FunctionBody, FunctionBodyParserMixin, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Subprogram.FunctionBody`.
     """
 
     def __init__(
@@ -133,7 +225,7 @@ class Function(VHDLModel_Function, FunctionParserMixin, DOMMixin):
         documentation: str = None,
     ) -> None:
         """
-        Initializes a function.
+        Initializes a function body.
 
         :param node:           The IIR node this object was translated from.
         :param functionName:   The function's identifier.
@@ -147,6 +239,83 @@ class Function(VHDLModel_Function, FunctionParserMixin, DOMMixin):
         """
         super().__init__(
             functionName,
+            returnType,
+            isPure,
+            genericItems,
+            parameterItems,
+            declaredItems,
+            statements,
+            documentation=documentation,
+        )
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_OperatorDeclaration, strategy=DocStringMergeStrategy.BaseLast)
+class OperatorDeclaration(VHDLModel_OperatorDeclaration, FunctionParserMixin, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Subprogram.OperatorDeclaration`.
+    """
+
+    def __init__(
+        self,
+        node: Iir,
+        operatorSymbol: str,
+        returnType: Symbol,
+        isPure: bool = True,
+        genericItems: List[GenericInterfaceItemMixin] = None,
+        parameterItems: List[ParameterInterfaceItemMixin] = None,
+        documentation: str = None,
+    ) -> None:
+        """
+        Initializes an operator declaration.
+
+        :param node:           The IIR node this object was translated from.
+        :param operatorSymbol: The operator symbol without quotation marks.
+        :param returnType:     Reference to the subtype of the function's return value.
+        :param isPure:         Optional, ``True`` if the subprogram was declared pure.
+        :param genericItems:   Optional, list of all generics, in declaration order.
+        :param parameterItems: Optional, list of all parameters, in declaration order.
+        :param documentation:  Optional, the documentation comment associated with this declaration.
+        """
+        super().__init__(operatorSymbol, returnType, isPure, genericItems, parameterItems, documentation=documentation)
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_OperatorBody, strategy=DocStringMergeStrategy.BaseLast)
+class OperatorBody(VHDLModel_OperatorBody, FunctionBodyParserMixin, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Subprogram.OperatorBody`.
+    """
+
+    def __init__(
+        self,
+        node: Iir,
+        operatorSymbol: str,
+        returnType: Symbol,
+        isPure: bool = True,
+        genericItems: List[GenericInterfaceItemMixin] = None,
+        parameterItems: List[ParameterInterfaceItemMixin] = None,
+        declaredItems: List = None,
+        statements: List[SequentialStatement] = None,
+        documentation: str = None,
+    ) -> None:
+        """
+        Initializes an operator body.
+
+        :param node:           The IIR node this object was translated from.
+        :param operatorSymbol: The operator symbol without quotation marks.
+        :param returnType:     Reference to the subtype of the function's return value.
+        :param isPure:         Optional, ``True`` if the subprogram was declared pure.
+        :param genericItems:   Optional, list of all generics, in declaration order.
+        :param parameterItems: Optional, list of all parameters, in declaration order.
+        :param declaredItems:  Optional, list of all declared items in this sequential declaration region.
+        :param statements:     Optional, list of all sequential statements in the subprogram's body.
+        :param documentation:  Optional, the documentation comment associated with this declaration.
+        """
+        super().__init__(
+            operatorSymbol,
             returnType,
             isPure,
             genericItems,
@@ -173,12 +342,44 @@ class FunctionMethod(VHDLModel_FunctionMethod, FunctionParserMixin, DOMMixin):
         isPure: bool = True,
         genericItems: List[GenericInterfaceItemMixin] = None,
         parameterItems: List[ParameterInterfaceItemMixin] = None,
+        documentation: str = None,
+    ) -> None:
+        """
+        Initializes a function declared as a method of a protected type.
+
+        :param node:           The IIR node this object was translated from.
+        :param functionName:   The function's identifier.
+        :param returnType:     Reference to the subtype of the function's return value.
+        :param isPure:         Optional, ``True`` if the subprogram was declared pure.
+        :param genericItems:   Optional, list of all generics, in declaration order.
+        :param parameterItems: Optional, list of all parameters, in declaration order.
+        :param documentation:  Optional, the documentation comment associated with this declaration.
+        """
+        super().__init__(functionName, returnType, isPure, genericItems, parameterItems, documentation=documentation)
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_FunctionMethodBody, strategy=DocStringMergeStrategy.BaseLast)
+class FunctionMethodBody(VHDLModel_FunctionMethodBody, FunctionBodyParserMixin, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Subprogram.FunctionMethodBody`.
+    """
+
+    def __init__(
+        self,
+        node: Iir,
+        functionName: str,
+        returnType: Symbol,
+        isPure: bool = True,
+        genericItems: List[GenericInterfaceItemMixin] = None,
+        parameterItems: List[ParameterInterfaceItemMixin] = None,
         declaredItems: List = None,
         statements: List[SequentialStatement] = None,
         documentation: str = None,
     ) -> None:
         """
-        Initializes a function declared as a method of a protected type.
+        Initializes the body of a function in a protected type body.
 
         :param node:           The IIR node this object was translated from.
         :param functionName:   The function's identifier.
@@ -206,8 +407,8 @@ class FunctionMethod(VHDLModel_FunctionMethod, FunctionParserMixin, DOMMixin):
 @export
 class ProcedureParserMixin(metaclass=ExtendedType, mixin=True):
     """
-    Mixin translating the IIR node of a procedure declaration, shared by :class:`Procedure` and
-    :class:`ProcedureMethod`.
+    Mixin translating the IIR node of a procedure declaration without body, shared by :class:`ProcedureDeclaration`
+    and :class:`ProcedureMethod`.
     """
 
     @classmethod
@@ -218,38 +419,65 @@ class ProcedureParserMixin(metaclass=ExtendedType, mixin=True):
         :param procedureNode: The IIR node of the procedure declaration.
         :returns:             The translated procedure declaration.
         """
-        from pyGHDL.dom._Translate import (
-            GetGenericsFromChainedNodes,
-            GetParameterFromChainedNodes,
-            GetDeclaredItemsFromChainedNodes,
-            GetSequentialStatementsFromChainedNodes,
-        )
+        procedureName, generics, parameters, documentation = _GetProcedureSpecification(procedureNode)
 
-        procedureName = GetNameOfNode(procedureNode)
-        documentation = GetDocumentationOfNode(procedureNode)
+        return cls(procedureNode, procedureName, generics, parameters, documentation)
 
-        generics = GetGenericsFromChainedNodes(nodes.Get_Generic_Chain(procedureNode))
-        parameters = GetParameterFromChainedNodes(nodes.Get_Interface_Declaration_Chain(procedureNode))
 
-        declaredItems = []
-        statements = []
-        bodyNode = nodes.Get_Subprogram_Body(procedureNode)
-        if bodyNode != nodes.Null_Iir:
-            declaredItems = GetDeclaredItemsFromChainedNodes(
-                nodes.Get_Declaration_Chain(bodyNode), "procedure", procedureName
-            )
-            statements = GetSequentialStatementsFromChainedNodes(
-                nodes.Get_Sequential_Statement_Chain(bodyNode), "procedure", procedureName
-            )
+@export
+class ProcedureBodyParserMixin(metaclass=ExtendedType, mixin=True):
+    """
+    Mixin translating the IIR node of a procedure declaration with body, shared by :class:`ProcedureBody` and
+    :class:`ProcedureMethodBody`.
+    """
+
+    @classmethod
+    def parse(cls, procedureNode: Iir) -> Self:
+        """
+        Translates the IIR node of the procedure declaration and its subprogram body to an object of this class.
+
+        :param procedureNode: The IIR node of the procedure declaration.
+        :returns:             The translated procedure body.
+        """
+        procedureName, generics, parameters, documentation = _GetProcedureSpecification(procedureNode)
+        declaredItems, statements = _GetSubprogramBody(procedureNode, "procedure", procedureName)
 
         return cls(procedureNode, procedureName, generics, parameters, declaredItems, statements, documentation)
 
 
 @export
-@InheritDocString(VHDLModel_Procedure, strategy=DocStringMergeStrategy.BaseLast)
-class Procedure(VHDLModel_Procedure, ProcedureParserMixin, DOMMixin):
+@InheritDocString(VHDLModel_ProcedureDeclaration, strategy=DocStringMergeStrategy.BaseLast)
+class ProcedureDeclaration(VHDLModel_ProcedureDeclaration, ProcedureParserMixin, DOMMixin):
     """
-    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Subprogram.Procedure`.
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Subprogram.ProcedureDeclaration`.
+    """
+
+    def __init__(
+        self,
+        node: Iir,
+        procedureName: str,
+        genericItems: List[GenericInterfaceItemMixin] = None,
+        parameterItems: List[ParameterInterfaceItemMixin] = None,
+        documentation: str = None,
+    ) -> None:
+        """
+        Initializes a procedure declaration.
+
+        :param node:           The IIR node this object was translated from.
+        :param procedureName:  The procedure's identifier.
+        :param genericItems:   Optional, list of all generics, in declaration order.
+        :param parameterItems: Optional, list of all parameters, in declaration order.
+        :param documentation:  Optional, the documentation comment associated with this declaration.
+        """
+        super().__init__(procedureName, genericItems, parameterItems, documentation=documentation)
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_ProcedureBody, strategy=DocStringMergeStrategy.BaseLast)
+class ProcedureBody(VHDLModel_ProcedureBody, ProcedureBodyParserMixin, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Subprogram.ProcedureBody`.
     """
 
     def __init__(
@@ -263,7 +491,7 @@ class Procedure(VHDLModel_Procedure, ProcedureParserMixin, DOMMixin):
         documentation: str = None,
     ) -> None:
         """
-        Initializes a procedure.
+        Initializes a procedure body.
 
         :param node:           The IIR node this object was translated from.
         :param procedureName:  The procedure's identifier.
@@ -297,12 +525,40 @@ class ProcedureMethod(VHDLModel_ProcedureMethod, ProcedureParserMixin, DOMMixin)
         procedureName: str,
         genericItems: List[GenericInterfaceItemMixin] = None,
         parameterItems: List[ParameterInterfaceItemMixin] = None,
+        documentation: str = None,
+    ) -> None:
+        """
+        Initializes a procedure declared as a method of a protected type.
+
+        :param node:           The IIR node this object was translated from.
+        :param procedureName:  The procedure's identifier.
+        :param genericItems:   Optional, list of all generics, in declaration order.
+        :param parameterItems: Optional, list of all parameters, in declaration order.
+        :param documentation:  Optional, the documentation comment associated with this declaration.
+        """
+        super().__init__(procedureName, genericItems, parameterItems, documentation=documentation)
+        DOMMixin.__init__(self, node)
+
+
+@export
+@InheritDocString(VHDLModel_ProcedureMethodBody, strategy=DocStringMergeStrategy.BaseLast)
+class ProcedureMethodBody(VHDLModel_ProcedureMethodBody, ProcedureBodyParserMixin, DOMMixin):
+    """
+    This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Subprogram.ProcedureMethodBody`.
+    """
+
+    def __init__(
+        self,
+        node: Iir,
+        procedureName: str,
+        genericItems: List[GenericInterfaceItemMixin] = None,
+        parameterItems: List[ParameterInterfaceItemMixin] = None,
         declaredItems: List = None,
         statements: List[SequentialStatement] = None,
         documentation: str = None,
     ) -> None:
         """
-        Initializes a procedure declared as a method of a protected type.
+        Initializes the body of a procedure in a protected type body.
 
         :param node:           The IIR node this object was translated from.
         :param procedureName:  The procedure's identifier.
@@ -377,7 +633,7 @@ class FunctionInstantiation(VHDLModel_FunctionInstantiation, DOMMixin):
         from pyGHDL.dom._Translate import GetName, GetGenericMapAspect
         from pyGHDL.dom.Symbol import SubprogramReferenceSymbol
 
-        functionName = GetNameOfNode(functionNode)
+        functionName = GetDesignatorOfNode(functionNode)
         documentation = GetDocumentationOfNode(functionNode)
 
         uninstantiatedNameNode = nodes.Get_Uninstantiated_Subprogram_Name(functionNode)
