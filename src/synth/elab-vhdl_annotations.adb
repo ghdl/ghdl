@@ -715,7 +715,13 @@ package body Elab.Vhdl_Annotations is
                Name : constant Iir := Get_Name (Decl);
             begin
                if Get_Kind (Name) in Iir_Kinds_External_Name then
-                  Annotate_External_Name_Type (Block_Info, Name);
+                  --  In a subprogram, there is an implicit declaration for
+                  --  the external name so the type is already annotated.
+                  if Get_Kind (Get_Parent (Decl))
+                    not in Iir_Kinds_Subprogram_Body
+                  then
+                     Annotate_External_Name_Type (Block_Info, Name);
+                  end if;
                elsif Has_Owned_Subtype_Indication (Decl) then
                   Annotate_Subtype_Indication
                     (Block_Info, Get_Subtype_Indication (Decl));
