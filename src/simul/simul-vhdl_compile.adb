@@ -1126,6 +1126,11 @@ package body Simul.Vhdl_Compile is
                if Get_Generic_Map_Aspect_Chain (Decl) /= Null_Node then
                   --  Also instantiated.
                   Build_Package_Instantiation (Mem, Pkg_Inst, Decl);
+               elsif Get_Macro_Expand_Flag
+                 (Get_Uninstantiated_Package_Decl (Decl))
+               then
+                  --  No object: the actual package is directly referenced.
+                  null;
                else
                   pragma Assert (Id <= Instance_To_Mem_Table.Last);
                   Pkg_Mem := Instance_To_Mem_Table.Table (Id);

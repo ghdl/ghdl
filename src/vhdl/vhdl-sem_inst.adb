@@ -670,10 +670,14 @@ package body Vhdl.Sem_Inst is
                   null;
 
                when Field_Instance_Source_File =>
-                  Set_Instance_Source_File
-                    (Res, Files_Map.Create_Instance_Source_File
-                       (Get_Instance_Source_File (N),
-                        Get_Location (Res), Res));
+                  --  Note: it is not set for the interface packages of an
+                  --  instantiated header.
+                  if Get_Instance_Source_File (N) /= No_Source_File_Entry then
+                     Set_Instance_Source_File
+                       (Res, Files_Map.Create_Instance_Source_File
+                          (Get_Instance_Source_File (N),
+                           Get_Location (Res), Res));
+                  end if;
 
                when Field_Generic_Chain
                  | Field_Declaration_Chain =>
@@ -873,6 +877,84 @@ package body Vhdl.Sem_Inst is
    procedure Set_Instance_On_Chain (Chain : Iir; Inst_Chain : Iir);
    procedure Set_Instance_On_Iir_List (N : Iir_List; Inst : Iir_List);
    procedure Set_Instance_On_Iir_Flist (N : Iir_Flist; Inst : Iir_Flist);
+
+   --  Redirect references to interface subprogram INTER to subprogram ACTUAL.
+   procedure Set_Instance_On_Interface_Subprogram (Inter : Iir; Actual : Iir)
+   is
+      El : Iir;
+      Actual_El : Iir;
+   begin
+      Set_Instance (Inter, Actual);
+
+      --  Also redirect the parameters, for associations by name.
+      if Get_Kind (Actual) in Iir_Kinds_Subprogram_Declaration
+        or else Get_Kind (Actual) in Iir_Kinds_Interface_Subprogram_Declaration
+      then
+         El := Get_Interface_Declaration_Chain (Inter);
+         Actual_El := Get_Interface_Declaration_Chain (Actual);
+         while El /= Null_Iir and Actual_El /= Null_Iir loop
+            Set_Instance (El, Actual_El);
+            El := Get_Chain (El);
+            Actual_El := Get_Chain (Actual_El);
+         end loop;
+      end if;
+   end Set_Instance_On_Interface_Subprogram;
+
+   --  Redirect references to interface package INTER (and to its generics and
+   --  its declarations) to the associated package PKG.
+   procedure Set_Instance_On_Interface_Package (Inter : Iir; Pkg : Iir)
+   is
+      El : Iir;
+      Inst_El : Iir;
+      Sub : Iir;
+      Inst_Sub : Iir;
+      Actual : Iir;
+   begin
+      --  Note: for interface package, this is not symetric.
+      --  The nodes to set instance on are in the interface package,
+      --  while the instances are in the associated package.
+      Set_Instance (Inter, Pkg);
+      Set_Instance_On_Chain (Get_Generic_Chain (Inter),
+                             Get_Generic_Chain (Pkg));
+      Set_Instance_On_Chain (Get_Declaration_Chain (Inter),
+                             Get_Declaration_Chain (Pkg));
+
+      --  References to interface types and to interface subprograms are
+      --  redirected to the actuals.
+      El := Get_Generic_Chain (Inter);
+      Inst_El := Get_Generic_Chain (Pkg);
+      while El /= Null_Iir loop
+         case Get_Kind (El) is
+            when Iir_Kind_Interface_Type_Declaration =>
+               Actual := Get_Associated_Type
+                 (Get_Interface_Type_Definition (Inst_El));
+               if Actual /= Null_Iir then
+                  Set_Instance (Get_Interface_Type_Definition (El), Actual);
+               end if;
+
+               --  Implicit operators.
+               Sub := Get_Interface_Type_Subprograms (El);
+               Inst_Sub := Get_Interface_Type_Subprograms (Inst_El);
+               while Sub /= Null_Iir and Inst_Sub /= Null_Iir loop
+                  Actual := Get_Associated_Subprogram (Inst_Sub);
+                  if Actual /= Null_Iir then
+                     Set_Instance (Sub, Actual);
+                  end if;
+                  Sub := Get_Chain (Sub);
+                  Inst_Sub := Get_Chain (Inst_Sub);
+               end loop;
+            when Iir_Kinds_Interface_Subprogram_Declaration =>
+               Actual := Get_Associated_Subprogram (Inst_El);
+               if Actual /= Null_Iir then
+                  Set_Instance_On_Interface_Subprogram (El, Actual);
+               end if;
+            when others =>
+               null;
+         end case;
+         El := Get_Chain (El);
+         Inst_El := Get_Chain (Inst_El);
+      end loop;
+   end Set_Instance_On_Interface_Package;
 
    procedure Set_Instance_On_Iir (N : Iir; Inst : Iir) is
    begin
@@ -1104,12 +1186,8 @@ package body Vhdl.Sem_Inst is
             begin
                --  Replace references of interface package to references
                --  to the actual package.
-               Set_Instance (Orig_Inter, Sub_Inst);
                Set_Associated_Package (Inter, Sub_Inst);
-               Set_Instance_On_Chain (Get_Generic_Chain (Orig_Inter),
-                                      Get_Generic_Chain (Sub_Inst));
-               Set_Instance_On_Chain (Get_Declaration_Chain (Orig_Inter),
-                                      Get_Declaration_Chain (Sub_Inst));
+               Set_Instance_On_Interface_Package (Orig_Inter, Sub_Inst);
             end;
          when Iir_Kind_Interface_Type_Declaration =>
             pragma Assert
@@ -1159,7 +1237,8 @@ package body Vhdl.Sem_Inst is
                   --  Replace the interface subprogram by the subprogram.
                   Actual_Subprg := Get_Named_Entity (Get_Actual (Assoc));
                end if;
-               Set_Instance (Orig_Inter, Actual_Subprg);
+               Set_Instance_On_Interface_Subprogram
+                 (Orig_Inter, Actual_Subprg);
                --  Also set the associated subprogram to the interface
                --  subprogram, so that it can referenced through its name.
                Set_Associated_Subprogram (Inter, Actual_Subprg);
@@ -1437,10 +1516,11 @@ package body Vhdl.Sem_Inst is
 
             when Iir_Kinds_Interface_Subprogram_Declaration =>
                if Get_Kind (Assoc_El) = Iir_Kind_Association_Element_Open then
-                  Set_Instance (Orig_El, Get_Open_Actual (Assoc_El));
+                  Set_Instance_On_Interface_Subprogram
+                    (Orig_El, Get_Open_Actual (Assoc_El));
                else
-                  Set_Instance (Orig_El,
-                                Get_Named_Entity (Get_Actual (Assoc_El)));
+                  Set_Instance_On_Interface_Subprogram
+                    (Orig_El, Get_Named_Entity (Get_Actual (Assoc_El)));
                end if;
 
             when Iir_Kind_Interface_Constant_Declaration =>
@@ -1449,8 +1529,10 @@ package body Vhdl.Sem_Inst is
                --  (of the entity or package spec).
                Set_Instance (Orig_El, Inter_El);
             when Iir_Kind_Interface_Package_Declaration =>
-               --  TODO
-               raise Internal_Error;
+               --  Redirect references to the interface package to the actual
+               --  package.
+               Set_Instance_On_Interface_Package
+                 (Orig_El, Get_Named_Entity (Get_Actual (Assoc_El)));
             when Iir_Kind_Interface_Variable_Declaration
               | Iir_Kind_Interface_File_Declaration
               | Iir_Kind_Interface_Signal_Declaration

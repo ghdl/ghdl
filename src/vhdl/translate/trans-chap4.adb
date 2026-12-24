@@ -2279,6 +2279,10 @@ package body Trans.Chap4 is
       if Get_Generic_Map_Aspect_Chain (Decl) /= Null_Iir then
          --  The package is instantiated by the interface.
          Chap2.Translate_Package_Instantiation_Declaration (Decl);
+      elsif Get_Macro_Expand_Flag (Get_Uninstantiated_Package_Decl (Decl)) then
+         --  The unit is also macro-expanded: references to the interface have
+         --  been replaced by references to the actual package.
+         null;
       else
          --  Need a formal
          Create_Package_Interface (Decl);

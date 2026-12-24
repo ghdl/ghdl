@@ -1058,34 +1058,42 @@ package body Trans.Chap5 is
             when Iir_Kind_Association_Element_Package =>
                pragma Assert (Get_Kind (Formal) =
                                 Iir_Kind_Interface_Package_Declaration);
-               declare
-                  Uninst_Pkg  : constant Iir :=
-                    Get_Uninstantiated_Package_Decl (Formal);
-                  Uninst_Info : constant Ortho_Info_Acc :=
-                    Get_Info (Uninst_Pkg);
-                  Formal_Info : constant Ortho_Info_Acc := Get_Info (Formal);
-                  Actual      : constant Iir := Get_Named_Entity
-                    (Get_Actual (Assoc));
-                  Actual_Info : constant Ortho_Info_Acc := Get_Info (Actual);
-                  Spec_Addr, Body_Addr : O_Enode;
-               begin
-                  Spec_Addr := New_Address
-                    (Get_Instance_Ref
-                       (Actual_Info.Package_Instance_Spec_Scope),
-                     Uninst_Info.Package_Spec_Ptr_Type);
-                  Body_Addr  := New_Address
-                    (Get_Instance_Ref
-                       (Actual_Info.Package_Instance_Body_Scope),
-                     Uninst_Info.Package_Body_Ptr_Type);
-                  Set_Map_Env (Formal_Env);
-                  New_Assign_Stmt
-                    (Get_Var (Formal_Info.Package_Instance_Spec_Var),
-                     Spec_Addr);
-                  New_Assign_Stmt
-                    (Get_Var (Formal_Info.Package_Instance_Body_Var),
-                     Body_Addr);
-                  Set_Map_Env (Actual_Env);
-               end;
+               --  Note: there is no object for the formal if the package is
+               --  macro-expanded, as the actual is directly referenced.
+               if not Get_Macro_Expand_Flag
+                 (Get_Uninstantiated_Package_Decl (Formal))
+               then
+                  declare
+                     Uninst_Pkg  : constant Iir :=
+                       Get_Uninstantiated_Package_Decl (Formal);
+                     Uninst_Info : constant Ortho_Info_Acc :=
+                       Get_Info (Uninst_Pkg);
+                     Formal_Info : constant Ortho_Info_Acc :=
+                       Get_Info (Formal);
+                     Actual      : constant Iir := Get_Named_Entity
+                       (Get_Actual (Assoc));
+                     Actual_Info : constant Ortho_Info_Acc :=
+                       Get_Info (Actual);
+                     Spec_Addr, Body_Addr : O_Enode;
+                  begin
+                     Spec_Addr := New_Address
+                       (Get_Instance_Ref
+                          (Actual_Info.Package_Instance_Spec_Scope),
+                        Uninst_Info.Package_Spec_Ptr_Type);
+                     Body_Addr  := New_Address
+                       (Get_Instance_Ref
+                          (Actual_Info.Package_Instance_Body_Scope),
+                        Uninst_Info.Package_Body_Ptr_Type);
+                     Set_Map_Env (Formal_Env);
+                     New_Assign_Stmt
+                       (Get_Var (Formal_Info.Package_Instance_Spec_Var),
+                        Spec_Addr);
+                     New_Assign_Stmt
+                       (Get_Var (Formal_Info.Package_Instance_Body_Var),
+                        Body_Addr);
+                     Set_Map_Env (Actual_Env);
+                  end;
+               end if;
             when Iir_Kind_Association_Element_Type =>
                --  TODO: also elaborate the type ??
                null;
