@@ -442,6 +442,7 @@ package body Grt.Vpi is
       case aType is
          when vpiPort
             | vpiNet
+            | vpiNetArray
             | vpiParameter
             | vpiConstant =>
             Rel := VhpiDecls;
@@ -543,9 +544,21 @@ package body Grt.Vpi is
    begin
       Get_Verilog_Wire (Ref.Ref, Info);
       case Info.Vtype is
-         when Vcd_Var_Vectors
-            | Vcd_Array =>
+         when Vcd_Var_Vectors =>
             return Natural (Get_Wire_Length (Info));
+         when Vcd_Array =>
+            if Is_String (Info) then
+               return 1;
+            end if;
+            --  Number of elements.
+            declare
+               use Grt.Rtis_Addr;
+               Rngs : Ghdl_Range_Array (0 .. 0);
+            begin
+               Bound_To_Range
+                 (Info.Arr_Bounds, Get_Base_Array_Type (Info.Arr_Rti), Rngs);
+               return Natural (Rngs (0).I32.Len);
+            end;
          when Vcd_Bool
             | Vcd_Bit
             | Vcd_Stdlogic =>
@@ -712,11 +725,19 @@ package body Grt.Vpi is
       end case;
    end Vhpi_Handle_To_Vpi_Net;
 
+   --  True for a constant array whose elements have to be accessed by index.
+   --  There is no specific object type for them.
+   function Is_Constant_Array (Info : Verilog_Wire_Info) return Boolean is
+   begin
+      return Info.Vtype = Vcd_Array and then not Is_String (Info);
+   end Is_Constant_Array;
+
    function Vhpi_Handle_To_Vpi_Prop (Res : VhpiHandleT; Irel : Integer)
                                     return Integer is
    begin
       case Vhpi_Get_Kind (Res) is
-         when VhpiEntityDeclK
+         when VhpiRootInstK
+            | VhpiEntityDeclK
             | VhpiArchBodyK
             | VhpiBlockStmtK
             | VhpiIfGenerateK
@@ -744,7 +765,9 @@ package body Grt.Vpi is
                Info : Verilog_Wire_Info;
             begin
                Get_Verilog_Wire (Res, Info);
-               if Info.Vtype /= Vcd_Bad then
+               if Is_Constant_Array (Info) then
+                  return vpiNetArray;
+               elsif Info.Vtype /= Vcd_Bad then
                   return vpiParameter;
                end if;
             end;
@@ -753,8 +776,24 @@ package body Grt.Vpi is
                Info : Verilog_Wire_Info;
             begin
                Get_Verilog_Wire (Res, Info);
-               if Info.Vtype /= Vcd_Bad then
+               if Is_Constant_Array (Info) then
+                  return vpiNetArray;
+               elsif Info.Vtype /= Vcd_Bad then
                   return vpiConstant;
+               end if;
+            end;
+         when VhpiIndexedNameK =>
+            declare
+               Info : Verilog_Wire_Info;
+            begin
+               Get_Verilog_Wire (Res, Info);
+               if Info.Val = Vcd_Variable
+                 and then Info.Vtype not in Vcd_Bad | Vcd_Array | Vcd_Struct
+               then
+                  --  Element of a constant.
+                  return vpiConstant;
+               else
+                  return Vhpi_Handle_To_Vpi_Net (Res);
                end if;
             end;
          when others =>
@@ -847,6 +886,8 @@ package body Grt.Vpi is
             Expected_Kind := vpiPort;
          when vpiNet =>
             Expected_Kind := vpiNet;
+         when vpiNetArray =>
+            Expected_Kind := vpiNetArray;
          when vpiParameter =>
             Expected_Kind := vpiParameter;
          when vpiConstant =>
@@ -995,6 +1036,30 @@ package body Grt.Vpi is
             Prop := VhpiFullNameP;
          when vpiName =>
             Prop := VhpiNameP;
+         when vpiDefName =>
+            --  For a module: the name of the entity.
+            if Ref.mType /= vpiModule then
+               return null;
+            end if;
+            declare
+               Arch, Ent : VhpiHandleT;
+               Err : AvhpiErrorT;
+            begin
+               Vhpi_Handle (VhpiDesignUnit, Ref.Ref, Arch, Err);
+               if Err /= AvhpiErrorOk
+                 or else Vhpi_Get_Kind (Arch) /= VhpiArchBodyK
+               then
+                  --  Not an instance (eg: a generate block) or not bound.
+                  return null;
+               end if;
+               Vhpi_Handle (VhpiPrimaryUnit, Arch, Ent, Err);
+               if Err /= AvhpiErrorOk then
+                  return null;
+               end if;
+               Vhpi_Get_Str (VhpiNameP, Ent, Tmpstring2, Len);
+               Tmpstring2 (Len + 1) := NUL;
+               return To_Ghdl_C_String (Tmpstring2'Address);
+            end;
          when vpiDefFile
             | vpiFile =>
             Prop := VhpiFileNameP;
@@ -2056,6 +2121,10 @@ package body Grt.Vpi is
       if Info.Vtype = Vcd_Bad then
          return null;
       end if;
+      if Info.Val = Vcd_Variable then
+         --  Element of a constant.
+         return null;
+      end if;
 
       Len := Get_Wire_Length (Info);
       if Len = 0 then
@@ -2530,8 +2599,7 @@ package body Grt.Vpi is
          when vpiNetArray =>
             Vhpi_Handle_By_Array_Index (Ref.Ref, VhpiIntT (Index), Temp, Err);
             if Err = AvhpiErrorOk then
-               --  FIXME: can be an array or a struct.
-               return Build_vpiHandle (Temp, vpiNet);
+               return Vhpi_Handle_To_Vpi (Temp);
             end if;
          when others =>
             null;

@@ -1,0 +1,18 @@
+myentity.mem: type=114 size=3
+ element: type=36 value=00010000
+ element: type=36 value=00100000
+ element: type=36 value=00110000
+myentity.mem_c: type=114 size=3
+ element: type=7 value=00000001
+ element: type=7 value=10100101
+ element: type=7 value=00000011
+myentity.int_c: type=114 size=2
+ element: type=7 value=00000000000000000000000000010001
+ element: type=7 value=00000000000000000000000000100010
+vec_c: type=7 value=1100
+array mem
+array mem_c
+array int_c
+constant vec_c
+def name: myentity
+def name: sub
