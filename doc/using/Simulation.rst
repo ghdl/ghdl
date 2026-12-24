@@ -37,6 +37,12 @@ Here is the list of the most useful options. For further info, see :ref:`DEV:Deb
 
     $ ghdl -r --std=08 my_unit -gDEPTH=12
 
+  The value of a generic whose type is a one-dimensional array of characters (like
+  ``std_logic_vector``) is either the elements or a bit string::
+
+    $ ghdl -r --std=08 my_unit -gMASK=0011XX00
+    $ ghdl -r --std=08 my_unit '-gADDR=x"f000_0000"'
+
   .. NOTE::
     This is currently a run option; but in the (not near) future it might be deprecated to
     become an elaboration option only. As a result, now you can generate a single binary and

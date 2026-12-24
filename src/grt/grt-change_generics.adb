@@ -69,6 +69,74 @@ package body Grt.Change_Generics is
       Err := True;
    end Ghdl_Value_E8_Char;
 
+   --  If the value of OVER is a bit string (like x"12"), return a copy of OVER
+   --  with one character per bit.  Otherwise, return OVER.
+   function Expand_Bit_String (Over : Generic_Override_Acc)
+                              return Generic_Override_Acc
+   is
+      V : String renames Over.Value.all;
+      F : constant Positive := V'First;
+      Width : Natural;
+      Digit : Natural;
+      Len : Natural;
+      Res : String_Access;
+   begin
+      if V'Length < 3 or else V (F + 1) /= '"' or else V (V'Last) /= '"' then
+         return Over;
+      end if;
+      case V (F) is
+         when 'x' | 'X' =>
+            Width := 4;
+         when 'o' | 'O' =>
+            Width := 3;
+         when 'b' | 'B' =>
+            Width := 1;
+         when others =>
+            return Over;
+      end case;
+
+      --  Number of digits.
+      Len := 0;
+      for I in F + 2 .. V'Last - 1 loop
+         if V (I) /= '_' then
+            Len := Len + 1;
+         end if;
+      end loop;
+
+      Res := new String (1 .. Len * Width);
+      Len := 0;
+      for I in F + 2 .. V'Last - 1 loop
+         case V (I) is
+            when '0' .. '9' =>
+               Digit := Character'Pos (V (I)) - Character'Pos ('0');
+            when 'a' .. 'f' =>
+               Digit := Character'Pos (V (I)) - Character'Pos ('a') + 10;
+            when 'A' .. 'F' =>
+               Digit := Character'Pos (V (I)) - Character'Pos ('A') + 10;
+            when others =>
+               Digit := 16;
+         end case;
+         if V (I) /= '_' then
+            if Digit >= 2 ** Width then
+               Error_Override
+                 ("invalid character for override of generic", Over);
+               return Over;
+            end if;
+            for J in reverse 0 .. Width - 1 loop
+               Len := Len + 1;
+               if (Digit / 2 ** J) mod 2 = 1 then
+                  Res (Len) := '1';
+               else
+                  Res (Len) := '0';
+               end if;
+            end loop;
+         end if;
+      end loop;
+      return new Generic_Override_Type'(Name => Over.Name,
+                                        Value => Res,
+                                        Next => null);
+   end Expand_Bit_String;
+
    function Override_Generic_Array_Base (Arr_Rti : Ghdl_Rtin_Type_Array_Acc;
                                          Over : Generic_Override_Acc)
                                         return Ghdl_E8_Array_Base_Ptr
@@ -311,7 +379,8 @@ package body Grt.Change_Generics is
       case Type_Rti.Kind is
          when Ghdl_Rtik_Type_Array =>
             Override_Generic_Array
-              (Obj_Rti, To_Ghdl_Rtin_Type_Array_Acc (Type_Rti), Ctxt, Over);
+              (Obj_Rti, To_Ghdl_Rtin_Type_Array_Acc (Type_Rti), Ctxt,
+               Expand_Bit_String (Over));
          when Ghdl_Rtik_Subtype_Unbounded_Array =>
             declare
                St : constant Ghdl_Rtin_Subtype_Composite_Acc :=
@@ -323,7 +392,8 @@ package body Grt.Change_Generics is
                   Error_Override
                     ("unhandled array subtype for generic override of", Over);
                else
-                  Override_Generic_Array (Obj_Rti, Bt, Ctxt, Over);
+                  Override_Generic_Array
+                    (Obj_Rti, Bt, Ctxt, Expand_Bit_String (Over));
                end if;
             end;
          when Ghdl_Rtik_Type_B1
@@ -348,7 +418,7 @@ package body Grt.Change_Generics is
          when Ghdl_Rtik_Subtype_Array =>
             Override_Generic_Array_Subtype
               (Obj_Rti, To_Ghdl_Rtin_Subtype_Composite_Acc (Type_Rti),
-              Ctxt, Over);
+               Ctxt, Expand_Bit_String (Over));
          when others =>
             Error_Override ("unhandled type for generic override of", Over);
       end case;

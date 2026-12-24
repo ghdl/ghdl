@@ -1857,8 +1857,10 @@ package body Elab.Vhdl_Insts is
          pragma Assert (Is_Static (Val.Val));
          Val := Unshare (Val, Instance_Pool);
          Val.Typ := Unshare_Type_Instance (Val.Typ, Inter_Typ);
-         Create_Object (Inst, Inter, Val);
+      else
+         Set_Error (Inst);
       end if;
+      Create_Object (Inst, Inter, Val);
       Release_Expr_Pool (Em);
    end Elab_Top_Interface_Constant;
 

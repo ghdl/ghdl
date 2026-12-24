@@ -1210,19 +1210,34 @@ package body Vhdl.Configuration is
       Str8 : String8_Id;
       Ntype : Iir;
       Len : Int32;
+      Width : Natural;
    begin
       if Get_Kind (El_Type) /= Iir_Kind_Enumeration_Type_Definition then
          return Null_Iir;
       end if;
       Elist := Get_Enumeration_Literal_List (El_Type);
 
-      Str8 := Create_String8;
-      if Value'Last >= F + 2
-        and then (Value (F) = 'x' or Value (F) = 'X')
+      --  Number of bits per digit for a bit string.
+      Width := 0;
+      if Value'Length >= 3
         and then Value (F + 1) = '"'
         and then Value (Value'Last) = '"'
       then
-         --  Hexa string.
+         case Value (F) is
+            when 'x' | 'X' =>
+               Width := 4;
+            when 'o' | 'O' =>
+               Width := 3;
+            when 'b' | 'B' =>
+               Width := 1;
+            when others =>
+               null;
+         end case;
+      end if;
+
+      Str8 := Create_String8;
+      if Width /= 0 then
+         --  Bit string.
          declare
             C : Character;
             V : Natural;
@@ -1244,24 +1259,21 @@ package body Vhdl.Configuration is
                      V := Character'Pos (C) - Character'Pos ('A') + 10;
                   when 'a' .. 'f' =>
                      V := Character'Pos (C) - Character'Pos ('a') + 10;
-                  when '_' =>
-                     V := 16;
                   when others =>
-                     Error_Msg_Elab ("incorrect character in bit string");
                      V := 16;
                end case;
-               if V < 16 then
-                  Len := Len + 4;
-                  for J in 1 .. 4 loop
-                     if V >= 8 then
+               if V < 2 ** Width then
+                  Len := Len + Int32 (Width);
+                  for J in reverse 0 .. Width - 1 loop
+                     if (V / 2 ** J) mod 2 = 1 then
                         E := E1;
-                        V := V - 8;
                      else
                         E := E0;
                      end if;
                      Append_String8 (Nat8 (Get_Enum_Pos (E)));
-                     V := V * 2;
                   end loop;
+               elsif C /= '_' then
+                  Error_Msg_Elab ("incorrect character in bit string");
                end if;
             end loop;
          end;
@@ -1279,8 +1291,8 @@ package body Vhdl.Configuration is
                end if;
                Append_String8 (Nat8 (Get_Enum_Pos (Elit)));
             end loop;
+            Len := Value'Length;
          end;
-         Len := Value'Length;
       end if;
       Res := Create_Iir (Iir_Kind_String_Literal8);
       Set_String8_Id (Res, Str8);
@@ -1288,7 +1300,7 @@ package body Vhdl.Configuration is
       Set_String_Length (Res, Len);
       Set_Expr_Staticness (Res, Locally);
       Ntype := Create_Unidim_Array_By_Length
-        (Get_Base_Type (Formal_Type), Value'Length, Res);
+        (Get_Base_Type (Formal_Type), Int64 (Len), Res);
       Set_Type (Res, Ntype);
       Set_Literal_Subtype (Res, Ntype);
 
