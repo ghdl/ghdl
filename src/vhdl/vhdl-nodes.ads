@@ -2472,6 +2472,8 @@ package Vhdl.Nodes is
    --  The selected element.
    --   Get/Set_Named_Entity (Field4)
    --
+   --  For an identifier list, the parser sets the mode view name only on the
+   --  first element; the analysis shares it with the other elements (Is_Ref).
    -- Only for Iir_Kind_Array_Mode_View_Element:
    -- Only for Iir_Kind_Record_Mode_View_Element:
    --   Get/Set_Mode_View_Name (Field5)
@@ -2484,6 +2486,10 @@ package Vhdl.Nodes is
    --   Get/Set_Is_Forward_Ref (Flag1)
    --
    --   Get/Set_Has_Identifier_List (Flag3)
+   --
+   -- Only for Iir_Kind_Array_Mode_View_Element:
+   -- Only for Iir_Kind_Record_Mode_View_Element:
+   --   Get/Set_Is_Ref (Flag12)
 
    -- Iir_Kind_Mode_View_Declaration (Short)
    --
@@ -8986,7 +8992,7 @@ package Vhdl.Nodes is
    function Get_Selected_Name (Target : Iir) return Iir;
    procedure Set_Selected_Name (Target : Iir; Name : Iir);
 
-   --  Field: Field5
+   --  Field: Field5 Maybe_Ref
    function Get_Mode_View_Name (Target : Iir) return Iir;
    procedure Set_Mode_View_Name (Target : Iir; Name : Iir);
 
