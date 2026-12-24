@@ -3982,6 +3982,37 @@ package body Vhdl.Sem_Expr is
       return Ok;
    end Sem_Array_Aggregate_Check_Element_Subtype;
 
+   --  Return the constraint of the index subtype for dimension DIM of A_TYPE.
+   function Get_Array_Index_Constraint (A_Type : Iir; Dim : Natural)
+                                       return Iir
+   is
+      Decl : Iir;
+      Def : Iir;
+   begin
+      Def := A_Type;
+      if Get_Kind (Def) = Iir_Kind_Array_Type_Definition then
+         --  LRM08 5.3.2.1 Array types
+         --  A constrained array definition similarly defines both an array
+         --  type and a subtype of this type.
+         --  - The array type is an implicitly declared anonymous type, this
+         --    type is defined by an (implicit) unbounded array definition in
+         --    which [...] the type mark of each index subtype definition
+         --    denotes the subtype defined by the corresponding discrete
+         --    range.
+         --
+         --  But for a range expression there is no type mark, so the index
+         --  subtype of the base type is not constrained.  Use the subtype.
+         Decl := Get_Type_Declarator (Def);
+         if Decl /= Null_Iir
+           and then Get_Kind (Decl) = Iir_Kind_Anonymous_Type_Declaration
+           and then Get_Subtype_Definition (Decl) /= Null_Iir
+         then
+            Def := Get_Subtype_Definition (Decl);
+         end if;
+      end if;
+      return Get_Range_Constraint (Get_Index_Type (Def, Dim - 1));
+   end Get_Array_Index_Constraint;
+
    --  Analyze an array aggregate AGGR of *base type* A_TYPE.
    --  The type of the array is computed into A_SUBTYPE.
    --  DIM is the dimension index in A_TYPE.
@@ -4263,7 +4294,7 @@ package body Vhdl.Sem_Expr is
             end case;
             Location_Copy (Info.Index_Subtype, Aggr);
             Set_Parent_Type (Info.Index_Subtype, Get_Base_Type (Index_Type));
-            Index_Constraint := Get_Range_Constraint (Index_Type);
+            Index_Constraint := Get_Array_Index_Constraint (A_Type, Dim);
 
             --  LRM93 7.3.2.2
             --  If the aggregate appears in one of the above contexts, then the
