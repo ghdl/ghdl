@@ -350,6 +350,29 @@ package body Vhdl.Sem_Scopes is
       return Res;
    end Strip_Non_Object_Alias;
 
+   --  Return True iff DECL (a non-object alias) and PREV denote the same named
+   --  entity.
+   function Denote_Same_Entity (Decl : Iir; Prev : Iir) return Boolean
+   is
+      function Strip (D : Iir) return Iir
+      is
+         Name : Iir;
+      begin
+         if Get_Kind (D) /= Iir_Kind_Non_Object_Alias_Declaration then
+            return D;
+         end if;
+         Name := Get_Name (D);
+         if Get_Kind (Name) not in Iir_Kinds_Denoting_Name then
+            --  Attributes.
+            return D;
+         end if;
+         return Get_Named_Entity (Name);
+      end Strip;
+   begin
+      return Get_Kind (Decl) = Iir_Kind_Non_Object_Alias_Declaration
+        and then Strip (Decl) = Strip (Prev);
+   end Denote_Same_Entity;
+
    function Get_Non_Alias_Declaration (Ni : Name_Interpretation_Type)
                                       return Iir is
    begin
@@ -890,7 +913,10 @@ package body Vhdl.Sem_Scopes is
             --  Each of two declarations is said to be a homograph of the
             --  other if and only if both declarations have the same
             --  designator; and they denote different named entities, [...]
-            if Flag_Relaxed_Rules and then Flags.Vhdl_Std >= Vhdl_08 then
+            if Flags.Vhdl_Std >= Vhdl_08
+              and then (Flag_Relaxed_Rules
+                          or else Get_Parent (Decl) = Get_Parent (Current_Decl))
+            then
                if Strip_Non_Object_Alias (Decl)
                  = Strip_Non_Object_Alias (Current_Decl)
                then
@@ -948,6 +974,18 @@ package body Vhdl.Sem_Scopes is
                      Interpretations.Table (Current_Inter).Decl := Decl;
                      return;
                   end if;
+               end if;
+
+               --  LRM08 12.3 Visibility
+               --  Each of two declarations is said to be a homograph of the
+               --  other if and only if both declarations have the same
+               --  designator, and they denote different named entities, [...]
+               --  GHDL: so an alias can have the same designator as the named
+               --  entity.  Keep the previous declaration.
+               if Flags.Vhdl_Std >= Vhdl_08
+                 and then Denote_Same_Entity (Decl, Current_Decl)
+               then
+                  return;
                end if;
 
                -- None of the two declarations are potentially visible, ie

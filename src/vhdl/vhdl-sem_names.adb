@@ -381,7 +381,12 @@ package body Vhdl.Sem_Names is
                return;
             when Iir_Kind_Non_Object_Alias_Declaration =>
                if Get_Identifier (Decl) = Id then
-                  if Keep_Alias then
+                  if Res /= Null_Iir
+                    and then Sem_Scopes.Denote_Same_Entity (Decl, Res)
+                  then
+                     --  alias X is X;
+                     null;
+                  elsif Keep_Alias then
                      Add_Result (Res, Decl);
                   else
                      Add_Result (Res, Get_Named_Entity (Get_Name (Decl)));
@@ -2160,6 +2165,23 @@ package body Vhdl.Sem_Names is
       return Finish_Sem_Name_1 (Name, Get_Named_Entity (Name));
    end Finish_Sem_Name;
 
+   --  Return True iff DECL is an alias being declared, and if there is a
+   --  declaration for ID in the same declarative region that could be denoted
+   --  by a non-object alias.
+   function Is_Alias_Of_Homograph (Decl : Iir; Id : Name_Id) return Boolean
+   is
+      Under : Name_Interpretation_Type;
+   begin
+      if Get_Kind (Decl) /= Iir_Kind_Object_Alias_Declaration then
+         return False;
+      end if;
+      Under := Get_Under_Interpretation (Id);
+      return Valid_Interpretation (Under)
+        and then Is_In_Current_Declarative_Region (Under)
+        and then not Is_Object_Name (Get_Declaration (Under))
+        and then Get_Visible_Flag (Get_Declaration (Under));
+   end Is_Alias_Of_Homograph;
+
    function Sem_Identifier_Name
      (Id : Name_Id; Loc : Iir; Keep_Alias : Boolean; Soft : Boolean) return Iir
    is
@@ -2204,6 +2226,13 @@ package body Vhdl.Sem_Names is
               and then Get_Kind (Res) in Iir_Kinds_Object_Declaration
               and then Valid_Interpretation (Get_Under_Interpretation (Id))
             then
+               Res := Get_Declaration (Get_Under_Interpretation (Id));
+            elsif Flags.Vhdl_Std >= Vhdl_08
+              and then Is_Alias_Of_Homograph (Res, Id)
+            then
+               --  alias X is X;
+               --  An alias is not an homograph of the declaration that it
+               --  denotes, so the declaration is not hidden by the alias.
                Res := Get_Declaration (Get_Under_Interpretation (Id));
             else
                if not Soft then
