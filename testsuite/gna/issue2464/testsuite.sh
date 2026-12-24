@@ -12,6 +12,10 @@ elab_simulate alias_view
 analyze alias_attr.vhdl
 elab_simulate alias_attr
 
+#  Mode of every element of an identifier list.
+analyze list_mode.vhdl
+elab_simulate list_mode
+
 clean
 
 echo "Test successful"
