@@ -69,6 +69,7 @@ with Grt.Vstrings; use Grt.Vstrings;
 -- with Grt.Wave_Opt; use Grt.Wave_Opt;
 -- with Grt.Wave_Opt.Design; use Grt.Wave_Opt.Design;
 with Grt.Options;
+with Grt.Waves;
 pragma Elaborate_All (Tables);
 
 package body Simul.Fst is
@@ -964,6 +965,11 @@ package body Simul.Fst is
       --  Do nothing if there is no VCD file to generate.
       if Context = Null_fstContext then
          return;
+      end if;
+
+      if Grt.Waves.Is_Enabled then
+         --  Both use Dump_Table_Idx and Changed_Sig_Table.
+         Grt.Errors.Error ("options --fst and --wave cannot be used together");
       end if;
 
       Enum_Maps.Init (Enums);
