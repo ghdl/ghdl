@@ -1213,6 +1213,12 @@ package body Grt.Processes is
          --  For wave dumpers.
          Grt.Hooks.Call_Cycle_Hooks;
 
+         if Options.Break_Simulation then
+            --  If vpi_control was called by a callback (eg: value change)
+            --  during this time step.
+            return Run_Stop;
+         end if;
+
          return Run_Resumed;
       end if;
 
