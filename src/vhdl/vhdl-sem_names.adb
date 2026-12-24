@@ -389,7 +389,9 @@ package body Vhdl.Sem_Names is
                   elsif Keep_Alias then
                      Add_Result (Res, Decl);
                   else
-                     Add_Result (Res, Get_Named_Entity (Get_Name (Decl)));
+                     --  Could be a 'converse, 'element or 'subtype
+                     --  attribute.
+                     Add_Result (Res, Strip_Denoting_Name (Get_Name (Decl)));
                   end if;
                end if;
             when others =>

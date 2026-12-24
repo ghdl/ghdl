@@ -345,7 +345,8 @@ package body Vhdl.Sem_Scopes is
    begin
       Res := Decl;
       if Get_Kind (Res) = Iir_Kind_Non_Object_Alias_Declaration then
-         Res := Get_Named_Entity (Get_Name (Res));
+         --  Could be a 'converse, 'element or 'subtype attribute.
+         Res := Strip_Denoting_Name (Get_Name (Res));
       end if;
       return Res;
    end Strip_Non_Object_Alias;
@@ -402,7 +403,7 @@ package body Vhdl.Sem_Scopes is
            | Iir_Kind_Interface_Procedure_Declaration =>
             return True;
          when Iir_Kind_Non_Object_Alias_Declaration =>
-            case Get_Kind (Get_Named_Entity (Get_Name (Decl))) is
+            case Get_Kind (Strip_Non_Object_Alias (Decl)) is
                when Iir_Kind_Enumeration_Literal
                  | Iir_Kind_Function_Declaration
                  | Iir_Kind_Procedure_Declaration
