@@ -16,6 +16,13 @@ elab_simulate alias_attr
 analyze list_mode.vhdl
 elab_simulate list_mode
 
+#  Identifier lists of record and array mode view elements.
+analyze list_view.vhdl
+elab_simulate list_view
+
+analyze list_view_gen.vhdl
+elab_simulate list_view_gen
+
 clean
 
 echo "Test successful"
