@@ -29,6 +29,7 @@ with Vhdl.Sem_Scopes; use Vhdl.Sem_Scopes;
 with Vhdl.Sem_Names; use Vhdl.Sem_Names;
 with Vhdl.Sem_Specs; use Vhdl.Sem_Specs;
 with Vhdl.Sem_Types; use Vhdl.Sem_Types;
+with Vhdl.Parse;
 with Vhdl.Sem_Psl;
 with Vhdl.Sem_Inst;
 with Vhdl.Xrefs; use Vhdl.Xrefs;
@@ -796,6 +797,35 @@ package body Vhdl.Sem_Decls is
 
    procedure Sem_Interface_Subprogram_Declaration (Inter : Iir)
    is
+      --  Extract from LIST the subprogram that conforms to INTER.
+      function Sem_Overloaded_Default (Name : Iir; List : Iir) return Iir
+      is
+         Ov_List : constant Iir_List := Get_Overload_List (List);
+         It : List_Iterator;
+         El : Iir;
+         Subprg : Iir;
+      begin
+         It := List_Iterate (Ov_List);
+         while Is_Valid (It) loop
+            El := Get_Element (It);
+            Subprg := El;
+            if Get_Kind (El) = Iir_Kind_Non_Object_Alias_Declaration then
+               Subprg := Get_Named_Entity (Get_Name (El));
+            end if;
+            if (Get_Kind (Subprg) in Iir_Kinds_Subprogram_Declaration
+                  or else (Get_Kind (Subprg)
+                             in Iir_Kinds_Interface_Subprogram_Declaration))
+              and then Is_Conforming_Profile (Subprg, Inter)
+            then
+               return Subprg;
+            end if;
+            Next (It);
+         end loop;
+         Error_Msg_Sem
+           (+Name, "no subprogram with this name conforms to %n", +Inter);
+         return Create_Error (Name);
+      end Sem_Overloaded_Default;
+
       Def : Iir;
       Res : Iir;
    begin
@@ -803,14 +833,24 @@ package body Vhdl.Sem_Decls is
 
       Def := Get_Default_Subprogram (Inter);
       if Def /= Null_Iir and then Get_Kind (Def) /= Iir_Kind_Box_Name then
+         if Get_Kind (Def) = Iir_Kind_String_Literal8 then
+            --  An operator symbol.
+            Def := Vhdl.Parse.String_To_Operator_Symbol (Def);
+            Set_Default_Subprogram (Inter, Def);
+         end if;
+
          Sem_Name (Def);
          Res := Get_Named_Entity (Def);
          case Get_Kind (Res) is
             when Iir_Kind_Error =>
                null;
             when Iir_Kind_Overload_List =>
-               raise Internal_Error;
-            when Iir_Kinds_Subprogram_Declaration =>
+               --  LRM08 6.5.6.2 Generic clauses
+               --  [...] the subprogram name shall denote a subprogram that
+               --  has a conforming profile.
+               Res := Sem_Overloaded_Default (Def, Res);
+            when Iir_Kinds_Subprogram_Declaration
+              | Iir_Kinds_Interface_Subprogram_Declaration =>
                if not Is_Conforming_Profile (Res, Inter) then
                   Error_Msg_Sem (+Def, "different profile for %n", +Res);
                   Res := Create_Error (Res);
