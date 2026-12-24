@@ -1698,6 +1698,16 @@ package body Vhdl.Sem_Names is
          --  Avoid error storm in evaluation.
          Set_Expr_Staticness (Conv, None);
       else
+         if Get_Kind (Conv_Type) in Iir_Kinds_Array_Type_Definition
+           and then
+           (Get_Base_Type (Get_Element_Subtype (Conv_Type))
+              /= Get_Base_Type (Get_Element_Subtype (Get_Type (Expr))))
+         then
+            --  The conversion of elements (possible since vhdl-08) is not
+            --  evaluated during analysis.
+            Set_Expr_Staticness (Conv, Min (Staticness, Globally));
+         end if;
+
          --  Unless the type conversion appears in the formal part of an
          --  association, the expression must be readable.
          if not In_Formal then

@@ -1617,6 +1617,119 @@ package body Synth.Vhdl_Expr is
       end case;
    end Synth_Composite_Type_Conversion;
 
+   --  Return True iff the representation of a scalar element is different
+   --  between arrays of type VAL_TYP and CONV_TYP.
+   function Need_Element_Conversion (Val_Typ : Type_Acc; Conv_Typ : Type_Acc)
+                                    return Boolean
+   is
+      V : Type_Acc := Val_Typ;
+      C : Type_Acc := Conv_Typ;
+   begin
+      loop
+         case V.Kind is
+            when Type_Vector
+              | Type_Array
+              | Type_Array_Unbounded =>
+               V := V.Arr_El;
+            when Type_Unbounded_Vector
+              | Type_Unbounded_Array =>
+               V := V.Uarr_El;
+            when Type_Slice =>
+               V := V.Slice_El;
+            when Type_Discrete =>
+               return C.Kind = Type_Float
+                 or else (C.Kind = Type_Discrete
+                            and then (V.Sz /= C.Sz
+                                        or else V.W /= C.W
+                                        or else V.Drange /= C.Drange));
+            when Type_Float =>
+               return C.Kind = Type_Discrete;
+            when others =>
+               return False;
+         end case;
+         case C.Kind is
+            when Type_Vector
+              | Type_Array
+              | Type_Array_Unbounded =>
+               C := C.Arr_El;
+            when Type_Unbounded_Vector
+              | Type_Unbounded_Array =>
+               C := C.Uarr_El;
+            when others =>
+               return False;
+         end case;
+      end loop;
+   end Need_Element_Conversion;
+
+   --  Convert an array and its elements.
+   function Synth_Array_Element_Conversion (Syn_Inst : Synth_Instance_Acc;
+                                            Val : Valtyp;
+                                            Conv_Typ : Type_Acc;
+                                            Loc : Node) return Valtyp
+   is
+      Val_El_Typ : constant Type_Acc := Val.Typ.Arr_El;
+      Conv_El_Typ : Type_Acc;
+      Res_Typ : Type_Acc;
+      Res : Valtyp;
+      El : Valtyp;
+      Mark : Mark_Type;
+   begin
+      if not Is_Static (Val.Val) then
+         Error_Msg_Synth
+           (Syn_Inst, Loc, "cannot synthesize conversion of array elements");
+         return No_Valtyp;
+      end if;
+
+      case Conv_Typ.Kind is
+         when Type_Vector
+           | Type_Array =>
+            if Val.Typ.Abound.Len /= Conv_Typ.Abound.Len then
+               Error_Msg_Synth (Syn_Inst, Loc, "array length mismatch");
+               return No_Valtyp;
+            end if;
+            Res_Typ := Conv_Typ;
+         when Type_Unbounded_Vector
+           | Type_Unbounded_Array =>
+            Conv_El_Typ := Conv_Typ.Uarr_El;
+            if not Is_Bounded_Type (Conv_El_Typ) then
+               Error_Msg_Synth
+                 (Syn_Inst, Loc,
+                  "conversion of unconstrained elements is not supported");
+               return No_Valtyp;
+            end if;
+            Elab.Vhdl_Types.Check_Bound_Compatibility
+              (Syn_Inst, Loc, Val.Typ.Abound, Conv_Typ.Uarr_Idx);
+            if Conv_Typ.Kind = Type_Unbounded_Vector then
+               Res_Typ := Create_Vector_Type
+                 (Val.Typ.Abound, False, Conv_El_Typ);
+            else
+               Res_Typ := Create_Array_Type
+                 (Val.Typ.Abound, False, Conv_Typ.Ulast, Conv_El_Typ);
+            end if;
+         when others =>
+            Error_Msg_Synth
+              (Syn_Inst, Loc,
+               "conversion of unconstrained elements is not supported");
+            return No_Valtyp;
+      end case;
+
+      Res := Create_Value_Memory (Res_Typ, Expr_Pool'Access);
+      for I in 1 .. Val.Typ.Abound.Len loop
+         Mark_Expr_Pool (Mark);
+         El := Create_Value_Memtyp
+           ((Val_El_Typ,
+             Val.Val.Mem + Size_Type (I - 1) * Val_El_Typ.Sz));
+         El := Synth_Type_Conversion (Syn_Inst, El, Res_Typ.Arr_El, Loc);
+         if El = No_Valtyp then
+            Release_Expr_Pool (Mark);
+            return No_Valtyp;
+         end if;
+         Write_Value (Res.Val.Mem + Size_Type (I - 1) * Res_Typ.Arr_El.Sz, El);
+         Release_Expr_Pool (Mark);
+      end loop;
+      return Res;
+   end Synth_Array_Element_Conversion;
+
    function Synth_Type_Conversion (Syn_Inst : Synth_Instance_Acc;
                                    Val : Valtyp;
                                    Conv_Typ : Type_Acc;
@@ -1686,6 +1799,13 @@ package body Synth.Vhdl_Expr is
             | Type_Unbounded_Array
             | Type_Record
             | Type_Unbounded_Record =>
+            if Val.Typ.Kind in Type_Vector | Type_Array
+              and then Need_Element_Conversion (Val.Typ, Conv_Typ)
+            then
+               return Synth_Array_Element_Conversion
+                 (Syn_Inst, Val, Conv_Typ, Loc);
+            end if;
+
             declare
                Res_Typ : Type_Acc;
             begin

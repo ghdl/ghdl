@@ -4899,6 +4899,140 @@ package body Trans.Chap7 is
       end case;
    end Translate_Array_Subtype_Conversion;
 
+   --  Return True iff the values of the elements must be converted for a
+   --  conversion between arrays of type SRC_TYPE and RES_TYPE.
+   --  Before vhdl-08, the types of the elements must be the same.
+   function Need_Element_Conversion (Src_Type : Iir; Res_Type : Iir)
+                                    return Boolean
+   is
+      Src_El : Iir := Get_Element_Subtype (Src_Type);
+      Res_El : Iir := Get_Element_Subtype (Res_Type);
+   begin
+      --  Note: the types are closely related so they have the same structure.
+      while Get_Base_Type (Src_El) /= Get_Base_Type (Res_El) loop
+         if Get_Kind (Src_El) not in Iir_Kinds_Array_Type_Definition then
+            return True;
+         end if;
+         Src_El := Get_Element_Subtype (Src_El);
+         Res_El := Get_Element_Subtype (Res_El);
+      end loop;
+      return False;
+   end Need_Element_Conversion;
+
+   --  Convert EXPR to RES_TYPE when the types of the elements are different.
+   --  A new array is created.
+   function Translate_Array_Element_Conversion
+     (Expr : O_Enode; Expr_Type : Iir; Res_Type : Iir; Loc : Iir)
+     return O_Enode
+   is
+      Res_Info  : constant Type_Info_Acc := Get_Info (Res_Type);
+      Expr_Info : constant Type_Info_Acc := Get_Info (Expr_Type);
+
+      --  An array (or an element of it) with its type.
+      type Conv_Data is record
+         Val   : Mnode;
+         Vtype : Iir;
+      end record;
+
+      procedure Convert_Non_Composite
+        (Targ : Mnode; Targ_Type : Iir; Data : Conv_Data) is
+      begin
+         New_Assign_Stmt
+           (M2Lv (Targ),
+            Translate_Type_Conversion
+              (M2E (Data.Val), Data.Vtype, Targ_Type, Loc));
+      end Convert_Non_Composite;
+
+      function Prepare_Array
+        (Targ : Mnode; Targ_Type : Iir; Data : Conv_Data) return Conv_Data
+      is
+         pragma Unreferenced (Targ, Targ_Type);
+      begin
+         return (Stabilize (Chap3.Get_Composite_Base (Data.Val)), Data.Vtype);
+      end Prepare_Array;
+
+      function Update_Array
+        (Data : Conv_Data; Targ_Type : Iir; Index : O_Dnode) return Conv_Data
+      is
+         pragma Unreferenced (Targ_Type);
+      begin
+         return (Chap3.Index_Base (Data.Val, Data.Vtype,
+                                   New_Obj_Value (Index)),
+                 Get_Element_Subtype (Data.Vtype));
+      end Update_Array;
+
+      function Prepare_Record
+        (Targ : Mnode; Targ_Type : Iir; Data : Conv_Data) return Conv_Data
+      is
+         pragma Unreferenced (Targ, Targ_Type, Data);
+      begin
+         --  Records are never converted.
+         raise Internal_Error;
+         return (Mnode_Null, Null_Iir);
+      end Prepare_Record;
+
+      function Update_Record
+        (Data : Conv_Data; Targ_Type : Iir; El : Iir_Element_Declaration)
+        return Conv_Data
+      is
+         pragma Unreferenced (Data, Targ_Type, El);
+      begin
+         raise Internal_Error;
+         return (Mnode_Null, Null_Iir);
+      end Update_Record;
+
+      procedure Convert_Elements is new Trans.Foreach_Non_Composite
+        (Data_Type => Conv_Data,
+         Composite_Data_Type => Conv_Data,
+         Do_Non_Composite => Convert_Non_Composite,
+         Prepare_Data_Array => Prepare_Array,
+         Update_Data_Array => Update_Array,
+         Prepare_Data_Record => Prepare_Record,
+         Update_Data_Record => Update_Record);
+
+      Res    : Mnode;
+      E      : Mnode;
+      Bounds : Mnode;
+   begin
+      if not Is_Fully_Constrained_Type (Get_Element_Subtype (Expr_Type))
+        or else not Is_Fully_Constrained_Type (Get_Element_Subtype (Res_Type))
+      then
+         Error_Msg_Elab
+           (Loc, "conversion of unconstrained elements is not supported");
+         return Expr;
+      end if;
+
+      E := Stabilize (E2M (Expr, Expr_Info, Mode_Value));
+      Res := Create_Temp (Res_Info, Mode_Value);
+
+      if Res_Info.Type_Mode in Type_Mode_Unbounded then
+         Bounds := Create_Temp_Bounds (Res_Info);
+         New_Assign_Stmt
+           (M2Lp (Chap3.Get_Composite_Bounds (Res)), M2Addr (Bounds));
+         Open_Temp;
+         if not Get_Index_Constraint_Flag (Res_Type) then
+            Translate_Type_Conversion_Array_Bounds
+              (Bounds, Stabilize (Chap3.Get_Composite_Bounds (E)),
+               Res_Type, Expr_Type, Loc);
+         else
+            Chap3.Copy_Bounds
+              (Bounds, Chap3.Get_Composite_Bounds (E), Res_Type);
+         end if;
+         Close_Temp;
+         Chap3.Allocate_Unbounded_Composite_Base (Alloc_Stack, Res, Res_Type);
+      else
+         Chap3.Check_Composite_Match
+           (Res_Type, T2M (Res_Type, Mode_Value), Expr_Type, E, Loc);
+         if Is_Complex_Type (Res_Info) then
+            Chap4.Allocate_Complex_Object (Res_Type, Alloc_Stack, Res);
+         end if;
+      end if;
+
+      Convert_Elements (Res, Res_Type, (E, Expr_Type));
+
+      return M2E (Res);
+   end Translate_Array_Element_Conversion;
+
    function Translate_Type_Conversion
      (Expr : O_Enode; Expr_Type : Iir; Res_Type : Iir; Loc : Iir)
      return O_Enode
@@ -4915,7 +5049,10 @@ package body Trans.Chap7 is
             end if;
             return Res;
          when Iir_Kinds_Array_Type_Definition =>
-            if Get_Constraint_State (Res_Type) = Fully_Constrained then
+            if Need_Element_Conversion (Expr_Type, Res_Type) then
+               return Translate_Array_Element_Conversion
+                 (Expr, Expr_Type, Res_Type, Loc);
+            elsif Get_Constraint_State (Res_Type) = Fully_Constrained then
                return Translate_Array_Subtype_Conversion
                  (Expr, Expr_Type, Res_Type, Loc);
             else
