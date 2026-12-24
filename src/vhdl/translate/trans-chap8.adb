@@ -16,6 +16,7 @@
 
 with Simple_IO;
 with Std_Names;
+with Vhdl.Sem_Inst;
 with Vhdl.Errors; use Vhdl.Errors;
 with Vhdl.Nodes_Utils; use Vhdl.Nodes_Utils;
 with Vhdl.Canon;
@@ -1484,15 +1485,22 @@ package body Trans.Chap8 is
    --  Return True if the current library unit is part of library IEEE.
    function Is_Within_Ieee_Library return Boolean
    is
+      Unit        : Iir;
       Design_File : Iir;
       Library     : Iir;
    begin
-      --  Guard.
-      if Current_Library_Unit = Null_Iir then
-         return False;
-      end if;
-      Design_File :=
-        Get_Design_File (Get_Design_Unit (Current_Library_Unit));
+      Unit := Current_Library_Unit;
+      loop
+         --  Guard.
+         if Unit = Null_Iir then
+            return False;
+         end if;
+         exit when Get_Design_Unit (Unit) /= Null_Iir;
+         --  An instantiated unit (due to generic types or subprograms) is
+         --  not in a design unit, use the original one.
+         Unit := Vhdl.Sem_Inst.Get_Origin (Unit);
+      end loop;
+      Design_File := Get_Design_File (Get_Design_Unit (Unit));
       Library := Get_Library (Design_File);
       return Get_Identifier (Library) = Std_Names.Name_Ieee;
    end Is_Within_Ieee_Library;
