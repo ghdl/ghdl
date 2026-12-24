@@ -596,6 +596,20 @@ package body Synth.Vhdl_Stmts is
       end case;
    end Aggregate_Record_Extract;
 
+   --  Return the offset (from the right) of the element designated by the
+   --  static choice EXPR.
+   function Choice_To_Offset (Bnd : Bound_Type; Expr : Node) return Uns32
+   is
+      Idx : constant Int32 := Int32 (Vhdl.Evaluation.Eval_Pos (Expr));
+   begin
+      case Bnd.Dir is
+         when Dir_To =>
+            return Uns32 (Bnd.Right - Idx);
+         when Dir_Downto =>
+            return Uns32 (Idx - Bnd.Right);
+      end case;
+   end Choice_To_Offset;
+
    procedure Assign_Aggregate (Inst : Synth_Instance_Acc;
                                Target : Node;
                                Target_Typ : Type_Acc;
@@ -630,6 +644,21 @@ package body Synth.Vhdl_Stmts is
                            El_Len := Get_Array_Bound (Targ_Info.Targ_Type).Len;
                         end if;
                         Pos := Pos - El_Len;
+                        Assign (Inst, Targ_Info,
+                                Aggregate_Array_Extract (Ctxt, Val, Pos,
+                                                         Targ_Info.Targ_Type,
+                                                         Assoc_Expr),
+                                Loc);
+                     when Iir_Kind_Choice_By_Expression =>
+                        if Get_Chain (Get_Association_Choices_Chain (Target))
+                          = Null_Node
+                        then
+                           --  A single choice may not be static.
+                           Pos := 0;
+                        else
+                           Pos := Choice_To_Offset
+                             (Targ_Bnd, Get_Choice_Expression (Choice));
+                        end if;
                         Assign (Inst, Targ_Info,
                                 Aggregate_Array_Extract (Ctxt, Val, Pos,
                                                          Targ_Info.Targ_Type,

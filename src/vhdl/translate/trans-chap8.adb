@@ -946,6 +946,91 @@ package body Trans.Chap8 is
    procedure Translate_Variable_Aggregate_Assignment
      (Targ : Iir; Targ_Type : Iir; Val : Mnode);
 
+   --  Handle target aggregates with named associations.
+   --
+   --  INDEX is the offset of the next element of the target.  As the elements
+   --  can be given in any order, the offset of the first element of the
+   --  (sub-)aggregate TARG is saved in BASE.  It is not created if TARG has
+   --  only positional associations.
+   function Target_Array_Aggr_Start (Targ : Iir; Index : O_Dnode)
+                                    return O_Dnode is
+   begin
+      if Get_Kind (Get_Association_Choices_Chain (Targ))
+        = Iir_Kind_Choice_By_None
+      then
+         return O_Dnode_Null;
+      else
+         return Create_Temp_Init (Ghdl_Index_Type, New_Obj_Value (Index));
+      end if;
+   end Target_Array_Aggr_Start;
+
+   --  Number of elements designated by an index of dimension DIM.
+   function Target_Array_Aggr_Stride (Targ_Type : Iir; Dim : Natural)
+                                     return Int64
+   is
+      Indexes : constant Iir_Flist := Get_Index_Subtype_List (Targ_Type);
+      Res : Int64;
+   begin
+      Res := 1;
+      for I in Dim .. Flist_Last (Indexes) loop
+         Res := Res
+           * Int64 (Eval_Discrete_Type_Length (Get_Index_Type (Indexes, I)));
+      end loop;
+      return Res;
+   end Target_Array_Aggr_Stride;
+
+   --  Set INDEX for CHOICE.
+   procedure Target_Array_Aggr_Choice (Targ      : Iir;
+                                       Choice    : Iir;
+                                       Targ_Type : Iir;
+                                       Dim       : Natural;
+                                       Base      : O_Dnode;
+                                       Index     : O_Dnode)
+   is
+      Expr : constant Iir := Get_Choice_Expression (Choice);
+      Rng : constant Iir :=
+        Get_Range_Constraint (Get_Index_Type (Targ_Type, Dim - 1));
+      Off : Int64;
+   begin
+      --  LRM08 10.5.2.1 and 10.6.2.1 only allow choices that are not discrete
+      --  ranges.
+      if Get_Chain (Get_Association_Choices_Chain (Targ)) = Null_Iir then
+         --  A single choice may not be static, but is always the first one.
+         Off := 0;
+      else
+         Off := Eval_Pos (Expr) - Eval_Pos (Eval_Discrete_Range_Left (Rng));
+         if Get_Direction (Rng) = Dir_Downto then
+            Off := -Off;
+         end if;
+         Off := Off * Target_Array_Aggr_Stride (Targ_Type, Dim);
+      end if;
+      New_Assign_Stmt
+        (New_Obj (Index),
+         New_Dyadic_Op (ON_Add_Ov,
+                        New_Obj_Value (Base),
+                        New_Lit (New_Index_Lit (Unsigned_64 (Off)))));
+   end Target_Array_Aggr_Choice;
+
+   --  Set INDEX to the element after the aggregate.
+   procedure Target_Array_Aggr_Finish (Targ_Type : Iir;
+                                       Dim       : Natural;
+                                       Base      : O_Dnode;
+                                       Index     : O_Dnode)
+   is
+      Len : Int64;
+   begin
+      if Base = O_Dnode_Null or else Dim = 1 then
+         --  Either already done, or not needed.
+         return;
+      end if;
+      Len := Target_Array_Aggr_Stride (Targ_Type, Dim - 1);
+      New_Assign_Stmt
+        (New_Obj (Index),
+         New_Dyadic_Op (ON_Add_Ov,
+                        New_Obj_Value (Base),
+                        New_Lit (New_Index_Lit (Unsigned_64 (Len)))));
+   end Target_Array_Aggr_Finish;
+
    procedure Translate_Variable_Array_Aggr_Final
      (Choice : Iir; Targ_Type : Iir; Val : Mnode; Index : O_Dnode)
    is
@@ -987,12 +1072,19 @@ package body Trans.Chap8 is
    is
       Choice  : Iir;
       Final   : Boolean;
+      Base    : O_Dnode;
    begin
       Final := Dim = Get_Nbr_Elements (Get_Index_Subtype_List (Targ_Type));
+      Base := Target_Array_Aggr_Start (Targ, Index);
       Choice := Get_Association_Choices_Chain (Targ);
       while Choice /= Null_Iir loop
          case Get_Kind (Choice) is
-            when Iir_Kind_Choice_By_None =>
+            when Iir_Kind_Choice_By_None
+              | Iir_Kind_Choice_By_Expression =>
+               if Get_Kind (Choice) = Iir_Kind_Choice_By_Expression then
+                  Target_Array_Aggr_Choice
+                    (Targ, Choice, Targ_Type, Dim, Base, Index);
+               end if;
                if Final then
                   Translate_Variable_Array_Aggr_Final
                     (Choice, Targ_Type, Val, Index);
@@ -1006,6 +1098,7 @@ package body Trans.Chap8 is
          end case;
          Choice := Get_Chain (Choice);
       end loop;
+      Target_Array_Aggr_Finish (Targ_Type, Dim, Base, Index);
    end Translate_Variable_Array_Aggr;
 
    procedure Translate_Variable_Rec_Aggr
@@ -4502,13 +4595,23 @@ package body Trans.Chap8 is
       Sub_Type   : Iir;
       El         : Iir;
       Expr       : Iir;
+      Base       : O_Dnode;
    begin
+      Base := Target_Array_Aggr_Start (Target, Idx);
       El := Get_Association_Choices_Chain (Target);
       while El /= Null_Iir loop
          Expr := Get_Associated_Expr (El);
          case Get_Kind (El) is
-            when Iir_Kind_Choice_By_None =>
-               if Get_Element_Type_Flag (El) then
+            when Iir_Kind_Choice_By_None
+              | Iir_Kind_Choice_By_Expression =>
+               if Get_Kind (El) = Iir_Kind_Choice_By_Expression then
+                  Target_Array_Aggr_Choice
+                    (Target, El, Target_Type, Dim, Base, Idx);
+               end if;
+               if Dim /= Nbr_Dim then
+                  --  Not yet an element.
+                  null;
+               elsif Get_Element_Type_Flag (El) then
                   Sub_Aggr := Chap3.Index_Base
                     (Aggr, Target_Type, New_Obj_Value (Idx));
                   Sub_Type := Get_Element_Subtype (Target_Type);
@@ -4525,27 +4628,23 @@ package body Trans.Chap8 is
          end case;
          if Dim = Nbr_Dim then
             E := Translate_Signal_Target_Aggr (Sub_Aggr, Expr, Sub_Type);
-            if Get_Kind (El) = Iir_Kind_Choice_By_None then
-               if Get_Element_Type_Flag (El) then
-                  Inc_Var (Idx);
-               else
-                  New_Assign_Stmt
-                    (New_Obj (Idx),
-                     New_Dyadic_Op
-                       (ON_Add_Ov,
-                        New_Obj_Value (Idx),
-                        Chap3.Get_Array_Length (E, Sub_Type)));
-               end if;
+            if Get_Element_Type_Flag (El) then
+               Inc_Var (Idx);
             else
-               --  TODO
-               raise Internal_Error;
+               New_Assign_Stmt
+                 (New_Obj (Idx),
+                  New_Dyadic_Op
+                    (ON_Add_Ov,
+                     New_Obj_Value (Idx),
+                     Chap3.Get_Array_Length (E, Sub_Type)));
             end if;
          else
             Translate_Signal_Target_Array_Aggr
-              (Sub_Aggr, Expr, Target_Type, Idx, Dim + 1);
+              (Aggr, Expr, Target_Type, Idx, Dim + 1);
          end if;
          El := Get_Chain (El);
       end loop;
+      Target_Array_Aggr_Finish (Target_Type, Dim, Base, Idx);
    end Translate_Signal_Target_Array_Aggr;
 
    procedure Translate_Signal_Target_Record_Aggr
