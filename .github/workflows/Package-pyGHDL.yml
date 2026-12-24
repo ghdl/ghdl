@@ -135,6 +135,7 @@ jobs:
       - name: 🔧 Repair wheel to a manylinux wheel (Ubuntu)
         if: startsWith(inputs.os_image, 'ubuntu')
         run: |
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgnat-${{ inputs.libgnat }}
           python -m pip install --disable-pip-version-check auditwheel patchelf
 
