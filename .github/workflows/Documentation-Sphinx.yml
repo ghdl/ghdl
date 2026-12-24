@@ -67,6 +67,7 @@ jobs:
       - name: Prepare test environment
         run: |
           cp -r -v ./install/lib/* pyGHDL/lib
+          sudo apt-get update
           sudo xargs --no-run-if-empty -a ./install/ubuntu.requirements -- apt-get install -y --no-install-recommends
           tee -a "${GITHUB_ENV}" <<EOF
           PATH=$(pwd)/install/bin:${PATH}
@@ -120,6 +121,7 @@ jobs:
       - name: Prepare test environment
         run: |
           cp -r -v ./install/lib/* pyGHDL/lib
+          sudo apt-get update
           sudo xargs --no-run-if-empty -a ./install/ubuntu.requirements -- apt-get install -y --no-install-recommends
           tee -a "${GITHUB_ENV}" <<EOF
           PATH=$(pwd)/install/bin:${PATH}

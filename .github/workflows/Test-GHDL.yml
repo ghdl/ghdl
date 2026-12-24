@@ -64,6 +64,7 @@ jobs:
       - name: Prepare test environment (Ubuntu)
         if: startsWith(inputs.os_image, 'ubuntu')
         run: |
+          sudo apt-get update
           sudo xargs --no-run-if-empty -a ./install/ubuntu.requirements -- apt-get install -y --no-install-recommends
           tee -a "${GITHUB_ENV}" <<EOF
           PATH=$(pwd)/install/bin:${PATH}
