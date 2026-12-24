@@ -31,4 +31,11 @@ package Netlists.Disp_Vhdl is
    procedure Disp_Architecture_Statements (M : Module);
 
    procedure Put_Type (W : Width);
+
+   --  Return True if inout port NAME of the main module cannot be handled as
+   --  a std_logic or a std_logic_vector.  In that case, the port is always
+   --  referenced bit by bit; if DISP is true, bit OFF is displayed.
+   type Inout_Port_Bit_Acc is access function
+     (Name : Sname; Off : Uns32; Disp : Boolean) return Boolean;
+   Inout_Port_Bit_Hook : Inout_Port_Bit_Acc := null;
 end Netlists.Disp_Vhdl;

@@ -76,7 +76,8 @@ package body Synth.Disp_Vhdl is
    begin
       case Get_Sname_Kind (Name) is
          when Sname_User =>
-            Put_Name (Name, Language_Vhdl);
+            --  Not the prefix, as the net could have been renamed.
+            Put_Id (Get_Sname_Suffix (Name));
          when Sname_Field =>
             Disp_Record_Name (Get_Sname_Prefix (Name));
             Wr (".");
@@ -86,8 +87,172 @@ package body Synth.Disp_Vhdl is
       end case;
    end Disp_Record_Name;
 
+   --  The main entity and its instance, to get the type of the inout ports.
+   Main_Entity : Node := Null_Node;
+   Main_Inst : Synth_Instance_Acc := null;
+
+   --  Return True if all the scalar elements of ATYPE are std_ulogic.
+   function Is_Std_Logic_Composite (Atype : Node) return Boolean
+   is
+      Btype : constant Node := Get_Base_Type (Atype);
+   begin
+      case Get_Kind (Btype) is
+         when Iir_Kind_Array_Type_Definition =>
+            return Is_One_Dimensional_Array_Type (Btype)
+              and then Is_Std_Logic_Composite (Get_Element_Subtype (Btype));
+         when Iir_Kind_Record_Type_Definition =>
+            declare
+               Els : constant Node_Flist :=
+                 Get_Elements_Declaration_List (Btype);
+            begin
+               for I in Flist_First .. Flist_Last (Els) loop
+                  if not Is_Std_Logic_Composite
+                    (Get_Type (Get_Nth_Element (Els, I)))
+                  then
+                     return False;
+                  end if;
+               end loop;
+               return True;
+            end;
+         when others =>
+            return Btype = Vhdl.Ieee.Std_Logic_1164.Std_Ulogic_Type;
+      end case;
+   end Is_Std_Logic_Composite;
+
+   --  Get the type of port NAME, which can be a field of a port.
+   --  PTYPE is set to Null_Node if not found.
+   procedure Get_Port_Type (Name : Sname; Ptype : out Node; Typ : out Type_Acc)
+   is
+      Port : Node;
+      Pfx_Type : Node;
+      Pfx_Typ : Type_Acc;
+   begin
+      Ptype := Null_Node;
+      Typ := null;
+
+      case Get_Sname_Kind (Name) is
+         when Sname_User =>
+            Port := Get_Port_Chain (Main_Entity);
+            while Port /= Null_Node loop
+               if Get_Identifier (Port) = Get_Sname_Suffix (Name) then
+                  if Get_Kind (Port) = Iir_Kind_Interface_Signal_Declaration
+                  then
+                     Ptype := Get_Type (Port);
+                     Typ := Get_Value (Main_Inst, Port).Typ;
+                  end if;
+                  return;
+               end if;
+               Port := Get_Chain (Port);
+            end loop;
+         when Sname_Field =>
+            Get_Port_Type (Get_Sname_Prefix (Name), Pfx_Type, Pfx_Typ);
+            if Pfx_Type = Null_Node or else Pfx_Typ.Kind /= Type_Record then
+               return;
+            end if;
+            declare
+               Els : constant Node_Flist :=
+                 Get_Elements_Declaration_List (Get_Base_Type (Pfx_Type));
+               El : Node;
+            begin
+               for I in Flist_First .. Flist_Last (Els) loop
+                  El := Get_Nth_Element (Els, I);
+                  if Get_Identifier (El) = Get_Sname_Suffix (Name) then
+                     Ptype := Get_Type (El);
+                     Typ := Pfx_Typ.Rec.E (Iir_Index32 (I + 1)).Typ;
+                     return;
+                  end if;
+               end loop;
+            end;
+         when others =>
+            null;
+      end case;
+   end Get_Port_Type;
+
+   --  Display the name of bit OFF of an object, whose prefix was already
+   --  displayed.
+   procedure Disp_Bit_Suffix (Ptype : Node; Typ : Type_Acc; Off : Uns32) is
+   begin
+      case Typ.Kind is
+         when Type_Vector
+           | Type_Array =>
+            declare
+               Pos : constant Int32 := Int32 (Off / Typ.Arr_El.W);
+            begin
+               Wr (" (");
+               case Typ.Abound.Dir is
+                  when Dir_To =>
+                     Wr_Int32 (Typ.Abound.Right - Pos);
+                  when Dir_Downto =>
+                     Wr_Int32 (Typ.Abound.Right + Pos);
+               end case;
+               Wr (")");
+               Disp_Bit_Suffix (Get_Element_Subtype (Get_Base_Type (Ptype)),
+                                Typ.Arr_El, Off mod Typ.Arr_El.W);
+            end;
+         when Type_Record =>
+            declare
+               Els : constant Node_Flist :=
+                 Get_Elements_Declaration_List (Get_Base_Type (Ptype));
+               El : Node;
+            begin
+               for I in Typ.Rec.E'Range loop
+                  if Off >= Typ.Rec.E (I).Offs.Net_Off
+                    and then Off - Typ.Rec.E (I).Offs.Net_Off
+                    < Typ.Rec.E (I).Typ.W
+                  then
+                     El := Get_Nth_Element (Els, Natural (I - 1));
+                     Wr (".");
+                     Put_Id (Get_Identifier (El));
+                     Disp_Bit_Suffix (Get_Type (El), Typ.Rec.E (I).Typ,
+                                      Off - Typ.Rec.E (I).Offs.Net_Off);
+                     return;
+                  end if;
+               end loop;
+               raise Internal_Error;
+            end;
+         when others =>
+            pragma Assert (Off = 0);
+            null;
+      end case;
+   end Disp_Bit_Suffix;
+
+   --  See Netlists.Disp_Vhdl.Inout_Port_Bit_Hook.
+   function Inout_Port_Bit (Name : Sname; Off : Uns32; Disp : Boolean)
+                           return Boolean
+   is
+      Ptype, Btype : Node;
+      Typ : Type_Acc;
+   begin
+      Get_Port_Type (Name, Ptype, Typ);
+      if Ptype = Null_Node then
+         return False;
+      end if;
+      Btype := Get_Base_Type (Ptype);
+      if Btype = Vhdl.Ieee.Std_Logic_1164.Std_Ulogic_Type
+        or else (Typ.W /= 1
+                   and then
+                   (Btype = Vhdl.Ieee.Std_Logic_1164.Std_Logic_Vector_Type
+                      or else
+                      Btype = Vhdl.Ieee.Std_Logic_1164.Std_Ulogic_Vector_Type))
+        or else Typ.W = 0
+        or else not Is_Std_Logic_Composite (Ptype)
+      then
+         return False;
+      end if;
+      if Disp then
+         Disp_Record_Name (Name);
+         Disp_Bit_Suffix (Ptype, Typ, Off);
+      end if;
+      return True;
+   end Inout_Port_Bit;
+
    procedure Disp_Inout_Port (Desc : Port_Desc) is
    begin
+      if Inout_Port_Bit (Desc.Name, 0, False) then
+         --  The port is assigned bit by bit, but is read through a signal.
+         Disp_Signal (Desc);
+         return;
+      end if;
       if Get_Sname_Kind (Desc.Name) = Sname_User then
          --  A simple name, not a record.
          return;
@@ -100,6 +265,33 @@ package body Synth.Disp_Vhdl is
       Disp_Record_Name (Desc.Name);
       Wr_Line (";");
    end Disp_Inout_Port;
+
+   --  Assign the signals used to read the inout ports.
+   procedure Disp_Inout_Reads (M : Module)
+   is
+      Desc : Port_Desc;
+      Res : Boolean;
+   begin
+      for I in 1 .. Get_Nbr_Inputs (M) loop
+         Desc := Get_Input_Desc (M, I - 1);
+         if Desc.Dir = Port_Inout
+           and then Inout_Port_Bit (Desc.Name, 0, False)
+         then
+            Wr ("  ");
+            Put_Name (Desc.Name, Language_Vhdl);
+            Wr (" <= ");
+            for J in reverse 0 .. Desc.W - 1 loop
+               Res := Inout_Port_Bit (Desc.Name, J, True);
+               pragma Assert (Res);
+               if J /= 0 then
+                  Wr_Line;
+                  Wr ("    & ");
+               end if;
+            end loop;
+            Wr_Line (";");
+         end if;
+      end loop;
+   end Disp_Inout_Reads;
 
    procedure Disp_Ports_As_Signals (M : Module)
    is
@@ -709,6 +901,12 @@ package body Synth.Disp_Vhdl is
       Disp_Vhdl_Submodules (Main);
       Wr_Line;
 
+      if Inst /= null then
+         Main_Entity := Ent;
+         Main_Inst := Inst;
+         Inout_Port_Bit_Hook := Inout_Port_Bit'Access;
+      end if;
+
       --  Rename ports.
       declare
          Name_Wrap : Name_Id;
@@ -719,7 +917,9 @@ package body Synth.Disp_Vhdl is
          Pfx_Wrap := New_Sname_User (Name_Wrap, No_Sname);
          for P of Ports_Desc (Main) loop
             --  INOUT ports are handled specially.
-            if P.Dir /= Port_Inout then
+            if P.Dir /= Port_Inout
+              or else (Inst /= null and then Inout_Port_Bit (P.Name, 0, False))
+            then
                Pfx := P.Name;
                loop
                   N_Pfx := Get_Sname_Prefix (Pfx);
@@ -773,7 +973,11 @@ package body Synth.Disp_Vhdl is
          Port := Get_Chain (Port);
       end loop;
 
+      Disp_Inout_Reads (Main);
+
       Disp_Architecture_Statements (Main);
       Wr_Line ("end rtl;");
+
+      Inout_Port_Bit_Hook := null;
    end Disp_Vhdl_Wrapper;
 end Synth.Disp_Vhdl;

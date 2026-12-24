@@ -312,6 +312,82 @@ package body Netlists.Disp_Vhdl is
       end loop;
    end Disp_Instance_Input_Concat;
 
+   --  Return True if N is an inout port that must be referenced bit by bit.
+   --  In that case display bit OFF if DISP is true.
+   function Inout_Port_Bit (N : Net; Off : Uns32; Disp : Boolean)
+                           return Boolean
+   is
+      Inst : Instance;
+      M : Module;
+      Desc : Port_Desc;
+   begin
+      if Inout_Port_Bit_Hook = null or else N = No_Net then
+         return False;
+      end if;
+      Inst := Get_Net_Parent (N);
+      if not Is_Self_Instance (Inst) then
+         return False;
+      end if;
+      M := Get_Module (Inst);
+      if Get_Output_Idx (N) >= Get_Nbr_Inputs (M) then
+         return False;
+      end if;
+      Desc := Get_Input_Desc (M, Get_Output_Idx (N));
+      return Desc.Dir = Port_Inout
+        and then Inout_Port_Bit_Hook.all (Desc.Name, Off, Disp);
+   end Inout_Port_Bit;
+
+   procedure Disp_Inout_Port_Bit (N : Net; Off : Uns32)
+   is
+      Res : Boolean;
+   begin
+      Res := Inout_Port_Bit (N, Off, True);
+      pragma Assert (Res);
+   end Disp_Inout_Port_Bit;
+
+   --  Display inout port N as an aggregate (which can also be a target).
+   --  Return False (and display nothing) if not needed.
+   function Disp_Inout_Port_Aggregate (N : Net) return Boolean is
+   begin
+      if not Inout_Port_Bit (N, 0, False) then
+         return False;
+      end if;
+      if Get_Width (N) = 1 then
+         Disp_Inout_Port_Bit (N, 0);
+      else
+         Wr ("(");
+         for I in reverse 0 .. Get_Width (N) - 1 loop
+            Disp_Inout_Port_Bit (N, I);
+            if I /= 0 then
+               Wr_Line (",");
+               Wr ("     ");
+            end if;
+         end loop;
+         Wr (")");
+      end if;
+      return True;
+   end Disp_Inout_Port_Aggregate;
+
+   --  Associate inout port INP_NAME of an instance with W bits of N.
+   procedure Disp_Instance_Inout_Bits
+     (Inp_Name : Sname; N : Net; Off : Uns32; W : Width) is
+   begin
+      for I in reverse 0 .. W - 1 loop
+         Wr ("    ");
+         Put_Interface_Name (Inp_Name, Language_Vhdl);
+         if W > 1 then
+            Wr (" (");
+            Wr_Uns32 (I);
+            Wr (")");
+         end if;
+         Wr (" => ");
+         Disp_Inout_Port_Bit (N, Off + I);
+         if I /= 0 then
+            Wr_Line (",");
+         end if;
+      end loop;
+   end Disp_Instance_Inout_Bits;
+
    procedure Disp_Instance_Input_Assoc
      (Inp : Input; Inp_Name : Sname; Is_Inout : Boolean)
    is
@@ -323,6 +399,19 @@ package body Netlists.Disp_Vhdl is
          if Get_Id (Drv_Inst) in Concat_Module_Id then
             Disp_Instance_Input_Concat (Inp_Name, Drv_Inst);
             return;
+         end if;
+         if Is_Inout and then Inp_Name /= No_Sname then
+            if Inout_Port_Bit (Drv, 0, False) then
+               Disp_Instance_Inout_Bits (Inp_Name, Drv, 0, Get_Width (Drv));
+               return;
+            elsif Get_Id (Drv_Inst) = Id_Extract
+              and then Inout_Port_Bit (Get_Input_Net (Drv_Inst, 0), 0, False)
+            then
+               Disp_Instance_Inout_Bits
+                 (Inp_Name, Get_Input_Net (Drv_Inst, 0),
+                  Get_Param_Uns32 (Drv_Inst, 0), Get_Width (Drv));
+               return;
+            end if;
          end if;
       end if;
       Wr ("    ");
@@ -1057,11 +1146,21 @@ package body Netlists.Disp_Vhdl is
             --  Gates inout are special: output 1 must be connected to an
             --  input (with the is_inout flag set) of the module.
             if Get_Input_Net (Inst, 0) /= No_Net then
-               Disp_Template ("  \i1 <= \i0; -- (inout - port)" & NL, Inst);
+               Wr ("  ");
+               if Disp_Inout_Port_Aggregate (Get_Input_Net (Inst, 1)) then
+                  --  Be sure the type of the value is known.
+                  Disp_Template (" <= \fi0; -- (inout - port)" & NL, Inst);
+               else
+                  Disp_Template ("\i1 <= \i0; -- (inout - port)" & NL, Inst);
+               end if;
             end if;
             if Is_Connected (Get_Output (Inst, 0)) then
                --  Disconnected by cleanup.
-               Disp_Template ("  \o0 <= \i1; -- (inout - output)" & NL, Inst);
+               Disp_Template ("  \o0 <= ", Inst);
+               if not Disp_Inout_Port_Aggregate (Get_Input_Net (Inst, 1)) then
+                  Disp_Template ("\i1", Inst);
+               end if;
+               Wr_Line ("; -- (inout - output)");
             end if;
          when Id_Signal =>
             Disp_Template ("  \o0 <= \i0; -- (signal)" & NL, Inst);
