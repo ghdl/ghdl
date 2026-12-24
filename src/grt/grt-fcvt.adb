@@ -475,8 +475,8 @@ package body Grt.Fcvt is
                --  R was extracted from the first word of F.  No more input
                --  bits.
 
-               --  When exactely half in the middle, truncate.
-               Carry := False;
+               --  When exactly half in the middle, round to even.
+               Carry := (M and 1) = 1;
                exit;
             end if;
 
@@ -485,7 +485,6 @@ package body Grt.Fcvt is
                Carry := True;
                exit;
             end if;
-            MSW_Pos := MSW_Pos - 1;
          end loop;
       end if;
 
@@ -551,7 +550,8 @@ package body Grt.Fcvt is
 
       --  Round.
       Bignum_Divstep (F, Div, Dig);
-      if Dig then
+      if Dig and then (F.N /= 0 or else (M and 1) = 1) then
+         --  Above the half, or exactly the half and round to even.
          M := M + 1;
          if M = Shift_Left (1, Precision) then
             M := M / 2;
@@ -880,8 +880,10 @@ package body Grt.Fcvt is
                --  Below small IEEE number, use 0
                T := 0;
             else
-               --  Denormal
-               T := Shift_Right (M, 52 + E + 52 + 1023);
+               --  Denormal.  The exponent is the same as the exponent of the
+               --  smallest normal number.  Round to nearest.
+               T := Shift_Right (M, -(E + 52 + 1023));
+               T := Shift_Right (T + 1, 1);
             end if;
          else
             --  Normal

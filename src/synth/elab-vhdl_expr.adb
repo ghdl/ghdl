@@ -844,6 +844,7 @@ package body Elab.Vhdl_Expr is
          Error_Msg_Elab (Syn_Inst, Attr, "parameter of 'value must be static");
          return No_Valtyp;
       end if;
+      Strip_Const (V);
 
       Res := Value_Attribute (V, Etype, Dtype);
       if Res = No_Valtyp then
