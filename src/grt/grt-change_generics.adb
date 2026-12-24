@@ -47,7 +47,8 @@ package body Grt.Change_Generics is
       Error_Override ("value not in range for generic", Over);
    end Error_Range;
 
-   --  Convert C to E8 values
+   --  Convert C to E8 values (or to the position of a B1 value, which has the
+   --  same representation).
    procedure Ghdl_Value_E8_Char (Res : out Ghdl_E8;
                                  Err : out Boolean;
                                  C : Character;
@@ -166,13 +167,15 @@ package body Grt.Change_Generics is
                            & "override of generic", Over);
          return null;
       end if;
-      --  - Element must be E8 enum.
+      --  - Element must be an enum represented by a byte (B1 or E8).
       if El_Rti.Kind = Ghdl_Rtik_Subtype_Scalar then
          El_Base_Rti := To_Ghdl_Rtin_Subtype_Scalar_Acc (El_Rti).Basetype;
       else
          El_Base_Rti := El_Rti;
       end if;
-      if El_Base_Rti.Kind /= Ghdl_Rtik_Type_E8 then
+      if El_Base_Rti.Kind /= Ghdl_Rtik_Type_E8
+        and then El_Base_Rti.Kind /= Ghdl_Rtik_Type_B1
+      then
          Error_Override ("non enumerated element type not supported for "
                            & "override of generic", Over);
          return null;
