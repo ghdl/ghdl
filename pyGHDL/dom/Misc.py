@@ -46,7 +46,7 @@ from pyGHDL.libghdl import utils
 from pyGHDL.libghdl._types import Iir
 from pyGHDL.libghdl.vhdl import nodes
 from pyGHDL.dom import DOMMixin
-from pyGHDL.dom._Utils import GetDesignatorOfNode, GetDocumentationOfNode, GetIirKindOfNode
+from pyGHDL.dom._Utils import GetDesignatorOfNode, GetDocumentationOfNode, GetIirKindOfNode, GetNameOfNode
 
 
 @export
@@ -111,8 +111,17 @@ class Alias(VHDLModel_Alias, DOMMixin):
         subtypeIndicationNode = nodes.Get_Subtype_Indication(aliasNode)
         if subtypeIndicationNode == nodes.Null_Iir:
             subtype = None
-            # Without a subtype indication, the alias can refer to almost anything nameable.
-            possibleReferences = PossibleReference.PackageMember | PossibleReference.EnumLiteral
+            if (
+                GetIirKindOfNode(nameNode) is nodes.Iir_Kind.Attribute_Name
+                and GetNameOfNode(nameNode).lower() == "converse"
+            ):
+                # 'converse is the only attribute denoting a mode view (VHDL-2019).
+                possibleReferences = PossibleReference.View
+            else:
+                # Without a subtype indication, the alias can refer to almost anything nameable.
+                possibleReferences = (
+                    PossibleReference.PackageMember | PossibleReference.EnumLiteral | PossibleReference.View
+                )
         else:
             subtype = GetSubtypeIndicationFromNode(aliasNode, "alias", aliasName)
             # With a subtype indication, the LRM restricts this to referencing an object.

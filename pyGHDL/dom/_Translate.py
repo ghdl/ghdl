@@ -36,7 +36,7 @@ This module offers helper functions to translate often used IIR substructures to
 
 from __future__ import annotations
 
-from typing import List, Generator, Type, Dict, Union, Optional as Nullable
+from typing import List, Generator, Type, Dict, Tuple, Union, Optional as Nullable
 
 from pyTooling.Decorators import export
 from pyTooling.Warning import WarningCollector
@@ -109,6 +109,7 @@ from pyGHDL.dom.Symbol import (
     RecordElementResolution,
     SubprogramBoxSymbol,
     SubprogramReferenceSymbol,
+    ModeViewSymbol,
 )
 from pyGHDL.dom.Type import (
     IntegerType,
@@ -972,6 +973,53 @@ def GetOptionalExpressionFromNode(node: Iir) -> Nullable[ExpressionUnion]:
     :returns:    The translated expression, or ``None``.
     """
     return None if node == nodes.Null_Iir else GetExpressionFromNode(node)
+
+
+@export
+def GetModeViewIndicationFromNode(
+    interfaceNode: Iir, entity: str, name: str
+) -> Tuple[ModeViewSymbol, bool, Nullable[Symbol]]:
+    """
+    Translates the mode view indication of a port or parameter declared with a mode view (VHDL-2019).
+
+    .. admonition:: Example
+
+       .. code-block:: VHDL
+
+          port (
+            p1 : view MyView;
+            p2 : view MyView of RecordType;
+            p3 : view (MyView) of RecordVector
+          );
+
+    :param interfaceNode: The IIR node of the interface view declaration.
+    :param entity:        The entity kind the mode view indication is extracted from (e.g. :vhdlkw:`port`). Used in
+                          exception messages.
+    :param name:          The entity's name the mode view indication is extracted from. Used in exception messages.
+    :returns:             A 3-tuple of the reference to the mode view, ``True`` for an array mode view indication
+                          (``view (MyView)``) and the subtype indication after :vhdlkw:`of` (``None`` if absent).
+    :raises DOMException: If the mode view indication's kind is not handled.
+    """
+    indicationNode = nodes.Get_Mode_View_Indication(interfaceNode)
+    kind = GetIirKindOfNode(indicationNode)
+    if kind is nodes.Iir_Kind.Record_Mode_View_Indication:
+        isArrayModeView = False
+    elif kind is nodes.Iir_Kind.Array_Mode_View_Indication:
+        isArrayModeView = True
+    else:
+        position = Position.parse(indicationNode)
+        raise DOMException(f"Unknown mode view indication kind '{kind.name}' in {entity} '{name}' at {position}.")
+
+    modeViewNameNode = nodes.Get_Name(indicationNode)
+    modeViewIndication = ModeViewSymbol(modeViewNameNode, GetName(modeViewNameNode))
+
+    subtypeIndicationNode = nodes.Get_Subtype_Indication(indicationNode)
+    if subtypeIndicationNode == nodes.Null_Iir:
+        subtypeIndication = None
+    else:
+        subtypeIndication = GetSubtypeIndicationFromIndicationNode(subtypeIndicationNode, entity, name)
+
+    return modeViewIndication, isArrayModeView, subtypeIndication
 
 
 @export
