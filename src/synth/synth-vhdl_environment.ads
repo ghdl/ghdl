@@ -51,6 +51,8 @@ package Synth.Vhdl_Environment is
    procedure Error_Multiple_Assignments
      (Decl : Decl_Type; First_Off : Uns32; Last_Off : Uns32);
 
+   function Is_Resolved (Decl : Decl_Type) return Boolean;
+
    function Get_Location (Decl : Decl_Type) return Location_Type;
 
    package Env is new Synth.Environment
@@ -62,6 +64,7 @@ package Synth.Vhdl_Environment is
       Partial_Static_To_Net => Partial_Memtyp_To_Net,
       Warning_No_Assignment => Warning_No_Assignment,
       Error_Multiple_Assignments => Error_Multiple_Assignments,
+      Is_Resolved => Is_Resolved,
       Get_Location => Get_Location);
 
    package Debug is new Env.Debug
