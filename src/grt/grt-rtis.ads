@@ -106,6 +106,13 @@ package Grt.Rtis is
    type Ghdl_Rti_Depth is range 0 .. 255;
    for Ghdl_Rti_Depth'Size use 8;
 
+   --  If this flag is set in the depth of a node, the location is not an
+   --  offset (or an address) but the address of a Ghdl_Rti_Path.
+   --  This is needed for the types declared in a package which is itself
+   --  declared in a block, or in a package instance: their location is not
+   --  in the record of a block but in a record within that record.
+   Ghdl_Rti_Depth_Path_Flag : constant Ghdl_Rti_Depth := 128;
+
    type Ghdl_Rti_U8 is mod 2 ** 8;
    for Ghdl_Rti_U8'Size use 8;
 
@@ -144,6 +151,31 @@ package Grt.Rtis is
 
    subtype Ghdl_Rti_Loc is Integer_Address;
    Null_Rti_Loc : constant Ghdl_Rti_Loc := 0;
+
+   --  Maximum number of offsets in a path.
+   Ghdl_Rti_Path_Max : constant := 15;
+
+   type Ghdl_Rti_Path_Offs is
+     array (Ghdl_Index_Type range 0 .. Ghdl_Rti_Path_Max - 1)
+     of Ghdl_Index_Type;
+
+   type Ghdl_Rti_Path is record
+      --  Address of the outermost record, or null if it is the instance of
+      --  a block.
+      Base : Address;
+
+      --  Bits 0-7: number of offsets.
+      --  Bit 8+N: after adding offset N, read the address at that position.
+      Desc : Ghdl_Index_Type;
+
+      --  Offsets, the outermost is the first one.
+      Offs : Ghdl_Rti_Path_Offs;
+   end record;
+   pragma Convention (C, Ghdl_Rti_Path);
+
+   type Ghdl_Rti_Path_Acc is access Ghdl_Rti_Path;
+   function To_Ghdl_Rti_Path_Acc is new Ada.Unchecked_Conversion
+     (Source => Address, Target => Ghdl_Rti_Path_Acc);
 
    type Ghdl_C_String_Array is array (Ghdl_Index_Type) of Ghdl_C_String;
    type Ghdl_C_String_Array_Ptr is access Ghdl_C_String_Array;

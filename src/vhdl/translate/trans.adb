@@ -305,6 +305,39 @@ package body Trans is
          Set_Scope_Via_Field (Child, Field, Inst_Build.Scope);
       end Add_Scope_Field;
 
+      procedure Set_Instance_Scope_Type
+        (Scope : in out Var_Scope_Type; Orig : Var_Scope_Type) is
+      begin
+         Scope.Scope_Type := Orig.Scope_Type;
+      end Set_Instance_Scope_Type;
+
+      function Get_Scope_Link (Scope : Var_Scope_Type) return Scope_Link_Type
+      is
+      begin
+         case Scope.Kind is
+            when Var_Scope_None
+              | Var_Scope_Ptr =>
+               return Link_None;
+            when Var_Scope_Decl =>
+               return Link_Decl;
+            when Var_Scope_Field =>
+               return Link_Field;
+            when Var_Scope_Field_Ptr =>
+               return Link_Field_Ptr;
+         end case;
+      end Get_Scope_Link;
+
+      function Get_Scope_Decl (Scope : Var_Scope_Type) return O_Dnode is
+      begin
+         return Scope.D;
+      end Get_Scope_Decl;
+
+      function Get_Scope_Parent (Scope : Var_Scope_Type) return Var_Scope_Acc
+      is
+      begin
+         return Scope.Up_Link;
+      end Get_Scope_Parent;
+
       function Get_Scope_Field (Child : Var_Scope_Type) return O_Fnode is
       begin
          return Child.Field;
@@ -688,6 +721,11 @@ package body Trans is
          return New_Offsetof (Get_Scope_Type (Var.I_Scope.all),
                               Var.I_Field, Otype);
       end Get_Var_Offset;
+
+      function Get_Var_Scope (Var : Var_Type) return Var_Scope_Acc is
+      begin
+         return Var.I_Scope;
+      end Get_Var_Scope;
 
       function Get_Var_Field (Var : Var_Type) return O_Fnode is
       begin

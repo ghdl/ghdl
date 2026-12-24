@@ -1791,6 +1791,11 @@ package body Trans.Chap2 is
       Pkg_Info : constant Ortho_Info_Acc := Get_Info (Spec);
       Info     : constant Ortho_Info_Acc := Get_Info (Inst);
    begin
+      Set_Instance_Scope_Type
+        (Info.Package_Instance_Spec_Scope, Pkg_Info.Package_Spec_Scope);
+      Set_Instance_Scope_Type
+        (Info.Package_Instance_Body_Scope, Pkg_Info.Package_Body_Scope);
+
       --  Create the info instances.
       Push_Instantiate_Var_Scope
         (Info.Package_Instance_Spec_Scope'Access,
@@ -1983,6 +1988,10 @@ package body Trans.Chap2 is
          Translate_Package_Instantiation_Declaration_Macro (Inst);
       else
          Translate_Package_Instantiation_Declaration_Internal (Inst);
+
+         if Flag_Rti then
+            Rtis.Generate_Package_Instance (Inst);
+         end if;
 
          if not Flag_Elaboration then
             return;

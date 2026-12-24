@@ -536,7 +536,7 @@ package body Grt.Waves is
             N_Ctxt := Ctxt;
          when others =>
             --  Compute the canonical context.
-            if Rti.Max_Depth < Rti.Depth then
+            if Rti.Max_Depth < Rti.Depth mod Ghdl_Rti_Depth_Path_Flag then
                Internal_Error ("grt.waves.find_type");
             end if;
             Depth := Rti.Max_Depth;
