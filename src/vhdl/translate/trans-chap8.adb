@@ -2894,6 +2894,12 @@ package body Trans.Chap8 is
             then
                Chap3.Create_Composite_Subtype (Act_Type, False);
             end if;
+            --  Likewise for the formal of an individual association.
+            if Formal /= Inter
+              and then Get_Kind (Formal) = Iir_Kind_Slice_Name
+            then
+               Chap3.Create_Composite_Subtype (Ftype, False);
+            end if;
 
             --  For out or inout scalar variable, create a field for the
             --  actual value.
@@ -3021,7 +3027,7 @@ package body Trans.Chap8 is
                Call_Assoc_Info := Add_Info (Assoc, Kind_Call_Assoc);
                Call_Assoc_Info.Call_Assoc_Value (Mode_Value) := Create_Var
                  (Create_Var_Identifier (Inter, "__VALP", Num),
-                  Ftype_Info.Ortho_Ptr_Type (Mode_Value));
+                  Get_Info (Ftype).Ortho_Ptr_Type (Mode_Value));
                Num := Num + 1;
             end if;
          end;
