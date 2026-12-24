@@ -1807,7 +1807,11 @@ package body Vhdl.Sem_Assocs is
       --  generic map aspect shall be the name that denotes an instance
       --  of the uninstantiated package named in the formal generic
       --  package declaration [...]
-      if Get_Kind (Actual) /= Iir_Kind_Package_Instantiation_Declaration then
+      --
+      --  Note: a formal generic package also denotes an instance.
+      if Get_Kind (Actual) /= Iir_Kind_Package_Instantiation_Declaration
+        and then Get_Kind (Actual) /= Iir_Kind_Interface_Package_Declaration
+      then
          Error_Msg_Sem
            (+Assoc, "actual of association is not a package instantiation");
          return;
