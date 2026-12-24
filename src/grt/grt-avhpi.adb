@@ -1740,7 +1740,9 @@ package body Grt.Avhpi is
            | VhpiSigDeclK
            | VhpiGenericDeclK
            | VhpiConstDeclK =>
-            return Loc_To_Addr (Obj.Ctxt.Block.Depth,
+            --  Use the depth of the object: a static constant is not in the
+            --  block.
+            return Loc_To_Addr (Obj.Obj.Common.Depth,
                                 Obj.Obj.Loc,
                                 Obj.Ctxt);
          when VhpiIndexedNameK =>
