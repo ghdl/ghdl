@@ -2542,6 +2542,20 @@ package body Synth.Vhdl_Expr is
                      Strip_Const (Base);
                      return Create_Value_Memtyp
                        ((Typ, Base.Val.Mem + Off.Mem_Off));
+                  elsif Base.Val.Kind = Value_Wire
+                    and then Is_Static_Val (Base.Val)
+                  then
+                     --  Part of a variable whose value is known.
+                     declare
+                        Res : Valtyp;
+                     begin
+                        Res := Create_Value_Memory (Typ, Current_Pool);
+                        Copy_Memory
+                          (Res.Val.Mem,
+                           Get_Value_Memtyp (Base).Mem + Off.Mem_Off,
+                           Typ.Sz);
+                        return Res;
+                     end;
                   end if;
                end if;
                return Synth_Read_Memory
