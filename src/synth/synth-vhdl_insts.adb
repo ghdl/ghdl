@@ -40,6 +40,7 @@ with Vhdl.Utils; use Vhdl.Utils;
 with Vhdl.Errors;
 with Vhdl.Evaluation;
 with Vhdl.Ieee.Math_Real;
+with Vhdl.Sem_Inst;
 with Vhdl.Std_Package;
 
 with Elab.Memtype; use Elab.Memtype;
@@ -71,6 +72,32 @@ package body Synth.Vhdl_Insts is
                                     Arch : Node);
 
    function Last_Inst_Index return Uns32;
+
+   --  Return True if entity or architecture UNIT was expanded for an instance.
+   --  In that case, its parent is not a design unit.
+   function Is_Expanded_Unit (Unit : Node) return Boolean
+   is
+      Parent : constant Node := Get_Parent (Unit);
+   begin
+      return Parent = Null_Node
+        or else Get_Kind (Parent) /= Iir_Kind_Design_Unit;
+   end Is_Expanded_Unit;
+
+   --  Return the design unit of entity or architecture UNIT.
+   function Get_Orig_Design_Unit (Unit : Node) return Node is
+   begin
+      if Is_Expanded_Unit (Unit) then
+         return Get_Design_Unit (Vhdl.Sem_Inst.Get_Origin (Unit));
+      else
+         return Get_Design_Unit (Unit);
+      end if;
+   end Get_Orig_Design_Unit;
+
+   --  Return the library of entity or architecture UNIT.
+   function Get_Unit_Library (Unit : Node) return Node is
+   begin
+      return Get_Library (Get_Design_File (Get_Orig_Design_Unit (Unit)));
+   end Get_Unit_Library;
 
    --  Parameters that define an instance.
    type Inst_Params is record
@@ -138,6 +165,16 @@ package body Synth.Vhdl_Insts is
                      return False;
                   end if;
                end;
+            when Iir_Kinds_Interface_Subprogram_Declaration =>
+               --  The entity is expanded for each instance, so this is the
+               --  same instance.
+               null;
+            when Iir_Kind_Interface_Package_Declaration =>
+               if Get_Package_Object (Obj.Syn_Inst, Inter)
+                 /= Get_Package_Object (Params.Syn_Inst, Inter)
+               then
+                  return False;
+               end if;
             -- Other kinds of generics not supported yet.
             when others => Vhdl.Errors.Error_Kind ("inst_object.equal", Inter);
          end case;
@@ -261,7 +298,7 @@ package body Synth.Vhdl_Insts is
       Id_Len : constant Natural := Get_Name_Length (Id);
       Arch_Id_Len : constant Natural := Get_Name_Length (Arch_Id);
       Lib_Id : constant Name_Id := Get_Identifier
-        (Get_Library (Get_Design_File (Get_Design_Unit (Decl))));
+        (Get_Unit_Library (Decl));
       Lib_Id_Len : constant Natural := Get_Name_Length (Lib_Id);
       Str_Len : constant Natural :=
         Id_Len + 2 + Arch_Id_Len + 2 + Lib_Id_Len + 512;
@@ -913,7 +950,7 @@ package body Synth.Vhdl_Insts is
          return True;
       end if;
 
-      Lib := Get_Library (Get_Design_File (Get_Design_Unit (Arch)));
+      Lib := Get_Unit_Library (Arch);
       if Get_Vendor_Library_Flag (Lib) then
          return True;
       end if;
@@ -1700,6 +1737,11 @@ package body Synth.Vhdl_Insts is
       Config : Node)
    is
       Generic_Chain : constant Node := Get_Generic_Chain (Ent);
+      --  Set when ENT was expanded for STMT.  In that case, its interfaces are
+      --  already associated.
+      Is_Expanded : constant Boolean :=
+        Get_Kind (Ent) = Iir_Kind_Entity_Declaration
+        and then Is_Expanded_Unit (Ent);
       Inst_Obj : Inst_Object;
       Inst : Instance;
       Enc : Name_Encoding;
@@ -1713,8 +1755,10 @@ package body Synth.Vhdl_Insts is
       end if;
 
       --  Interning needs access to the actual types of interface types.
-      Set_Interface_Associated
-        (Generic_Chain, Get_Generic_Map_Aspect_Chain (Stmt));
+      if not Is_Expanded then
+         Set_Interface_Associated
+           (Generic_Chain, Get_Generic_Map_Aspect_Chain (Stmt));
+      end if;
 
       --  Search if corresponding module has already been used.
       --  If not create a new module
@@ -1729,7 +1773,9 @@ package body Synth.Vhdl_Insts is
 
       pragma Assert (Is_Expr_Pool_Empty);
 
-      Clear_Interface_Associated (Generic_Chain);
+      if not Is_Expanded then
+         Clear_Interface_Associated (Generic_Chain);
+      end if;
 
       --  Do the instantiation.
       Inst := New_Instance
@@ -2825,8 +2871,10 @@ package body Synth.Vhdl_Insts is
 
       Instance_Tables.Init (Pkgs, 16);
 
-      Synth_Dependencies (Root_Instance, Get_Design_Unit (Entity), Pkgs);
-      Synth_Dependencies (Root_Instance, Get_Design_Unit (Arch), Pkgs);
+      Synth_Dependencies
+        (Root_Instance, Get_Orig_Design_Unit (Entity), Pkgs);
+      Synth_Dependencies
+        (Root_Instance, Get_Orig_Design_Unit (Arch), Pkgs);
 
       Synth_Instance_Design (Syn_Inst, Entity, Arch);
 

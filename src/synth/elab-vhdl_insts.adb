@@ -1217,6 +1217,40 @@ package body Elab.Vhdl_Insts is
       end if;
    end Elab_Instance_Body;
 
+   --  Return True if ENTITY has to be duplicated for each instance.
+   function Need_Macro_Expand (Entity : Node) return Boolean
+   is
+      Inter : Node;
+   begin
+      if not Get_Macro_Expand_Flag (Entity) then
+         return False;
+      end if;
+      if Flag_Macro_Expand_Instance then
+         return True;
+      end if;
+
+      --  Interface subprograms (or interface packages with interface
+      --  subprograms) are always handled by expansion, contrary to interface
+      --  types.
+      Inter := Get_Generic_Chain (Entity);
+      while Inter /= Null_Node loop
+         case Get_Kind (Inter) is
+            when Iir_Kinds_Interface_Subprogram_Declaration =>
+               return True;
+            when Iir_Kind_Interface_Package_Declaration =>
+               if Get_Macro_Expand_Flag
+                 (Get_Uninstantiated_Package_Decl (Inter))
+               then
+                  return True;
+               end if;
+            when others =>
+               null;
+         end case;
+         Inter := Get_Chain (Inter);
+      end loop;
+      return False;
+   end Need_Macro_Expand;
+
    procedure Elab_Direct_Instantiation_Statement
      (Syn_Inst : Synth_Instance_Acc;
       Stmt : Node;
@@ -1229,9 +1263,7 @@ package body Elab.Vhdl_Insts is
       E_Ent : Node;
       E_Arch : Node;
    begin
-      if Flag_Macro_Expand_Instance
-        and then Get_Macro_Expand_Flag (Entity)
-      then
+      if Need_Macro_Expand (Entity) then
          E_Ent := Get_Instantiated_Header (Stmt);
          if E_Ent /= Null_Node
            and then Elab.Vhdl_Annotations.Get_Ann (E_Ent) /= null
@@ -1403,9 +1435,7 @@ package body Elab.Vhdl_Insts is
       Elab_Dependencies (Root_Instance, Get_Design_Unit (Ent));
       Elab_Dependencies (Root_Instance, Get_Design_Unit (Arch));
 
-      if Flag_Macro_Expand_Instance
-        and then Get_Macro_Expand_Flag (Ent)
-      then
+      if Need_Macro_Expand (Ent) then
          E_Ent := Vhdl.Sem_Inst.Instantiate_Entity_Declaration (Ent, Bind);
          E_Arch := Vhdl.Sem_Inst.Instantiate_Architecture
            (Arch, E_Ent, Stmt, Bind);
