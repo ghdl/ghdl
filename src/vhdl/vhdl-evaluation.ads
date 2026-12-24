@@ -178,6 +178,12 @@ package Vhdl.Evaluation is
                                          Choices_Chain : Iir;
                                          Last_Dim : Boolean);
 
+   --  Create an array subtype of BASE_TYPE (a one-dimensional array type),
+   --  whose index subtype is INDEX_TYPE.
+   function Create_Unidim_Array_From_Index
+     (Base_Type : Iir; Index_Type : Iir; Loc : Iir)
+     return Iir_Array_Subtype_Definition;
+
    --  Create an array subtype from LEN and BASE_TYPE, according to rules
    --  of LRM93 7.3.2.2. (which are the same as LRM93 7.2.4).
    function Create_Unidim_Array_By_Length
