@@ -1041,6 +1041,8 @@ package body Trans.Chap1 is
       Interface_List : O_Inter_List;
       Config_Info    : Config_Info_Acc;
    begin
+      Chap9.Check_Not_Macro_Expanded (Get_Entity (Arch), Config);
+
       Config_Info := Add_Info (Config, Kind_Config);
 
       --  Configurator.
@@ -1065,6 +1067,10 @@ package body Trans.Chap1 is
       if Global_Storage = O_Storage_External then
          return;
       end if;
+
+      --  For the default configuration, whose declaration is translated with
+      --  the architecture.
+      Chap9.Check_Not_Macro_Expanded (Get_Entity (Arch), Config);
 
       if Get_Kind (Config) = Iir_Kind_Configuration_Declaration then
          Chap4.Translate_Declaration_Chain (Config);

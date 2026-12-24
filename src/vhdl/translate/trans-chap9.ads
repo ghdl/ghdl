@@ -21,6 +21,14 @@ package Trans.Chap9 is
    procedure Elab_Block_Declarations (Block : Iir; Base_Block : Iir);
    procedure Elab_Block_Statements (Block : Iir; Base_Block : Iir);
 
+   --  Entities and components with interface types, interface subprograms or
+   --  with interface packages containing them are expanded for each instance
+   --  by static elaboration.  There is no code for the unit itself, so it
+   --  cannot be instantiated when design units are separately compiled.
+   --  Report an error at LOC and raise Compilation_Error if this is the case
+   --  for UNIT.
+   procedure Check_Not_Macro_Expanded (Unit : Iir; Loc : Iir);
+
    --  Generate code to instantiate an entity.
    --  ASPECT must be an entity_aspect.
    --  MAPPING must be a node with get_port/generic_map_aspect_list.
