@@ -4608,6 +4608,82 @@ package body Vhdl.Evaluation is
       end;
    end Eval_Compatible_Array_Subtype;
 
+   --  If ATYPE is an one-dimensional array subtype whose length is locally
+   --  static, return the length.  Otherwise return -1.
+   function Get_Static_Vector_Length (Atype : Iir) return Int64
+   is
+      Index : Iir;
+      Len : Uns64;
+   begin
+      if Atype = Null_Iir
+        or else Get_Kind (Atype) /= Iir_Kind_Array_Subtype_Definition
+        or else not Get_Index_Constraint_Flag (Atype)
+        or else Get_Nbr_Elements (Get_Index_Subtype_List (Atype)) /= 1
+      then
+         return -1;
+      end if;
+      Index := Get_Index_Type (Atype, 0);
+      if Get_Type_Staticness (Index) /= Locally then
+         return -1;
+      end if;
+      Len := Eval_Discrete_Type_Length (Index);
+      if Len > 2**32 then
+         --  Do not deal with overflows.
+         return -1;
+      end if;
+      return Int64 (Len);
+   end Get_Static_Vector_Length;
+
+   --  Return the length of EXPR (whose type is an array type) if it is known
+   --  even if the subtype of EXPR isn't.  Return -1 if not known.
+   function Get_Static_Expr_Length (Expr : Iir) return Int64
+   is
+      Imp : Iir;
+      L, R : Int64;
+   begin
+      case Get_Kind (Expr) is
+         when Iir_Kind_Parenthesis_Expression =>
+            return Get_Static_Expr_Length (Get_Expression (Expr));
+         when Iir_Kind_Type_Conversion =>
+            L := Get_Static_Vector_Length (Get_Type (Expr));
+            if L >= 0 then
+               return L;
+            end if;
+            return Get_Static_Expr_Length (Get_Expression (Expr));
+         when Iir_Kind_Concatenation_Operator =>
+            Imp := Get_Implementation (Expr);
+            if Imp = Null_Iir
+              or else Get_Kind (Imp) /= Iir_Kind_Function_Declaration
+            then
+               --  Not resolved (in case of error), or an interface function.
+               return -1;
+            end if;
+            case Get_Implicit_Definition (Imp) is
+               when Iir_Predefined_Array_Array_Concat =>
+                  L := Get_Static_Expr_Length (Get_Left (Expr));
+                  R := Get_Static_Expr_Length (Get_Right (Expr));
+               when Iir_Predefined_Array_Element_Concat =>
+                  L := Get_Static_Expr_Length (Get_Left (Expr));
+                  R := 1;
+               when Iir_Predefined_Element_Array_Concat =>
+                  L := 1;
+                  R := Get_Static_Expr_Length (Get_Right (Expr));
+               when Iir_Predefined_Element_Element_Concat =>
+                  L := 1;
+                  R := 1;
+               when others =>
+                  --  User defined.
+                  return -1;
+            end case;
+            if L < 0 or R < 0 then
+               return -1;
+            end if;
+            return L + R;
+         when others =>
+            return Get_Static_Vector_Length (Get_Type (Expr));
+      end case;
+   end Get_Static_Expr_Length;
+
    --  Return FALSE if literal EXPR is not in SUB_TYPE bounds.
    function Eval_Is_In_Bound
      (Expr : Iir; Sub_Type : Iir; Overflow : Boolean := False) return Boolean
@@ -4693,7 +4769,28 @@ package body Vhdl.Evaluation is
                   return True;
                end if;
 
-               return Eval_Compatible_Array_Subtype (Sub_Type, Val_Type);
+               if not Eval_Compatible_Array_Subtype (Sub_Type, Val_Type) then
+                  return False;
+               end if;
+
+               if Get_Kind (Val) in Iir_Kind_Parenthesis_Expression
+                 | Iir_Kind_Type_Conversion
+                 | Iir_Kind_Concatenation_Operator
+               then
+                  --  The bounds are not part of the subtype, but the length
+                  --  can be known.
+                  declare
+                     Len : constant Int64 := Get_Static_Expr_Length (Val);
+                     Sub_Len : constant Int64 :=
+                       Get_Static_Vector_Length (Sub_Type);
+                  begin
+                     if Len >= 0 and Sub_Len >= 0 and Len /= Sub_Len then
+                        return False;
+                     end if;
+                  end;
+               end if;
+
+               return True;
             end;
 
          when Iir_Kind_Access_Type_Definition
