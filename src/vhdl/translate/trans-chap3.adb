@@ -3573,7 +3573,7 @@ package body Trans.Chap3 is
       else
          Open_Temp;
          Start_If_Stmt (If_Blk, Not_In_Range (Value, Atype));
-         Chap6.Gen_Bound_Error (Loc);
+         Chap6.Gen_Value_Error (Value, Atype, Loc);
          Finish_If_Stmt (If_Blk);
          Close_Temp;
       end if;
@@ -3792,6 +3792,52 @@ package body Trans.Chap3 is
       end case;
    end Check_Match_Cond;
 
+   procedure Gen_Match_Error (L_Type : Iir; R_Type : Iir; Loc : Iir)
+   is
+      --  Return True if ATYPE is an array with one dimension, whose length is
+      --  known.
+      function Is_Static_Vector (Atype : Iir) return Boolean is
+      begin
+         return Get_Kind (Atype) = Iir_Kind_Array_Subtype_Definition
+           and then Get_Nbr_Elements (Get_Index_Subtype_List (Atype)) = 1
+           and then Get_Info (Atype).Type_Mode = Type_Mode_Static_Array;
+      end Is_Static_Vector;
+
+      L_Len, R_Len : Uns64;
+   begin
+      if Is_Static_Vector (L_Type) and then Is_Static_Vector (R_Type) then
+         L_Len := Get_Static_Array_Length (L_Type);
+         R_Len := Get_Static_Array_Length (R_Type);
+         if L_Len /= R_Len then
+            Chap6.Gen_Length_Error
+              (New_Lit (New_Index_Lit (Unsigned_64 (L_Len))),
+               New_Lit (New_Index_Lit (Unsigned_64 (R_Len))),
+               Loc);
+            return;
+         end if;
+      end if;
+      Chap6.Gen_Bound_Error (Loc);
+   end Gen_Match_Error;
+
+   procedure Check_Length_Match (L_Len : O_Enode; R_Len : O_Enode; Loc : Iir)
+   is
+      L_Var, R_Var : O_Dnode;
+      If_Blk : O_If_Block;
+   begin
+      Open_Temp;
+      L_Var := Create_Temp_Init (Ghdl_Index_Type, L_Len);
+      R_Var := Create_Temp_Init (Ghdl_Index_Type, R_Len);
+      Start_If_Stmt (If_Blk,
+                     New_Compare_Op (ON_Neq,
+                                     New_Obj_Value (L_Var),
+                                     New_Obj_Value (R_Var),
+                                     Ghdl_Bool_Type));
+      Chap6.Gen_Length_Error
+        (New_Obj_Value (L_Var), New_Obj_Value (R_Var), Loc);
+      Finish_If_Stmt (If_Blk);
+      Close_Temp;
+   end Check_Length_Match;
+
    procedure Check_Composite_Match (L_Type : Iir;
                                     L_Node : Mnode;
                                     R_Type : Iir;
@@ -3803,7 +3849,7 @@ package body Trans.Chap3 is
             return;
          when False =>
             --  FIXME: emit a warning ?
-            Chap6.Gen_Bound_Error (Loc);
+            Gen_Match_Error (L_Type, R_Type, Loc);
             return;
          when Unknown =>
             Check_Composite_Match_Bounds
@@ -3819,6 +3865,20 @@ package body Trans.Chap3 is
    is
       Res : O_Enode;
    begin
+      if Get_Kind (L_Type) in Iir_Kinds_Array_Type_Definition
+        and then Get_Nbr_Elements (Get_Index_Subtype_List (L_Type)) = 1
+        and then (Types_Match (Get_Element_Subtype (L_Type),
+                               Get_Element_Subtype (R_Type)) = True)
+      then
+         --  Common case: only one length to check.  Display the lengths in
+         --  case of error.
+         Check_Length_Match
+           (M2E (Range_To_Length (Bounds_To_Range (L_Bounds, L_Type, 1))),
+            M2E (Range_To_Length (Bounds_To_Range (R_Bounds, R_Type, 1))),
+            Loc);
+         return;
+      end if;
+
       Res := Check_Match_Cond (L_Type, L_Bounds, R_Type, R_Bounds);
       Chap6.Check_Bound_Error (Res, Loc);
    end Check_Composite_Match_Bounds;

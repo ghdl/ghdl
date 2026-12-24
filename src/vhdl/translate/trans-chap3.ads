@@ -356,6 +356,14 @@ package Trans.Chap3 is
    --  bounds of both objects are needed.
    function Types_Match (L_Type : Iir; R_Type : Iir) return Tri_State_Type;
 
+   --  Generate a bound error because types L_TYPE (the type of the target) and
+   --  R_TYPE (the type of the value) don't match.
+   procedure Gen_Match_Error (L_Type : Iir; R_Type : Iir; Loc : Iir);
+
+   --  Generate code to check that the length of the target (L_LEN) is the
+   --  length of the value (R_LEN).
+   procedure Check_Length_Match (L_Len : O_Enode; R_Len : O_Enode; Loc : Iir);
+
    --  Check bounds of L match bounds of R.
    --  If L_TYPE (resp. R_TYPE) is not a thin composite type, then L_NODE
    --    (resp. R_NODE) are not used (and may be Mnode_Null).

@@ -50,6 +50,8 @@ package body Trans_Link is
            Grt.Lib.Ghdl_Memcpy'Address);
       Def (Trans_Decls.Ghdl_Bound_Check_Failed,
            Grt.Lib.Ghdl_Bound_Check_Failed'Address);
+      Def (Trans_Decls.Ghdl_Length_Check_Failed,
+           Grt.Lib.Ghdl_Length_Check_Failed'Address);
       Def (Trans_Decls.Ghdl_Direction_Check_Failed,
            Grt.Lib.Ghdl_Direction_Check_Failed'Address);
       Def (Trans_Decls.Ghdl_Access_Check_Failed,
@@ -57,9 +59,13 @@ package body Trans_Link is
       if Flags.Flag_Integer_64 then
          Def (Trans_Decls.Ghdl_Integer_Index_Check_Failed,
            Grt.Lib.Ghdl_Integer_64_Index_Check_Failed'Address);
+         Def (Trans_Decls.Ghdl_Integer_Value_Check_Failed,
+              Grt.Lib.Ghdl_Integer_64_Value_Check_Failed'Address);
       else
          Def (Trans_Decls.Ghdl_Integer_Index_Check_Failed,
              Grt.Lib.Ghdl_Integer_32_Index_Check_Failed'Address);
+         Def (Trans_Decls.Ghdl_Integer_Value_Check_Failed,
+              Grt.Lib.Ghdl_Integer_32_Value_Check_Failed'Address);
       end if;
 
       Def (Trans_Decls.Ghdl_Malloc,

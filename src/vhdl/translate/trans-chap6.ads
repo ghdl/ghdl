@@ -54,6 +54,13 @@ package Trans.Chap6 is
 
    procedure Gen_Bound_Error (Loc : Iir);
 
+   --  Likewise, but also display the lengths.
+   procedure Gen_Length_Error
+     (Target_Len : O_Enode; Value_Len : O_Enode; Loc : Iir);
+
+   --  Likewise, but also display VALUE (of type VAL_TYPE), if possible.
+   procedure Gen_Value_Error (Value : O_Dnode; Val_Type : Iir; Loc : Iir);
+
    --  Generate code to emit a program error.
    Prg_Err_Missing_Return   : constant Natural := 1;
    Prg_Err_Block_Configured : constant Natural := 2;

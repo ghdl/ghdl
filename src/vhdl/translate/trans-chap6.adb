@@ -55,6 +55,37 @@ package body Trans.Chap6 is
       New_Procedure_Call (Constr);
    end Gen_Bound_Error;
 
+   procedure Gen_Length_Error
+     (Target_Len : O_Enode; Value_Len : O_Enode; Loc : Iir)
+   is
+      Constr : O_Assoc_List;
+   begin
+      Start_Association (Constr, Ghdl_Length_Check_Failed);
+      Assoc_Filename_Line (Constr, Loc);
+      New_Association (Constr, Target_Len);
+      New_Association (Constr, Value_Len);
+      New_Procedure_Call (Constr);
+   end Gen_Length_Error;
+
+   procedure Gen_Value_Error (Value : O_Dnode; Val_Type : Iir; Loc : Iir)
+   is
+      Constr : O_Assoc_List;
+   begin
+      if Get_Kind (Get_Base_Type (Val_Type)) /= Iir_Kind_Integer_Type_Definition
+        or else Get_Info (Val_Type).Type_Mode /= Type_Mode_I32
+        or else Ghdl_Integer_Value_Check_Failed = O_Dnode_Null
+      then
+         Gen_Bound_Error (Loc);
+         return;
+      end if;
+
+      Start_Association (Constr, Ghdl_Integer_Value_Check_Failed);
+      Assoc_Filename_Line (Constr, Loc);
+      New_Association
+        (Constr, New_Convert_Ov (New_Obj_Value (Value), Std_Integer_Otype));
+      New_Procedure_Call (Constr);
+   end Gen_Value_Error;
+
    procedure Gen_Direction_Error (Loc : Iir)
    is
       Constr : O_Assoc_List;

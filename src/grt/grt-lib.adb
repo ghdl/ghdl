@@ -218,6 +218,55 @@ package body Grt.Lib is
       Error_E_Call_Stack (Bt);
    end Ghdl_Bound_Check_Failed;
 
+   procedure Ghdl_Length_Check_Failed (Filename : Ghdl_C_String;
+                                       Line : Ghdl_I32;
+                                       Target_Len : Ghdl_Index_Type;
+                                       Value_Len : Ghdl_Index_Type)
+   is
+      Bt : Backtrace_Addrs;
+   begin
+      Save_Backtrace (Bt, 1);
+      Error_S ("bound check failure (length is ");
+      Diag_C (Ghdl_I64 (Value_Len));
+      Diag_C (" instead of ");
+      Diag_C (Ghdl_I64 (Target_Len));
+      Diag_C (") at ");
+      Diag_C (Filename);
+      Diag_C (":");
+      Diag_C (Line);
+      Error_E_Call_Stack (Bt);
+   end Ghdl_Length_Check_Failed;
+
+   procedure Ghdl_Integer_32_Value_Check_Failed
+     (Filename : Ghdl_C_String; Line : Ghdl_I32; Val : Std_Integer_32)
+   is
+      Bt : Backtrace_Addrs;
+   begin
+      Save_Backtrace (Bt, 1);
+      Error_S ("bound check failure (value is ");
+      Diag_C (Val);
+      Diag_C (") at ");
+      Diag_C (Filename);
+      Diag_C (":");
+      Diag_C (Line);
+      Error_E_Call_Stack (Bt);
+   end Ghdl_Integer_32_Value_Check_Failed;
+
+   procedure Ghdl_Integer_64_Value_Check_Failed
+     (Filename : Ghdl_C_String; Line : Ghdl_I32; Val : Std_Integer_64)
+   is
+      Bt : Backtrace_Addrs;
+   begin
+      Save_Backtrace (Bt, 1);
+      Error_S ("bound check failure (value is ");
+      Diag_C (Val);
+      Diag_C (") at ");
+      Diag_C (Filename);
+      Diag_C (":");
+      Diag_C (Line);
+      Error_E_Call_Stack (Bt);
+   end Ghdl_Integer_64_Value_Check_Failed;
+
    procedure Ghdl_Direction_Check_Failed (Filename : Ghdl_C_String;
                                           Line: Ghdl_I32)
    is

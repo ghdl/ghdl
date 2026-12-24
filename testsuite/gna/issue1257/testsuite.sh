@@ -2,19 +2,31 @@
 
 . ../../testenv.sh
 
-analyze_failure -Werror=runtime-error repro1.vhdl
+export GHDL_STD_FLAGS=--std=08
 
-analyze repro2.vhdl
-elab_simulate_failure repro2 2>&1 | tee repro2.err
-grep "1 downto 0" repro2.err
+# Usage: check N MESSAGE
+check ()
+{
+  elab_simulate_failure bounds -gn=$1 2>&1 | tee bounds.log
+  if ! grep -q -F "bound check failure ($2) at bounds.vhdl:$3" bounds.log; then
+    echo "incorrect message for $1"
+    exit 1
+  fi
+}
 
-analyze repro3.vhdl
-elab_simulate_failure repro3 2>&1 | tee repro3.err
-grep "1 downto 0" repro3.err
+analyze bounds.vhdl
 
-GHDL_STD_FLAGS=--std=08
-analyze direction_mismatch.vhd  tb_direction_mismatch.vhd
-elab_simulate_failure  tb_direction_mismatch
+elab_simulate bounds -gn=2
+
+check 1 "length is 3 instead of 2" 23
+check 3 "length is 5 instead of 4" 27
+check 4 "length is 6 instead of 2" 29
+check 5 "length is 7 instead of 8" 31
+check 6 "value is 300" 33
+check 7 "value is -5" 35
+check 8 "value is 308" 37
+
+rm -f bounds.log
 clean
 
 echo "Test successful"
