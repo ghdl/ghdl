@@ -1060,10 +1060,38 @@ package body Trans.Chap7 is
    is
       Success_Label : O_Snode;
       Failure_Label : O_Snode;
+      Res_Len : O_Enode;
    begin
       --  If ATYPE is a parent type of EXPR_TYPE, then all the constrained
       --  are inherited and there is nothing to check.
       if Is_A_Derived_Type (Expr_Type, Res_Type) then
+         return;
+      end if;
+
+      if not Do_Copy
+        and then Get_Kind (Res_Type) = Iir_Kind_Array_Subtype_Definition
+        and then Get_Index_Constraint_Flag (Res_Type)
+        and then Get_Nbr_Elements (Get_Index_Subtype_List (Res_Type)) = 1
+        and then (Get_Kind (Get_Element_Subtype (Res_Type))
+                    not in Iir_Kinds_Composite_Type_Definition)
+      then
+         --  Common case: only one length to check.  Display the lengths in
+         --  case of error.
+         if Res_Bnd = Mnode_Null then
+            Res_Len := New_Lit
+              (New_Index_Lit
+                 (Unsigned_64
+                    (Eval_Discrete_Type_Length (Get_Index_Type
+                                                  (Res_Type, 0)))));
+         else
+            Res_Len := M2E (Chap3.Range_To_Length
+                              (Chap3.Bounds_To_Range (Res_Bnd, Res_Type, 1)));
+         end if;
+         Chap3.Check_Length_Match
+           (Res_Len,
+            M2E (Chap3.Range_To_Length
+                   (Chap3.Bounds_To_Range (Bnd, Expr_Type, 1))),
+            Loc);
          return;
       end if;
 
@@ -1256,7 +1284,7 @@ package body Trans.Chap7 is
                         --  FIXME: generate a bound error ?
                         --  Even if this is caught at compile-time,
                         --  the code is not required to run.
-                        Chap6.Gen_Bound_Error (Loc);
+                        Chap3.Gen_Match_Error (Res_Type, Expr_Type, Loc);
                      end if;
                      --  Convert.  For subtypes of arrays with
                      --  unbounded elements, the subtype can be the
@@ -5406,7 +5434,23 @@ package body Trans.Chap7 is
          when Iir_Kind_Simple_Name
             | Iir_Kind_Character_Literal
             | Iir_Kind_Selected_Name =>
-            return Translate_Expression (Get_Named_Entity (Expr), Rtype);
+            declare
+               Ent : constant Iir := Get_Named_Entity (Expr);
+            begin
+               if Res_Type /= Null_Iir
+                 and then (Get_Kind (Res_Type)
+                             in Iir_Kinds_Composite_Type_Definition)
+                 and then Get_Kind (Ent) in Iir_Kinds_Object_Declaration
+                 and then Get_Type (Ent) /= Res_Type
+               then
+                  --  Do the conversion with the location of the name (and not
+                  --  the location of the declaration) for the errors.
+                  Expr_Type := Get_Type (Ent);
+                  Res := Translate_Expression (Ent, Expr_Type);
+               else
+                  return Translate_Expression (Ent, Rtype);
+               end if;
+            end;
 
          when Iir_Kind_Psl_Endpoint_Declaration =>
             declare

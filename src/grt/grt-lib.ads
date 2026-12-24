@@ -62,6 +62,17 @@ package Grt.Lib is
    --  Bound / Direction error.
    procedure Ghdl_Bound_Check_Failed (Filename : Ghdl_C_String;
                                       Line: Ghdl_I32);
+   --  Likewise, but also display the length of the target (or of the formal)
+   --  and the length of the value.
+   procedure Ghdl_Length_Check_Failed (Filename : Ghdl_C_String;
+                                       Line : Ghdl_I32;
+                                       Target_Len : Ghdl_Index_Type;
+                                       Value_Len : Ghdl_Index_Type);
+   --  Likewise, but also display the value that is out of range.
+   procedure Ghdl_Integer_32_Value_Check_Failed
+     (Filename : Ghdl_C_String; Line : Ghdl_I32; Val : Std_Integer_32);
+   procedure Ghdl_Integer_64_Value_Check_Failed
+     (Filename : Ghdl_C_String; Line : Ghdl_I32; Val : Std_Integer_64);
    procedure Ghdl_Direction_Check_Failed (Filename : Ghdl_C_String;
                                           Line: Ghdl_I32);
    procedure Ghdl_Access_Check_Failed;
@@ -152,6 +163,12 @@ private
 
    pragma Export (C, Ghdl_Bound_Check_Failed,
                   "__ghdl_bound_check_failed");
+   pragma Export (C, Ghdl_Length_Check_Failed,
+                  "__ghdl_length_check_failed");
+   pragma Export (C, Ghdl_Integer_32_Value_Check_Failed,
+                  "__ghdl_integer_32_value_check_failed");
+   pragma Export (C, Ghdl_Integer_64_Value_Check_Failed,
+                  "__ghdl_integer_64_value_check_failed");
    pragma Export (C, Ghdl_Direction_Check_Failed,
                   "__ghdl_direction_check_failed");
    pragma Export (C, Ghdl_Integer_32_Index_Check_Failed,
