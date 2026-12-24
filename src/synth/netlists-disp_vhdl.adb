@@ -1717,6 +1717,69 @@ package body Netlists.Disp_Vhdl is
       end if;
    end Disp_Attribute_Decl_Maybe;
 
+   --  Return the names of the attributes declared by Disp_Entity.  There can
+   --  be duplicates.
+   function Get_Entity_Attributes (M : Module) return Name_Id_Array
+   is
+      --  Number of attributes in the chain ATTRS.
+      function Count (Attrs : Attribute) return Natural
+      is
+         Attr : Attribute;
+         Res : Natural;
+      begin
+         Res := 0;
+         Attr := Attrs;
+         while Attr /= No_Attribute loop
+            Res := Res + 1;
+            Attr := Get_Attribute_Next (Attr);
+         end loop;
+         return Res;
+      end Count;
+
+      Self : constant Instance := Get_Self_Instance (M);
+      Nbr : Natural;
+   begin
+      Nbr := 0;
+      for I in 1 .. Get_Nbr_Inputs (M) loop
+         Nbr := Nbr + Count (Get_Input_Port_First_Attribute (M, I - 1));
+      end loop;
+      for I in 1 .. Get_Nbr_Outputs (M) loop
+         Nbr := Nbr + Count (Get_Output_Port_First_Attribute (M, I - 1));
+      end loop;
+      if Has_Instance_Attribute (Self) then
+         Nbr := Nbr + Count (Get_Instance_First_Attribute (Self));
+      end if;
+
+      declare
+         Res : Name_Id_Array (1 .. Nbr);
+         Last : Natural := 0;
+
+         procedure Add (Attrs : Attribute)
+         is
+            Attr : Attribute;
+         begin
+            Attr := Attrs;
+            while Attr /= No_Attribute loop
+               Last := Last + 1;
+               Res (Last) := Get_Attribute_Name (Attr);
+               Attr := Get_Attribute_Next (Attr);
+            end loop;
+         end Add;
+      begin
+         for I in 1 .. Get_Nbr_Inputs (M) loop
+            Add (Get_Input_Port_First_Attribute (M, I - 1));
+         end loop;
+         for I in 1 .. Get_Nbr_Outputs (M) loop
+            Add (Get_Output_Port_First_Attribute (M, I - 1));
+         end loop;
+         if Has_Instance_Attribute (Self) then
+            Add (Get_Instance_First_Attribute (Self));
+         end if;
+         pragma Assert (Last = Nbr);
+         return Res;
+      end;
+   end Get_Entity_Attributes;
+
    procedure Disp_Shift_Definition (Arith : Boolean; Right : Boolean)
    is
       Name : String (1 .. 3);
@@ -1806,7 +1869,8 @@ package body Netlists.Disp_Vhdl is
       Wr_Line (";");
    end Disp_Signal;
 
-   procedure Disp_Architecture_Declarations (M : Module)
+   procedure Disp_Architecture_Declarations
+     (M : Module; Ent_Attrs : Name_Id_Array)
    is
       Attr_Map, Comp_Map : Name_Id_Set.Instance;
       Imod : Module;
@@ -1815,6 +1879,14 @@ package body Netlists.Disp_Vhdl is
       Has_Lsl, Has_Lsr, Has_Asr : Boolean;
    begin
       Name_Id_Set.Init (Attr_Map);
+      for I in Ent_Attrs'Range loop
+         declare
+            Idx : Name_Id_Set.Index_Type;
+         begin
+            Name_Id_Set.Get_Index (Attr_Map, Ent_Attrs (I), Idx);
+            Name_Id_Set.Set_Value (Attr_Map, Idx, True);
+         end;
+      end loop;
       Name_Id_Set.Init (Comp_Map);
 
       Has_Lsl := False;
@@ -2018,7 +2090,7 @@ package body Netlists.Disp_Vhdl is
       --  * generate one signal per net
       --  * generate instances
 
-      Disp_Architecture_Declarations (M);
+      Disp_Architecture_Declarations (M, Get_Entity_Attributes (M));
 
       Wr_Line ("begin");
 
