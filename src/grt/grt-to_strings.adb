@@ -424,14 +424,70 @@ package body Grt.To_Strings is
                        Len : Ghdl_Index_Type;
                        Init_Pos : Ghdl_Index_Type) return Value_F64_Result
    is
+      use Grt.Fcvt;
+
+      --  Upper bound of exponents, large enough for any non-zero and finite
+      --  value.
+      Max_Exp : constant := 100_000;
+
+      --  Approximation of the base-2 logarithm.
+      type Log2_Array is array (2 .. 16) of Ghdl_F64;
+      Log2 : constant Log2_Array :=
+        (1.0, 1.58497, 2.0, 2.32193, 2.58497, 2.80736, 3.0, 3.16993,
+         3.32193, 3.45944, 3.58497, 3.70044, 3.80736, 3.90690, 4.0);
+
       Pos     : Ghdl_Index_Type := Init_Pos;
       C       : Character;
       Is_Negative, Is_Neg_Exp : Boolean := False;
-      Base    : Ghdl_F64;
-      Intg    : Ghdl_I32;
-      Val, Df : Ghdl_F64;
+      Base    : Natural;
+      Intg    : Natural;
+      Digit   : Natural;
       Sep     : Character;
-      FrcExp  : Ghdl_F64;
+
+      --  The value is Mant * Base**Exp.
+      --  Only the first digits are used: there are enough of them so that the
+      --  result is correct, and the size of a bignum is limited.
+      Mant       : Bignum;
+      Exp        : Integer;
+      Nbr_Digits : Natural;
+      Max_Digits : Natural;
+      --  True if a non-zero digit was discarded.
+      Is_Inexact : Boolean;
+
+      Mag : Ghdl_F64;
+
+      --  Append a digit to the value.
+      procedure Add_Digit (D : Natural; Is_Frac : Boolean) is
+      begin
+         if Nbr_Digits = 0 and then D = 0 then
+            --  Skip leading 0.
+            null;
+         elsif Nbr_Digits < Max_Digits then
+            Bignum_Mul_Int (Mant, Base, D);
+            Nbr_Digits := Nbr_Digits + 1;
+         else
+            --  Not significant, but may break a tie.
+            Is_Inexact := Is_Inexact or D /= 0;
+            if not Is_Frac and then Exp < Max_Exp then
+               Exp := Exp + 1;
+            end if;
+            return;
+         end if;
+         if Is_Frac and then Exp > -Max_Exp then
+            Exp := Exp - 1;
+         end if;
+      end Add_Digit;
+
+      procedure Set_Base (B : Natural) is
+      begin
+         Base := B;
+         --  About 96 bits.
+         Max_Digits := Natural (96.0 / Log2 (B));
+         Bignum_Int (Mant, 0);
+         Nbr_Digits := 0;
+         Is_Inexact := False;
+         Exp := 0;
+      end Set_Base;
    begin
       C := S (Pos);
       if C = '-' then
@@ -446,28 +502,29 @@ package body Grt.To_Strings is
       end if;
 
       -- Read Integer-or-Base part (may be optional)
+      Set_Base (10);
       Intg := 0;
       while Pos < Len loop
          C := S (Pos);
          if C in '0' .. '9' then
-            Intg := Intg * 10 + Character'Pos (C) - Character'Pos ('0');
+            Digit := Character'Pos (C) - Character'Pos ('0');
+            Add_Digit (Digit, False);
+            --  Only used for the base.
+            if Intg <= 16 then
+               Intg := Intg * 10 + Digit;
+            end if;
          elsif C /= '_' then
             exit;
          end if;
          Pos := Pos + 1;
       end loop;
 
-      if Pos = Len then
-         return (Status => Value_Ok, Val => Ghdl_F64 (Intg));
-      end if;
-
       -- Special case: base was specified
-      if C = '#' or C = ':' then
+      if Pos < Len and then (C = '#' or C = ':') then
          if Intg < 2 or Intg > 16 then
             return (Status => Value_Err_Bad_Base, Pos => Pos);
          end if;
-         Base := Ghdl_F64 (Intg);
-         Val  := 0.0;
+         Set_Base (Intg);
          Sep  := C;
          Pos  := Pos + 1;
          if Pos >= Len then
@@ -479,19 +536,21 @@ package body Grt.To_Strings is
             C := S (Pos);
             case C is
                when '0' .. '9' =>
-                  Df := Ghdl_F64 (Character'Pos (C) - Character'Pos('0') );
+                  Digit := Character'Pos (C) - Character'Pos ('0');
                when 'A' .. 'F' =>
-                  Df := Ghdl_F64 (Character'Pos (C) - Character'Pos('A') + 10);
+                  Digit := Character'Pos (C) - Character'Pos ('A') + 10;
                when 'a' .. 'f' =>
-                  Df := Ghdl_F64 (Character'Pos (C) - Character'Pos('a') + 10);
+                  Digit := Character'Pos (C) - Character'Pos ('a') + 10;
+               when '_' =>
+                  null;
                when others =>
                   exit;
             end case;
             if C /= '_' then
-               if Df >= Base then
+               if Digit >= Base then
                   return (Status => Value_Err_Bad_Digit, Pos => Pos);
                end if;
-               Val := Val * Base + Df;
+               Add_Digit (Digit, False);
             end if;
             Pos := Pos + 1;
          end loop;
@@ -499,35 +558,33 @@ package body Grt.To_Strings is
             return (Status => Value_Err_Bad_End_Sign, Pos => Pos);
          end if;
       else
-         Base := 10.0;
          Sep  := ' ';
-         Val  := Ghdl_F64 (Intg);
       end if;
 
       -- Handle the Fractional part
-      if C = '.' then
+      if Pos < Len and then C = '.' then
          Pos := Pos + 1;
-         FrcExp := 1.0;
          while Pos < Len loop
             C := S (Pos);
             case C is
                when '0' .. '9' =>
-                  Df := Ghdl_F64 (Character'Pos (C) - Character'Pos('0'));
+                  Digit := Character'Pos (C) - Character'Pos ('0');
                when 'A' .. 'F' =>
                   exit when Sep = ' ';
-                  Df := Ghdl_F64 (Character'Pos (C) - Character'Pos('A') + 10);
+                  Digit := Character'Pos (C) - Character'Pos ('A') + 10;
                when 'a' .. 'f' =>
                   exit when Sep = ' ';
-                  Df := Ghdl_F64 (Character'Pos (C) - Character'Pos('a') + 10);
+                  Digit := Character'Pos (C) - Character'Pos ('a') + 10;
+               when '_' =>
+                  null;
                when others =>
                   exit;
             end case;
             if C /= '_' then
-               FrcExp := FrcExp / Base;
-               if Df > Base then
+               if Digit >= Base then
                   return (Status => Value_Err_Bad_Digit, Pos => Pos);
                end if;
-               Val := Val + Df * FrcExp;
+               Add_Digit (Digit, True);
             end if;
             Pos := Pos + 1;
          end loop;
@@ -560,27 +617,26 @@ package body Grt.To_Strings is
             while Pos < Len loop
                C := S (Pos);
                if C in '0' .. '9' then
-                  Intg := Intg * 10 + Character'Pos (C) - Character'Pos ('0');
+                  if Intg < Max_Exp then
+                     Intg := Intg * 10
+                       + Character'Pos (C) - Character'Pos ('0');
+                  end if;
                else
                   exit;
                end if;
                Pos := Pos + 1;
             end loop;
-            -- This Exponentiation method is sub-optimal,
-            -- but it does not depend on any library
-            FrcExp := 1.0;
+
+            --  LRM93 13.4.2 Based literals
+            --  An exponent in a based literal indicates the power of the base
+            --  by which the value of the based literal without the exponent
+            --  is to be multiplied to obtain the value of the based literal
+            --  with the exponent.
             if Is_Neg_Exp then
-               while Intg > 0 loop
-                  FrcExp := FrcExp / 10.0;
-                  Intg := Intg - 1;
-               end loop;
+               Exp := Exp - Intg;
             else
-               while Intg > 0 loop
-                  FrcExp := FrcExp * 10.0;
-                  Intg := Intg - 1;
-               end loop;
+               Exp := Exp + Intg;
             end if;
-            Val := Val * FrcExp;
          end if;
       end if;
 
@@ -588,11 +644,27 @@ package body Grt.To_Strings is
          return (Status => Value_Err_Trailing_Chars, Pos => Pos);
       end if;
 
-      if Is_Negative then
-         Val := -Val;
+      if Is_Inexact then
+         Bignum_Mul_Int (Mant, Base, 1);
+         Nbr_Digits := Nbr_Digits + 1;
+         Exp := Exp - 1;
       end if;
 
-      return (Status => Value_Ok, Val => Val);
+      --  The value is less than 2**Mag.  Handle very small and very large
+      --  values, as they would not fit in a bignum.
+      Mag := Ghdl_F64 (Nbr_Digits + Exp) * Log2 (Base);
+      if Nbr_Digits = 0 or else Mag < -1077.0 then
+         Bignum_Int (Mant, 0);
+         Exp := 0;
+      elsif Mag > 1030.0 then
+         --  Infinite.
+         Bignum_Int (Mant, 1);
+         Base := 2;
+         Exp := 1024;
+      end if;
+
+      return (Status => Value_Ok,
+              Val => To_Float_64 (Is_Negative, Mant, Base, Exp));
    end Value_F64;
 
    --  Increase POS to skip leading whitespace characters, decrease LEN to
