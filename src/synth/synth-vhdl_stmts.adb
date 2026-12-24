@@ -3289,7 +3289,13 @@ package body Synth.Vhdl_Stmts is
                                  Expr : Node) return Valtyp
    is
       Imp  : constant Node := Get_Implementation (Expr);
-      Inter_Chain : constant Node := Get_Interface_Declaration_Chain (Imp);
+
+      --  Use the interfaces corresponding to the body, see
+      --  Synth_Subprogram_Call.
+      Bod : constant Node := Vhdl.Sem_Inst.Get_Subprogram_Body_Origin (Imp);
+      Imp2 : constant Node := Get_Subprogram_Specification (Bod);
+      Inter_Chain : constant Node := Get_Interface_Declaration_Chain (Imp2);
+
       Init : Association_Iterator_Init;
    begin
       Init := Association_Iterator_Build (Inter_Chain, Left_Expr, Right_Expr);
