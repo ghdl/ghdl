@@ -600,6 +600,9 @@ package body Symbolizer is
                Next_Addr := Next_Addr + Storage_Offset (Ext_Len);
                case Ext_Opc is
                   when DW_LNE_End_Sequence =>
+                     --  The address of the end is not set, so consider that
+                     --  the last row covers the remaining of the unit.
+                     Pc := To_Address (Integer_Address'Last);
                      New_Row := True;
                   when DW_LNE_Set_Address =>
                      Read_Addr (Addr, Pc);
@@ -642,7 +645,10 @@ package body Symbolizer is
 
             if New_Row then
                New_Row := False;
-               if Pc_Addr >= Prev_Pc and then Pc_Addr < Pc then
+               if Prev_Line /= 0
+                 and then Pc_Addr >= Prev_Pc
+                 and then Pc_Addr < Pc
+               then
                   Res.Line := Natural (Prev_Line);
 
                   --  Search for filename.

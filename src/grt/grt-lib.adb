@@ -195,6 +195,16 @@ package body Grt.Lib is
       Error_E;
    end Ghdl_Program_Error;
 
+   --  Report an error in a function called by the user code.
+   procedure Error_Backtrace (Msg : String)
+   is
+      Bt : Backtrace_Addrs;
+   begin
+      Save_Backtrace (Bt, 2);
+      Error_S (Msg);
+      Error_E_Call_Stack (Bt);
+   end Error_Backtrace;
+
    procedure Ghdl_Bound_Check_Failed (Filename : Ghdl_C_String;
                                       Line: Ghdl_I32)
    is
@@ -301,7 +311,7 @@ package body Grt.Lib is
    begin
       Grt.Arith.Exp_I32 (V, Ghdl_I64 (E), Res, Ovf);
       if Ovf then
-         Error ("overflow in exponentiation");
+         Error_Backtrace ("overflow in exponentiation");
       end if;
       return Res;
    end Ghdl_I32_Exp_32;
@@ -313,7 +323,7 @@ package body Grt.Lib is
    begin
       Grt.Arith.Exp_I32 (V, Ghdl_I64 (E), Res, Ovf);
       if Ovf then
-         Error ("overflow in exponentiation");
+         Error_Backtrace ("overflow in exponentiation");
       end if;
       return Res;
    end Ghdl_I32_Exp_64;
@@ -325,7 +335,7 @@ package body Grt.Lib is
    begin
       Grt.Arith.Exp_I64 (V, Ghdl_I64 (E), Res, Ovf);
       if Ovf then
-         Error ("overflow in exponentiation");
+         Error_Backtrace ("overflow in exponentiation");
       end if;
       return Res;
    end Ghdl_I64_Exp_32;
@@ -337,7 +347,7 @@ package body Grt.Lib is
    begin
       Grt.Arith.Exp_I64 (V, Ghdl_I64 (E), Res, Ovf);
       if Ovf then
-         Error ("overflow in exponentiation");
+         Error_Backtrace ("overflow in exponentiation");
       end if;
       return Res;
    end Ghdl_I64_Exp_64;
@@ -347,9 +357,9 @@ package body Grt.Lib is
       pragma Suppress (Overflow_Check);
    begin
       if R = 0 then
-         Error ("division by 0");
+         Error_Backtrace ("division by 0");
       elsif R = -1 and L = Ghdl_I32'First then
-         Error ("overflow in division");
+         Error_Backtrace ("overflow in division");
       end if;
       return L / R;
    end Ghdl_I32_Div;
@@ -359,9 +369,9 @@ package body Grt.Lib is
       pragma Suppress (Overflow_Check);
    begin
       if R = 0 then
-         Error ("division by 0");
+         Error_Backtrace ("division by 0");
       elsif R = -1 and L = Ghdl_I64'First then
-         Error ("overflow in division");
+         Error_Backtrace ("overflow in division");
       end if;
       return L / R;
    end Ghdl_I64_Div;
@@ -371,7 +381,7 @@ package body Grt.Lib is
       pragma Suppress (Overflow_Check);
    begin
       if R = 0 then
-         Error ("division by 0");
+         Error_Backtrace ("division by 0");
       end if;
       return L mod R;
    end Ghdl_I32_Mod;
@@ -381,7 +391,7 @@ package body Grt.Lib is
       pragma Suppress (Overflow_Check);
    begin
       if R = 0 then
-         Error ("division by 0");
+         Error_Backtrace ("division by 0");
       end if;
       return L mod R;
    end Ghdl_I64_Mod;
@@ -463,7 +473,7 @@ package body Grt.Lib is
             P := P * P;
          end loop;
          if Res = 0.0 then
-            Error ("division per 0.0");
+            Error_Backtrace ("division per 0.0");
             return 0.0;
          end if;
          return 1.0 / Res;
