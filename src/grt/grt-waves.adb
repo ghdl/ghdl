@@ -34,6 +34,7 @@ with Grt.Errors; use Grt.Errors;
 with Grt.Astdio; use Grt.Astdio;
 with Grt.Callbacks; use Grt.Callbacks;
 with Grt.Hooks; use Grt.Hooks;
+with Grt.Options;
 with Grt.Table;
 with Grt.Avls; use Grt.Avls;
 with Grt.Rtis; use Grt.Rtis;
@@ -1694,6 +1695,22 @@ package body Grt.Waves is
       Write_Value (Sig.Value_Ptr, Sig.Mode);
    end Write_Signal_Value;
 
+   --  Convert time (or time difference) T for the output file.
+   --  The unit is always the fs, whatever the time resolution is.
+   function To_Fs (T : Std_Time) return Ghdl_I64
+   is
+      Res : Ghdl_I64;
+   begin
+      Res := Ghdl_I64 (T);
+      for I in Options.Time_Resolution_Scale + 1 .. 5 loop
+         if Res > Ghdl_I64'Last / 1000 then
+            return Ghdl_I64'Last;
+         end if;
+         Res := Res * 1000;
+      end loop;
+      return Res;
+   end To_Fs;
+
    procedure Write_Snapshot is
    begin
       Wave_Section ("SNP" & NUL);
@@ -1701,7 +1718,7 @@ package body Grt.Waves is
       Wave_Put_Byte (0);
       Wave_Put_Byte (0);
       Wave_Put_Byte (0);
-      Wave_Put_I64 (Ghdl_I64 (Current_Time));
+      Wave_Put_I64 (To_Fs (Current_Time));
 
       for I in Dump_Table.First .. Dump_Table.Last loop
          Write_Signal_Value (Dump_Table.Table (I));
@@ -1811,11 +1828,11 @@ package body Grt.Waves is
    begin
       if not In_Cyc then
          Wave_Section ("CYC" & NUL);
-         Wave_Put_I64 (Ghdl_I64 (Current_Time));
+         Wave_Put_I64 (To_Fs (Current_Time));
          In_Cyc := True;
       else
          Diff := Current_Time - Wave_Time;
-         Wave_Put_LSLEB128 (Ghdl_I64 (Diff));
+         Wave_Put_LSLEB128 (To_Fs (Diff));
       end if;
       Wave_Time := Current_Time;
 
@@ -1857,6 +1874,11 @@ package body Grt.Waves is
       Init => Wave_Init'Access,
       Start => Wave_Start'Access,
       Finish => Wave_End'Access);
+
+   function Is_Enabled return Boolean is
+   begin
+      return Wave_Stream /= NULL_Stream;
+   end Is_Enabled;
 
    procedure Register is
    begin
