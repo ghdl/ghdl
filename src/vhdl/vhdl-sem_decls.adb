@@ -2860,6 +2860,7 @@ package body Vhdl.Sem_Decls is
                Rec_El : Iir;
                El_Type : Iir;
                View_Name : Iir;
+               Reversed : Boolean;
             begin
                if Get_Is_Ref (El) then
                   --  Not the first element of an identifier list: share the
@@ -2880,8 +2881,11 @@ package body Vhdl.Sem_Decls is
                         when Iir_Kind_Mode_View_Declaration =>
                            null;
                         when Iir_Kind_Converse_Attribute =>
-                           --  Use prefix to get the type.
-                           El_View := Get_Named_Entity (Get_Prefix (El_View));
+                           --  Use the mode view to get the type.  The prefix
+                           --  can be an alias of a converse mode view.
+                           Extract_Mode_View_Decl
+                             (View_Name, El_View, Reversed);
+                           pragma Unreferenced (Reversed);
                         when others =>
                            Error_Msg_Sem
                              (+View_Name,
