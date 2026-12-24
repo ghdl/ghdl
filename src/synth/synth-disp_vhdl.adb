@@ -845,6 +845,38 @@ package body Synth.Disp_Vhdl is
       end case;
    end Has_Floating_Type;
 
+   --  Return the names of the attributes declared in entity ENT.
+   function Get_Entity_Attributes (Ent : Node) return Name_Id_Array
+   is
+      Decl : Node;
+      Nbr : Natural;
+   begin
+      Nbr := 0;
+      Decl := Get_Declaration_Chain (Ent);
+      while Decl /= Null_Node loop
+         if Get_Kind (Decl) = Iir_Kind_Attribute_Declaration then
+            Nbr := Nbr + 1;
+         end if;
+         Decl := Get_Chain (Decl);
+      end loop;
+
+      declare
+         Res : Name_Id_Array (1 .. Nbr);
+      begin
+         Nbr := 0;
+         Decl := Get_Declaration_Chain (Ent);
+         while Decl /= Null_Node loop
+            if Get_Kind (Decl) = Iir_Kind_Attribute_Declaration then
+               Nbr := Nbr + 1;
+               --  Same as in Synth_Attribute_Value.
+               Res (Nbr) := Get_Source_Identifier (Decl);
+            end if;
+            Decl := Get_Chain (Decl);
+         end loop;
+         return Res;
+      end;
+   end Get_Entity_Attributes;
+
    procedure Disp_Vhdl_Wrapper
      (Ent : Node; Top : Module; Inst : Synth_Instance_Acc)
    is
@@ -917,7 +949,7 @@ package body Synth.Disp_Vhdl is
       --  Declare nets for the ports.
       Disp_Ports_As_Signals (Main);
 
-      Disp_Architecture_Declarations (Main);
+      Disp_Architecture_Declarations (Main, Get_Entity_Attributes (Ent));
 
       Wr_Line ("begin");
       if Inst /= null then

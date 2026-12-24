@@ -27,7 +27,12 @@ package Netlists.Disp_Vhdl is
    --  (TOP is the Id_Top module).
    procedure Disp_Vhdl_Hierarchy (Top : Module);
 
-   procedure Disp_Architecture_Declarations (M : Module);
+   type Name_Id_Array is array (Natural range <>) of Name_Id;
+
+   --  ENT_ATTRS are the names of the attributes declared in the entity: they
+   --  are visible in the architecture and must not be declared again.
+   procedure Disp_Architecture_Declarations
+     (M : Module; Ent_Attrs : Name_Id_Array);
    procedure Disp_Architecture_Statements (M : Module);
 
    procedure Put_Type (W : Width);
