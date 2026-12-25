@@ -1777,6 +1777,14 @@ package body Synth.Vhdl_Expr is
       Res : Valtyp;
    begin
       Val := Synth_Expression_With_Type (Syn_Inst, Param, Dtype);
+      if Val = No_Valtyp then
+         return No_Valtyp;
+      end if;
+      --  The parameter may have a different width than the result.
+      Val := Synth_Subtype_Conversion (Syn_Inst, Val, Dtype, False, Param);
+      if Val = No_Valtyp then
+         return No_Valtyp;
+      end if;
       if Is_Static (Val.Val) then
          declare
             T : Int64;
