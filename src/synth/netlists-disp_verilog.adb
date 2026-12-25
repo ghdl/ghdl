@@ -699,6 +699,37 @@ package body Netlists.Disp_Verilog is
         and then Get_Input_Net (Ea, 0) = Get_Input_Net (Eb, 0);
    end Same_Mem_Clock;
 
+   --  Return True if a synchronous read port follows a write port with the
+   --  same clock in the chain starting at PORTS.  That read must return the
+   --  data just written (write-first).
+   function Has_Read_After_Write (Ports : Net) return Boolean
+   is
+      Wr_Port, Rd_Port : Net;
+      Wr_Inst, Rd_Inst : Instance;
+   begin
+      Wr_Port := Ports;
+      loop
+         Wr_Inst := Get_Input_Parent (Get_First_Sink (Wr_Port));
+         exit when Get_Id (Wr_Inst) in Id_Memory | Id_Memory_Init;
+         Wr_Port := Get_Output (Wr_Inst, 0);
+
+         if Get_Id (Wr_Inst) = Id_Mem_Wr_Sync then
+            Rd_Port := Wr_Port;
+            loop
+               Rd_Inst := Get_Input_Parent (Get_First_Sink (Rd_Port));
+               exit when Get_Id (Rd_Inst) in Id_Memory | Id_Memory_Init;
+               if Get_Id (Rd_Inst) = Id_Mem_Rd_Sync
+                 and then Same_Mem_Clock (Wr_Inst, Rd_Inst)
+               then
+                  return True;
+               end if;
+               Rd_Port := Get_Output (Rd_Inst, 0);
+            end loop;
+         end if;
+      end loop;
+      return False;
+   end Has_Read_After_Write;
+
    procedure Disp_Memory (Mem : Instance)
    is
       Ports : constant Net := Get_Output (Mem, 0);
@@ -707,6 +738,7 @@ package body Netlists.Disp_Verilog is
       Port2 : Net;
       Port2_Inst : Instance;
       Seen : Boolean;
+      Blocking : Boolean;
       S : Net;
       Data_W : Width;
       Depth : Uns32;
@@ -787,6 +819,13 @@ package body Netlists.Disp_Verilog is
       --  in one always block, in chain order, use blocking assignments for
       --  the writes to the memory (so that following reads in the block see
       --  them) and non-blocking assignments for the read registers.
+      --
+      --  But use blocking assignments only if there is such a read.  An
+      --  asynchronous read port can feed a register displayed in another
+      --  always block with the same clock: with a blocking assignment, this
+      --  register gets either the old or the new data, depending on which
+      --  block is executed first.
+      Blocking := Has_Read_After_Write (Ports);
       Port := Ports;
       loop
          Port_Inst := Get_Input_Parent (Get_First_Sink (Port));
@@ -824,8 +863,13 @@ package body Netlists.Disp_Verilog is
                               Disp_Template
                                 ("      if (\i3)" & NL, Port2_Inst);
                               Disp_Template ("        \l0", Mem);
-                              Disp_Template
-                                ("[\i1] = \i4;" & NL, Port2_Inst);
+                              if Blocking then
+                                 Disp_Template
+                                   ("[\i1] = \i4;" & NL, Port2_Inst);
+                              else
+                                 Disp_Template
+                                   ("[\i1] <= \i4;" & NL, Port2_Inst);
+                              end if;
                            end if;
                         when Id_Mem_Rd_Sync =>
                            if Same_Mem_Clock (Port2_Inst, Port_Inst) then
