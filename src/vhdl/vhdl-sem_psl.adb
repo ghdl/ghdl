@@ -99,6 +99,37 @@ package body Vhdl.Sem_Psl is
    --  Set when a clocked function (prev, stable, rose or fell) is analyzed.
    Has_Clocked_Builtin : Boolean := False;
 
+   --  Analyze the clock expression of a PSL built-in function.
+   --
+   --  IEEE1850 5.2.3 Built-in functions
+   --  The clock is a clock expression, so any boolean expression.
+   function Sem_Builtin_Clock (Clock : Iir) return Iir
+   is
+      use Vhdl.Sem_Expr;
+      use Vhdl.Std_Package;
+      Res : Iir;
+      Res_Type : Iir;
+   begin
+      Res := Sem_Expression_Wildcard (Clock, Wildcard_Psl_Boolean_Type);
+      if Res = Null_Iir then
+         return Clock;
+      end if;
+      Res_Type := Get_Type (Res);
+      if Is_Error (Res_Type) then
+         return Res;
+      end if;
+      if Res_Type = Null_Iir
+        or else not Sem_Names.Is_Defined_Type (Res_Type)
+      then
+         --  Not yet resolved, prefer boolean.
+         return Sem_Expression (Res, Boolean_Type_Definition);
+      end if;
+      if not Is_Psl_Boolean_Type (Res_Type) then
+         Error_Msg_Sem (+Res, "type of clock expression must be boolean");
+      end if;
+      return Res;
+   end Sem_Builtin_Clock;
+
    function Sem_Prev_Builtin (Call : Iir; Atype : Iir) return Iir
    is
       use Vhdl.Sem_Expr;
@@ -131,7 +162,7 @@ package body Vhdl.Sem_Psl is
 
          Clock := Get_Clock_Expression (Call);
          if Clock /= Null_Iir then
-            Clock := Sem_Expression_Wildcard (Clock, Wildcard_Psl_Bit_Type);
+            Clock := Sem_Builtin_Clock (Clock);
             Set_Clock_Expression (Call, Clock);
          else
             if Current_Clock /= Null_PSL_Node then
@@ -168,7 +199,7 @@ package body Vhdl.Sem_Psl is
          --  Analyze clock only once.
          Clock := Get_Clock_Expression (Call);
          if Clock /= Null_Iir then
-            Clock := Sem_Expression_Wildcard (Clock, Wildcard_Psl_Bit_Type);
+            Clock := Sem_Builtin_Clock (Clock);
             Set_Clock_Expression (Call, Clock);
          else
             if Current_Clock = Null_PSL_Node then
