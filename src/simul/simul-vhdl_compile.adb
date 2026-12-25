@@ -290,7 +290,7 @@ package body Simul.Vhdl_Compile is
                                          Typ : Type_Acc)
    is
       El_Type         : constant Iir := Get_Element_Subtype (Def);
-      El_Info         : constant Type_Info_Acc := Get_Info (El_Type);
+      Tinfo           : constant Type_Info_Acc := Get_Info (Def);
 
       Base_Indexes_List : constant Iir_Flist :=
         Get_Index_Subtype_Definition_List (Get_Base_Type (Def));
@@ -299,7 +299,6 @@ package body Simul.Vhdl_Compile is
       Base_Index_Info : Index_Info_Acc;
       Idx_Mem : Memory_Ptr;
       Idx_Typ : Type_Acc;
-      Tinfo : Type_Info_Acc;
    begin
       Idx_Typ := Typ;
       for I in Flist_First .. Flist_Last (Base_Indexes_List) loop
@@ -313,8 +312,9 @@ package body Simul.Vhdl_Compile is
          Idx_Typ := Idx_Typ.Arr_El;
       end loop;
 
-      if Is_Unbounded_Type (El_Info) then
-         Tinfo := Get_Info (Def);
+      --  The layout of the element is present when the element of the base
+      --  type is unbounded, even if the element of DEF is constrained.
+      if Tinfo.B.Bounds_El /= O_Fnode_Null then
          Idx_Mem := Add_Field_Offset (Mem, Tinfo.B.Bounds_El);
          Build_Composite_Subtype_Layout(Idx_Mem, El_Type, Idx_Typ);
       end if;
