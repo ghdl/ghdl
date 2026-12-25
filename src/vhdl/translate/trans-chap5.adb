@@ -24,7 +24,6 @@ with Trans.Chap6;
 with Trans.Chap7;
 with Trans.Chap9;
 with Trans_Decls; use Trans_Decls;
-with Trans.Helpers2; use Trans.Helpers2;
 with Trans.Foreach_Non_Composite;
 
 package body Trans.Chap5 is
@@ -675,23 +674,6 @@ package body Trans.Chap5 is
       end if;
    end Elab_Port_Map_Aspect_Assoc_Or_Inertial;
 
-   function Alloc_Bounds (Atype : Iir; Alloc : Allocation_Kind) return Mnode
-   is
-      Tinfo : constant Type_Info_Acc := Get_Info (Atype);
-      Var : O_Dnode;
-   begin
-      Var := Create_Temp (Tinfo.B.Bounds_Ptr_Type);
-      New_Assign_Stmt
-        (New_Obj (Var),
-         Gen_Alloc (Alloc,
-                    New_Lit (New_Sizeof (Tinfo.B.Bounds_Type,
-                                         Ghdl_Index_Type)),
-                    Tinfo.B.Bounds_Ptr_Type));
-      return Dp2M (Var, Tinfo, Mode_Value,
-                   Tinfo.B.Bounds_Type,
-                   Tinfo.B.Bounds_Ptr_Type);
-   end Alloc_Bounds;
-
    function Get_Unconstrained_Port_Bounds (Assoc : Iir; Inter : Iir)
                                           return Mnode
    is
@@ -731,7 +713,7 @@ package body Trans.Chap5 is
          end if;
 
          --  We need a copy.
-         Bounds_Copy := Alloc_Bounds (Actual_Type, Alloc_System);
+         Bounds_Copy := Chap3.Alloc_Bounds (Actual_Type, Alloc_System);
          Chap3.Copy_Bounds (Bounds_Copy, Bounds, Actual_Type);
          return Bounds_Copy;
       end Get_Actual_Bounds;
@@ -791,14 +773,16 @@ package body Trans.Chap5 is
 
       Res_Type := Get_Type (Get_Association_Interface (Assoc, Inter));
       Bounds := Get_Actual_Bounds (False);
-      Res := Alloc_Bounds (Res_Type, Alloc_System);
+      Res := Chap3.Alloc_Bounds (Res_Type, Alloc_System);
       Chap7.Translate_Type_Conversion_Array_Bounds
         (Res, Bounds, Res_Type, Actual_Type, Assoc);
       return Res;
    end Get_Unconstrained_Port_Bounds;
 
    --  Set bounds for PORT.
-   procedure Elab_Unconstrained_Port_Bounds (Port : Iir; Assoc : Iir)
+   --  FORMAL_ENV is active.
+   procedure Elab_Unconstrained_Port_Bounds
+     (Port : Iir; Assoc : Iir; Formal_Env : Map_Env; Actual_Env : Map_Env)
    is
       Info : Signal_Info_Acc;
       Bounds : Mnode;
@@ -809,7 +793,12 @@ package body Trans.Chap5 is
          when Iir_Kind_Association_Element_By_Expression
             | Iir_Kind_Association_Element_By_Name =>
             pragma Assert (Get_Whole_Association_Flag (Assoc));
+            --  The bounds are those of the actual, which could be a port
+            --  of the same entity (in case of recursive instantiation).
+            Set_Map_Env (Actual_Env);
             Bounds := Get_Unconstrained_Port_Bounds (Assoc, Port);
+            Stabilize (Bounds);
+            Set_Map_Env (Formal_Env);
          when Iir_Kind_Association_Element_Open =>
             declare
                Value : constant Iir := Get_Default_Value (Port);
@@ -825,10 +814,11 @@ package body Trans.Chap5 is
                   Val := E2M (Chap7.Translate_Expression (Value),
                               Get_Info (Value_Type), Mode_Value);
                   Stabilize (Val);
-                  Bounds := Alloc_Bounds (Value_Type, Alloc_System);
+                  Bounds := Chap3.Alloc_Bounds (Value_Type, Alloc_System);
                   Chap3.Copy_Bounds
                     (Bounds, Chap3.Get_Composite_Bounds (Val), Value_Type);
                end if;
+               Stabilize (Bounds);
             end;
          when Iir_Kind_Association_Element_By_Individual =>
             declare
@@ -838,10 +828,10 @@ package body Trans.Chap5 is
                  (Actual_Type, False);
                Chap3.Create_Composite_Subtype (Actual_Type);
                Bounds := Chap3.Get_Composite_Type_Bounds (Actual_Type);
+               Stabilize (Bounds);
             end;
       end case;
 
-      Stabilize (Bounds);
       for K in Object_Kind_Type loop
          Act_Node := Chap6.Translate_Name (Port, K);
          --  Note: this works only because it is not stabilized, and
@@ -905,7 +895,8 @@ package body Trans.Chap5 is
             if Get_Whole_Association_Flag (Assoc)
               and then Fbt_Info.Type_Mode in Type_Mode_Unbounded
             then
-               Elab_Unconstrained_Port_Bounds (Formal, Assoc);
+               Elab_Unconstrained_Port_Bounds
+                 (Formal, Assoc, Formal_Env, Actual_Env);
             end if;
 
             --  Allocate storage of ports.

@@ -25,9 +25,6 @@ package Trans.Chap5 is
    procedure Elab_Disconnection_Specification
      (Spec : Iir_Disconnection_Specification);
 
-   --  Elab an unconstrained port.
-   procedure Elab_Unconstrained_Port_Bounds (Port : Iir; Assoc : Iir);
-
    --  Describe how to set the environment to access to formal in a map.  This
    --  is really useful only for recursive instantiation where the formal is
    --  the same as the actual, but their environment differs.
@@ -43,6 +40,10 @@ package Trans.Chap5 is
    procedure Save_Map_Env (Env : out Map_Env; Scope_Ptr : Var_Scope_Acc);
    procedure Set_Map_Env (Env : Map_Env);
    procedure Restore_Map_Env (Env : Map_Env);
+
+   --  Elab an unconstrained port.
+   procedure Elab_Unconstrained_Port_Bounds
+     (Port : Iir; Assoc : Iir; Formal_Env : Map_Env; Actual_Env : Map_Env);
 
    procedure Elab_Generic_Map_Aspect
      (Header : Iir; Map : Iir; Formal_Env : Map_Env);
