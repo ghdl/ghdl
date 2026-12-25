@@ -3263,6 +3263,23 @@ package body Trans.Chap3 is
       end if;
    end Slice_Base;
 
+   function Alloc_Bounds (Atype : Iir; Alloc : Allocation_Kind) return Mnode
+   is
+      Tinfo : constant Type_Info_Acc := Get_Info (Atype);
+      Var : O_Dnode;
+   begin
+      Var := Create_Temp (Tinfo.B.Bounds_Ptr_Type);
+      New_Assign_Stmt
+        (New_Obj (Var),
+         Gen_Alloc (Alloc,
+                    New_Lit (New_Sizeof (Tinfo.B.Bounds_Type,
+                                         Ghdl_Index_Type)),
+                    Tinfo.B.Bounds_Ptr_Type));
+      return Dp2M (Var, Tinfo, Mode_Value,
+                   Tinfo.B.Bounds_Type,
+                   Tinfo.B.Bounds_Ptr_Type);
+   end Alloc_Bounds;
+
    procedure Allocate_Unbounded_Composite_Base (Alloc_Kind : Allocation_Kind;
                                                 Res        : Mnode;
                                                 Arr_Type   : Iir)

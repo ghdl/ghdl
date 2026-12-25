@@ -148,6 +148,9 @@ package Trans.Chap3 is
       El : Mnode;
    end record;
 
+   --  Allocate bounds for unbounded type ATYPE.
+   function Alloc_Bounds (Atype : Iir; Alloc : Allocation_Kind) return Mnode;
+
    function Prepare_Array_With_El (Arr : Mnode; Arr_Type : Iir)
                                   return Composite_With_El;
    function Index_Array_With_El

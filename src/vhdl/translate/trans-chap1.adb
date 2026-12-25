@@ -88,6 +88,7 @@ package body Trans.Chap1 is
       El_Type : Iir;
       Default : Iir;
       Value : Iir;
+      Env : Chap5.Map_Env;
    begin
       Push_Local_Factory;
 
@@ -100,7 +101,8 @@ package body Trans.Chap1 is
             if Default = Null_Iir then
                Default := Create_Iir (Iir_Kind_Association_Element_Open);
             end if;
-            Chap5.Elab_Unconstrained_Port_Bounds (El, Default);
+            Chap5.Save_Map_Env (Env, Get_Info (Entity).Block_Scope'Access);
+            Chap5.Elab_Unconstrained_Port_Bounds (El, Default, Env, Env);
          end if;
          Chap4.Elab_Signal_Declaration_Storage (El, False);
          Chap4.Elab_Signal_Declaration_Object (El, Entity, False);
