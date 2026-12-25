@@ -908,6 +908,20 @@ package body Synth.Vhdl_Oper is
          return Create_Value_Net (N, Create_Res_Bound (L));
       end Synth_Shift;
 
+      --  Truncate integer VAL to W bits.  The integer operand of a
+      --  multiplication is converted to the length of the vector.
+      function Truncate (Val : Valtyp; W : Width) return Valtyp
+      is
+         N : Net;
+      begin
+         if Val.Typ.W <= W or else W = 0 then
+            return Val;
+         end if;
+         N := Build2_Trunc (Ctxt, Id_Utrunc, Get_Net (Ctxt, Val), W, +Expr);
+         return Create_Value_Net
+           (N, Create_Vec_Type_By_Length (W, Logic_Type));
+      end Truncate;
+
       function Synth_Rotation (Id : Module_Id) return Valtyp
       is
          Amt : Int64;
@@ -1744,11 +1758,13 @@ package body Synth.Vhdl_Oper is
          when Iir_Predefined_Ieee_Numeric_Std_Mul_Sgn_Int =>
             --  "*" (Signed, Integer)
             return Synth_Dyadic_Xxx_Xxx
-              (Ctxt, Id_Smul, 2 * L.Typ.W, L, R, True, True, Expr);
+              (Ctxt, Id_Smul, 2 * L.Typ.W,
+               L, Truncate (R, L.Typ.W), True, True, Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Mul_Int_Sgn =>
             --  "*" (Integer, Signed)
             return Synth_Dyadic_Xxx_Xxx
-              (Ctxt, Id_Smul, 2 * R.Typ.W, L, R, True, True, Expr);
+              (Ctxt, Id_Smul, 2 * R.Typ.W,
+               Truncate (L, R.Typ.W), R, True, True, Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Mul_Uns_Uns
            | Iir_Predefined_Ieee_Std_Logic_Arith_Mul_Uns_Uns_Uns
            | Iir_Predefined_Ieee_Std_Logic_Arith_Mul_Uns_Uns_Slv
@@ -1759,11 +1775,13 @@ package body Synth.Vhdl_Oper is
          when Iir_Predefined_Ieee_Numeric_Std_Mul_Uns_Nat =>
             --  "*" (unsigned, natural)
             return Synth_Dyadic_Xxx_Xxx
-              (Ctxt, Id_Smul, 2 * L.Typ.W, L, R, False, False, Expr);
+              (Ctxt, Id_Smul, 2 * L.Typ.W,
+               L, Truncate (R, L.Typ.W), False, False, Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Mul_Nat_Uns =>
             --  "*" (natural, unsigned)
             return Synth_Dyadic_Xxx_Xxx
-              (Ctxt, Id_Smul, 2 * R.Typ.W, L, R, False, False, Expr);
+              (Ctxt, Id_Smul, 2 * R.Typ.W,
+               Truncate (L, R.Typ.W), R, False, False, Expr);
          when Iir_Predefined_Ieee_Std_Logic_Arith_Mul_Uns_Sgn_Sgn
             | Iir_Predefined_Ieee_Std_Logic_Arith_Mul_Uns_Sgn_Slv =>
             --  "*" (unsigned, signed)
