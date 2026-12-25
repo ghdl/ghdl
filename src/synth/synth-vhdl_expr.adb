@@ -63,8 +63,11 @@ package body Synth.Vhdl_Expr is
          when Value_Const =>
             return Get_Memtyp (V);
          when Value_Wire =>
-            return Synth.Vhdl_Environment.Env.Get_Static_Wire
-              (Get_Value_Wire (V.Val));
+            --  Use the type of V, as it can be a reshaped view of the wire
+            --  (like the only element of an array).
+            return (V.Typ,
+                    Synth.Vhdl_Environment.Env.Get_Static_Wire
+                      (Get_Value_Wire (V.Val)).Mem);
          when Value_Alias => raise Internal_Error;
          when others => raise Internal_Error;
       end case;
