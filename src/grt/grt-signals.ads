@@ -615,6 +615,9 @@ package Grt.Signals is
                                             Rej : Std_Time;
                                             After : Std_Time);
 
+   procedure Ghdl_Signal_Next_Assign_Null (Sign : Ghdl_Signal_Ptr;
+                                           After : Std_Time);
+
    function Ghdl_Signal_Driving (Sig : Ghdl_Signal_Ptr) return Ghdl_B1;
 
    function Ghdl_Signal_Driving_Value (Sig : Ghdl_Signal_Ptr)
@@ -923,6 +926,8 @@ private
 
    pragma Export (C, Ghdl_Signal_Start_Assign_Null,
                   "__ghdl_signal_start_assign_null");
+   pragma Export (C, Ghdl_Signal_Next_Assign_Null,
+                  "__ghdl_signal_next_assign_null");
 
    pragma Export (C, Ghdl_Signal_Direct_Assign,
                   "__ghdl_signal_direct_assign");

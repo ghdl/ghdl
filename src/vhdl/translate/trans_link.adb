@@ -213,6 +213,8 @@ package body Trans_Link is
 
       Def (Trans_Decls.Ghdl_Signal_Start_Assign_Null,
            Grt.Signals.Ghdl_Signal_Start_Assign_Null'Address);
+      Def (Trans_Decls.Ghdl_Signal_Next_Assign_Null,
+           Grt.Signals.Ghdl_Signal_Next_Assign_Null'Address);
 
       Def (Trans_Decls.Ghdl_Signal_Direct_Assign,
            Grt.Signals.Ghdl_Signal_Direct_Assign'Address);
