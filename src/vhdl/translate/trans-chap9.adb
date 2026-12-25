@@ -587,6 +587,8 @@ package body Trans.Chap9 is
             end;
          when N_True =>
             return New_Lit (Std_Boolean_True_Node);
+         when N_False =>
+            return New_Lit (Std_Boolean_False_Node);
          when N_EOS =>
             if Eos then
                return New_Lit (Std_Boolean_True_Node);
@@ -1750,7 +1752,8 @@ package body Trans.Chap9 is
          when N_HDL_Bool
            | N_HDL_Expr =>
             Destroy_Types (Get_HDL_Node (N));
-         when N_True =>
+         when N_True
+           | N_False =>
             null;
          when N_EOS =>
             null;

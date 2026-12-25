@@ -29,6 +29,56 @@ with PSL.Prints;
 with PSL.NFAs; use PSL.NFAs;
 
 package body PSL.Build is
+   --  Return True iff N accepts the empty word: either the start state is also
+   --  the final state (as for [*]), or it is marked.
+   function Accept_Epsilon (N : NFA) return Boolean is
+   begin
+      return Get_Start_State (N) = Get_Final_State (N)
+        or else Get_Epsilon_NFA (N);
+   end Accept_Epsilon;
+
+   --  All edges from A are duplicated using B as a source.
+   --  Handle epsilon-edges.
+   procedure Duplicate_Src_Edges (N : NFA; A, B : NFA_State)
+   is
+      pragma Unreferenced (N);
+      E : NFA_Edge;
+      Expr : Node;
+      Dest : NFA_State;
+   begin
+      pragma Assert (A /= B);
+      E := Get_First_Src_Edge (A);
+      while E /= No_Edge loop
+         Expr := Get_Edge_Expr (E);
+         Dest := Get_Edge_Dest (E);
+         if Expr /= Null_Node then
+            Add_Edge (B, Dest, Expr);
+         end if;
+         E := Get_Next_Src_Edge (E);
+      end loop;
+   end Duplicate_Src_Edges;
+
+   --  All edges to A are duplicated using B as a destination.
+   --  Handle epsilon-edges.
+   procedure Duplicate_Dest_Edges (N : NFA; A, B : NFA_State)
+   is
+      pragma Unreferenced (N);
+      E : NFA_Edge;
+      Expr : Node;
+      Src : NFA_State;
+   begin
+      pragma Assert (A /= B);
+      E := Get_First_Dest_Edge (A);
+      while E /= No_Edge loop
+         Expr := Get_Edge_Expr (E);
+         Src := Get_Edge_Src (E);
+         if Expr /= Null_Node then
+            Add_Edge (Src, B, Expr);
+         end if;
+         E := Get_Next_Dest_Edge (E);
+      end loop;
+   end Duplicate_Dest_Edges;
+
    package Intersection is
       function Build_Inter (L, R : NFA; Match_Len : Boolean) return NFA;
    end Intersection;
@@ -95,8 +145,27 @@ package body PSL.Build is
          E_L, E_R : NFA_Edge;
          Res : NFA;
          Start : NFA_State;
-         Extra_L, Extra_R : NFA_Edge;
+         Final : NFA_State;
+         Done_L, Done_R : NFA_State;
          T : Node;
+
+         --  Add a state in N to wait after the end of a word.  This is not
+         --  done by a loop on the final state: it may have outgoing edges
+         --  (like for a[+]), that must not be followed after the wait.
+         function Add_Done_State (N : NFA) return NFA_State
+         is
+            Done : NFA_State;
+         begin
+            Done := Add_State (N);
+            Add_Edge (Get_Final_State (N), Done, True_Node);
+            if Get_Epsilon_NFA (N)
+              and then Get_Start_State (N) /= Get_Final_State (N)
+            then
+               Add_Edge (Get_Start_State (N), Done, True_Node);
+            end if;
+            Add_Edge (Done, Done, True_Node);
+            return Done;
+         end Add_Done_State;
       begin
          Start_L := Get_Start_State (L);
          Start_R := Get_Start_State (R);
@@ -114,11 +183,11 @@ package body PSL.Build is
          end if;
 
          if Match_Len then
-            Extra_L := No_Edge;
-            Extra_R := No_Edge;
+            Done_L := No_State;
+            Done_R := No_State;
          else
-            Extra_L := Add_Edge (Final_L, Final_L, True_Node);
-            Extra_R := Add_Edge (Final_R, Final_R, True_Node);
+            Done_L := Add_Done_State (L);
+            Done_R := Add_Done_State (R);
          end if;
 
          Res := Create_NFA;
@@ -141,7 +210,11 @@ package body PSL.Build is
             while E_L /= No_Edge loop
                E_R := Get_First_Src_Edge (S_R);
                while E_R /= No_Edge loop
-                  if not (E_L = Extra_L and E_R = Extra_R) then
+                  --  Do not wait for both.
+                  if Match_Len
+                    or else Get_Edge_Dest (E_L) /= Done_L
+                    or else Get_Edge_Dest (E_R) /= Done_R
+                  then
                      T := Build_Bool_And (Get_Edge_Expr (E_L),
                                           Get_Edge_Expr (E_R));
                      Add_Edge (Get_State (Res, S_L, S_R),
@@ -155,60 +228,28 @@ package body PSL.Build is
                E_L := Get_Next_Src_Edge (E_L);
             end loop;
          end loop;
-         Set_Final_State (Res, Get_State (Res, Final_L, Final_R));
-         Remove_Unreachable_States (Res);
-
-         if not Match_Len then
-            Remove_Edge (Extra_L);
-            Remove_Edge (Extra_R);
+         if Match_Len then
+            Final := Get_State (Res, Final_L, Final_R);
+         else
+            --  The words end at the same time, or one is already done.
+            Final := Add_State (Res);
+            Duplicate_Dest_Edges
+              (Res, Get_State (Res, Final_L, Final_R), Final);
+            Duplicate_Dest_Edges
+              (Res, Get_State (Res, Done_L, Final_R), Final);
+            Duplicate_Dest_Edges
+              (Res, Get_State (Res, Final_L, Done_R), Final);
          end if;
+         Set_Final_State (Res, Final);
+         Set_Epsilon_NFA (Res, (Start /= Final
+                                  and then Accept_Epsilon (L)
+                                  and then Accept_Epsilon (R)));
+         Remove_Unreachable_States (Res);
 
          --  FIXME: free L and R.
          return Res;
       end Build_Inter;
    end Intersection;
-
-   --  All edges from A are duplicated using B as a source.
-   --  Handle epsilon-edges.
-   procedure Duplicate_Src_Edges (N : NFA; A, B : NFA_State)
-   is
-      pragma Unreferenced (N);
-      E : NFA_Edge;
-      Expr : Node;
-      Dest : NFA_State;
-   begin
-      pragma Assert (A /= B);
-      E := Get_First_Src_Edge (A);
-      while E /= No_Edge loop
-         Expr := Get_Edge_Expr (E);
-         Dest := Get_Edge_Dest (E);
-         if Expr /= Null_Node then
-            Add_Edge (B, Dest, Expr);
-         end if;
-         E := Get_Next_Src_Edge (E);
-      end loop;
-   end Duplicate_Src_Edges;
-
-   --  All edges to A are duplicated using B as a destination.
-   --  Handle epsilon-edges.
-   procedure Duplicate_Dest_Edges (N : NFA; A, B : NFA_State)
-   is
-      pragma Unreferenced (N);
-      E : NFA_Edge;
-      Expr : Node;
-      Src : NFA_State;
-   begin
-      pragma Assert (A /= B);
-      E := Get_First_Dest_Edge (A);
-      while E /= No_Edge loop
-         Expr := Get_Edge_Expr (E);
-         Src := Get_Edge_Src (E);
-         if Expr /= Null_Node then
-            Add_Edge (Src, B, Expr);
-         end if;
-         E := Get_Next_Dest_Edge (E);
-      end loop;
-   end Duplicate_Dest_Edges;
 
    procedure Remove_Epsilon_Edge (N : NFA; S, D : NFA_State) is
    begin
@@ -256,8 +297,9 @@ package body PSL.Build is
       Start_R := Get_Start_State (R);
       Final_R := Get_Final_State (R);
       Final_L := Get_Final_State (L);
-      Eps_L := Get_Epsilon_NFA (L);
-      Eps_R := Get_Epsilon_NFA (R);
+      --  No need of an epsilon edge if the start state is the final one.
+      Eps_L := Start_L /= Final_L and then Get_Epsilon_NFA (L);
+      Eps_R := Start_R /= Final_R and then Get_Epsilon_NFA (R);
 
       Merge_NFA (L, R);
 
@@ -306,7 +348,7 @@ package body PSL.Build is
       Start_R := Get_Start_State (R);
       Final_R := Get_Final_State (R);
       Final_L := Get_Final_State (L);
-      Eps := Get_Epsilon_NFA (L) or Get_Epsilon_NFA (R);
+      Eps := Accept_Epsilon (L) or Accept_Epsilon (R);
 
       --  Optimize [*0] | R.
       --  TODO: this was not valid if there is an edge from Start(R)
@@ -360,6 +402,10 @@ package body PSL.Build is
 
       Merge_NFA (L, R);
 
+      --  Duplicate edges are removed below, so avoid them in the list of edges
+      --  being walked.
+      Remove_Identical_Dest_Edges (Final_L);
+
       E_L := Get_First_Dest_Edge (Final_L);
       while E_L /= No_Edge loop
          S_L := Get_Edge_Src (E_L);
@@ -394,6 +440,23 @@ package body PSL.Build is
       return L;
    end Build_Fusion;
 
+   --  Modify N so that it accepts a non-empty repetition of the words it
+   --  accepted.
+   procedure Build_Repetition (N : NFA)
+   is
+      Start : constant NFA_State := Get_Start_State (N);
+      Final : constant NFA_State := Get_Final_State (N);
+   begin
+      if Start = Final then
+         --  Already a repetition.
+         return;
+      end if;
+
+      --  At the end of a word, a new word can start.
+      Duplicate_Src_Edges (N, Start, Final);
+      Remove_Identical_Src_Edges (Final);
+   end Build_Repetition;
+
    function Build_Star_Repeat (N : Node) return NFA is
       Res : NFA;
       Start, Final, S : NFA_State;
@@ -412,38 +475,28 @@ package body PSL.Build is
       Res := Build_SERE_FA (Seq);
       Start := Get_Start_State (Res);
       Final := Get_Final_State (Res);
-      Redest_Edges (Final, Start);
-      Set_Final_State (Res, Start);
-      Remove_Unconnected_State (Res, Final);
-      Set_Epsilon_NFA (Res, False);
+      if Get_First_Dest_Edge (Start) = No_Edge
+        and then Get_First_Src_Edge (Final) = No_Edge
+        and then Start /= Final
+      then
+         --  Simple case: the final state can be merged with the start state.
+         Redest_Edges (Final, Start);
+         Set_Final_State (Res, Start);
+         Remove_Unconnected_State (Res, Final);
+         Set_Epsilon_NFA (Res, False);
+      else
+         Build_Repetition (Res);
+         Set_Epsilon_NFA (Res, Start /= Final);
+      end if;
       return Res;
    end Build_Star_Repeat;
 
    function Build_Plus_Repeat (N : Node) return NFA
    is
       Res : NFA;
-      Start, Final, Src : NFA_State;
-      T : NFA_Edge;
    begin
       Res := Build_SERE_FA (Get_Sequence (N));
-      Start := Get_Start_State (Res);
-      Final := Get_Final_State (Res);
-
-      --  Create edges from pre-final to start.
-      T := Get_First_Dest_Edge (Final);
-      while T /= No_Edge loop
-         Src := Get_Edge_Src (T);
-         if Src /= Start then
-            --  Normal before-final to start.
-            Add_Edge (Src, Start, Get_Edge_Expr (T));
-         else
-            --  Do not create edges from start to start, as this is not the
-            --  correct sequence (it will accept words like 001, while
-            --  the first letter must be 1).
-            Add_Edge (Final, Final, Get_Edge_Expr (T));
-         end if;
-         T := Get_Next_Src_Edge (T);
-      end loop;
+      Build_Repetition (Res);
       return Res;
    end Build_Plus_Repeat;
 
@@ -897,7 +950,12 @@ package body PSL.Build is
             end if;
 
             --  Build arcs.
-            if not (Nbr_Dest = 0 and Expr = Null_Node) then
+            if Nbr_Dest = 0 and Expr = Null_Node then
+               --  Dead end: the final state of N cannot be reached anymore.
+               if not Accept_Epsilon (N) then
+                  Add_Edge (State, Get_Final_State (Res), True_Node);
+               end if;
+            else
                Build_Arcs (Res, State,
                            States (0 .. Nbr_Dest - 1), Exprs, Expr,
                            Bool_Vector'(0 .. Nbr_States - 1 => False));
