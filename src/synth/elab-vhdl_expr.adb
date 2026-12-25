@@ -978,9 +978,26 @@ package body Elab.Vhdl_Expr is
          when Iir_Kind_Simple_Name
            | Iir_Kind_Selected_Name =>
             return Exec_Name_Subtype (Syn_Inst, Get_Named_Entity (Name));
-         when Iir_Kind_Parenthesis_Expression
-           | Iir_Kind_Qualified_Expression =>
+         when Iir_Kind_Parenthesis_Expression =>
             return Exec_Name_Subtype (Syn_Inst, Get_Expression (Name));
+         when Iir_Kind_Qualified_Expression
+           | Iir_Kind_Type_Conversion =>
+            declare
+               Res : Type_Acc;
+            begin
+               --  Use the bounds of the type mark, without evaluating the
+               --  expression as it may read signals.
+               Res := Get_Subtype_Object
+                 (Syn_Inst, Get_Type (Get_Type_Mark (Name)));
+               if Is_Bounded_Type (Res) then
+                  return Res;
+               end if;
+               if Get_Kind (Name) = Iir_Kind_Qualified_Expression then
+                  return Exec_Name_Subtype (Syn_Inst, Get_Expression (Name));
+               end if;
+               --  Humm, is it an error ?
+               return Synth.Vhdl_Expr.Synth_Expression (Syn_Inst, Name).Typ;
+            end;
          when Iir_Kinds_Object_Declaration =>
             return Get_Value (Syn_Inst, Name).Typ;
          when Iir_Kind_Selected_Element =>
