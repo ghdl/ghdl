@@ -254,6 +254,21 @@ package body Netlists.Cleanup is
       Remove_Instance (Inst);
    end Replace_Output_By_Signal;
 
+   --  INST is an isignal without driver: it is driven by an inout port of an
+   --  instance.  So the initial value is the one of that driver.
+   procedure Replace_Isignal_By_Signal (Ctxt : Context_Acc; Inst : Instance)
+   is
+      O : constant Net := Get_Output (Inst, 0);
+      Sig : Net;
+   begin
+      Sig := Build_Signal (Ctxt, Get_Instance_Name (Inst), Get_Width (O));
+      Set_Location (Sig, Get_Location (Inst));
+      Copy_Instance_Attributes (Get_Net_Parent (Sig), Inst);
+      Redirect_Inputs (O, Sig);
+      Disconnect (Get_Input (Inst, 1));
+      Remove_Instance (Inst);
+   end Replace_Isignal_By_Signal;
+
    procedure Remove_Output_Gates (Ctxt : Context_Acc; M : Module)
    is
       Inst : Instance;
@@ -285,6 +300,10 @@ package body Netlists.Cleanup is
                Remove_Inout_Gate (Ctxt, Inst);
             when Id_Ioport =>
                Remove_Ioport_Gate (Inst);
+            when Id_Isignal =>
+               if Get_Input_Net (Inst, 0) = No_Net then
+                  Replace_Isignal_By_Signal (Ctxt, Inst);
+               end if;
             when others =>
                null;
          end case;

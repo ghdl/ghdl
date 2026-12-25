@@ -416,6 +416,9 @@ package body Netlists.Inference is
             Init := Get_Input_Net (Sig, 1);
          when Id_Iinout =>
             Init := Get_Input_Net (Sig, 2);
+         when Id_Ioport =>
+            --  The initial value is optional.
+            Init := Get_Input_Net (Sig, 2);
          when Id_Signal
            | Id_Output
            | Id_Inout =>
@@ -1408,6 +1411,7 @@ package body Netlists.Inference is
               | Id_Ioutput
               | Id_Inout
               | Id_Iinout
+              | Id_Ioport
               | Id_Signal
               | Id_Isignal =>
                Infere_On_Signal (Ctxt, Inst);
