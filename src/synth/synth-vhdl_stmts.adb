@@ -870,7 +870,7 @@ package body Synth.Vhdl_Stmts is
          when Target_Aggregate => raise Internal_Error;
          when Target_Memory =>
             return Synth_Read_Memory (Syn_Inst, Targ.Mem_Obj, Targ.Targ_Type,
-                                      0, Targ.Mem_Dyn, Loc);
+                                      Targ.Mem_Doff, Targ.Mem_Dyn, Loc);
       end case;
    end Synth_Read;
 
