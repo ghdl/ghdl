@@ -1579,8 +1579,11 @@ package body Netlists.Disp_Vhdl is
               ("  \o0 <= std_logic_vector (resize (\ui0 * \ui1, \n0));" & NL,
                Inst, (0 => Get_Width (Get_Output (Inst, 0))));
          when Id_Smul =>
+            --  Resize as unsigned: resize would keep the sign of the product
+            --  instead of the lower bits.
             Disp_Template
-              ("  \o0 <= std_logic_vector (resize (\si0 * \si1, \n0));" & NL,
+              ("  \o0 <= std_logic_vector (resize (unsigned (\si0 * \si1), "
+                 & "\n0));" & NL,
                Inst, (0 => Get_Width (Get_Output (Inst, 0))));
          when Id_Smod =>
             Disp_Template
