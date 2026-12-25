@@ -2225,9 +2225,6 @@ package body Vhdl.Sem_Stmts is
    is
       Decl : Iir;
       Decl_Inst : Iir;
-      Hdr : Iir;
-      Entity_Unit : Iir_Design_Unit;
-      Bind : Iir_Binding_Indication;
    begin
       --  FIXME: move this check in parse ?
       if Is_Passive then
@@ -2271,38 +2268,63 @@ package body Vhdl.Sem_Stmts is
       --  FIXME: add sources for signals, in order to detect multiple sources
       --  to unresolved signals.
       --  What happen if the component is not bound ?
-
-      --  Create a default binding indication if necessary.
-      if Get_Component_Configuration (Stmt) = Null_Iir
-        and then Is_Component_Instantiation (Stmt)
-      then
-         Entity_Unit := Get_Visible_Entity_Declaration (Decl);
-         if Entity_Unit = Null_Iir then
-            if Is_Warning_Enabled (Warnid_Default_Binding)
-              and then not Flags.Flag_Elaborate
-            then
-               Warning_Msg_Sem
-                 (Warnid_Default_Binding, +Stmt,
-                  "no default binding for instantiation of %n", +Decl);
-               Explain_No_Visible_Entity (Decl);
-            end if;
-         elsif Flags.Flag_Elaborate
-           and then (Flags.Flag_Elaborate_With_Outdated
-                     or else Get_Date (Entity_Unit) in Date_Valid)
-         then
-            --  If the component is macro-expanded, use the macro-expanded
-            --  component.
-            Hdr := Get_Instantiated_Header (Stmt);
-            if Hdr = Null_Iir then
-               Hdr := Decl;
-            end if;
-
-            Bind := Sem_Create_Default_Binding_Indication
-              (Hdr, Entity_Unit, Stmt, False, True);
-            Set_Default_Binding_Indication (Stmt, Bind);
-         end if;
-      end if;
    end Sem_Component_Instantiation_Statement;
+
+   --  Create a default binding indication for the component instantiation STMT
+   --  if necessary.
+   --  This is done after the analysis of the configuration specifications, as
+   --  there is no default binding for the instances with an explicit one.
+   procedure Sem_Default_Binding (Stmt : Iir_Component_Instantiation_Statement)
+   is
+      Decl : Iir;
+      Hdr : Iir;
+      Entity_Unit : Iir_Design_Unit;
+      Bind : Iir_Binding_Indication;
+   begin
+      if Get_Kind (Get_Instantiated_Unit (Stmt)) not in Iir_Kinds_Denoting_Name
+        or else Get_Component_Configuration (Stmt) /= Null_Iir
+      then
+         --  Direct instantiation, explicit binding, or error.
+         return;
+      end if;
+
+      Decl := Get_Named_Entity (Get_Instantiated_Unit (Stmt));
+      if Decl = Null_Iir
+        or else Get_Kind (Decl) /= Iir_Kind_Component_Declaration
+      then
+         --  There was an error.
+         return;
+      end if;
+
+      Entity_Unit := Get_Visible_Entity_Declaration (Decl);
+      if Entity_Unit = Null_Iir then
+         if Is_Warning_Enabled (Warnid_Default_Binding)
+           and then not Flags.Flag_Elaborate
+         then
+            Warning_Msg_Sem
+              (Warnid_Default_Binding, +Stmt,
+               "no default binding for instantiation of %n", +Decl);
+            Explain_No_Visible_Entity (Decl);
+         end if;
+      elsif Flags.Flag_Elaborate
+        and then (Flags.Flag_Elaborate_With_Outdated
+                  or else Get_Date (Entity_Unit) in Date_Valid)
+      then
+         --  If the component is macro-expanded, use the macro-expanded
+         --  component.
+         Hdr := Get_Instantiated_Header (Stmt);
+         if Hdr = Null_Iir then
+            Hdr := Decl;
+         end if;
+
+         --  If the component doesn't match the entity, the error is reported
+         --  by canon and only if the default binding is used: a configuration
+         --  declaration may give an explicit binding.
+         Bind := Sem_Create_Default_Binding_Indication
+           (Hdr, Entity_Unit, Stmt, False, True);
+         Set_Default_Binding_Indication (Stmt, Bind);
+      end if;
+   end Sem_Default_Binding;
 
    --  Note: a statement such as
    --    label1: name;
@@ -2910,6 +2932,19 @@ package body Vhdl.Sem_Stmts is
       end loop;
    end Sem_Concurrent_Statement_Chain;
 
+   procedure Sem_Default_Binding_Chain (Parent : Iir)
+   is
+      Stmt : Iir;
+   begin
+      Stmt := Get_Concurrent_Statement_Chain (Parent);
+      while Stmt /= Null_Iir loop
+         if Get_Kind (Stmt) = Iir_Kind_Component_Instantiation_Statement then
+            Sem_Default_Binding (Stmt);
+         end if;
+         Stmt := Get_Chain (Stmt);
+      end loop;
+   end Sem_Default_Binding_Chain;
+
    --  Put labels in declarative region.
    procedure Sem_Labels_Chain (Parent : Iir)
    is
@@ -2967,6 +3002,7 @@ package body Vhdl.Sem_Stmts is
       --  FIXME: do it only if there is conf. spec. in the declarative
       --  part.
       Sem_Specification_Chain (Blk, Blk);
+      Sem_Default_Binding_Chain (Blk);
       Check_Full_Declaration (Blk, Blk);
 
       Pop_Signals_Declarative_Part (Implicit);

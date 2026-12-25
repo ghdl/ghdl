@@ -2906,6 +2906,7 @@ package body Vhdl.Canon is
 
       Bind : Iir;
       Comp : Iir;
+      Inst : Iir;
       Instances : Iir_Flist;
       Entity_Aspect : Iir;
       Block : Iir_Block_Configuration;
@@ -2920,8 +2921,8 @@ package body Vhdl.Canon is
          --  Designator_all and designator_others must have been replaced
          --  by a list during canon.
          pragma Assert (Instances not in Iir_Flists_All_Others);
-         Bind := Get_Default_Binding_Indication
-           (Get_Named_Entity (Get_Nth_Element (Instances, 0)));
+         Inst := Get_Named_Entity (Get_Nth_Element (Instances, 0));
+         Bind := Get_Default_Binding_Indication (Inst);
          if Bind = Null_Iir then
             --  Component is not bound.
             return;
@@ -2929,9 +2930,30 @@ package body Vhdl.Canon is
          Set_Binding_Indication (Cfg, Bind);
          Set_Is_Ref (Cfg, True);
          Add_Binding_Indication_Dependence (Top, Bind);
+
+         Entity_Aspect := Get_Entity_Aspect (Bind);
+         Entity := Get_Entity_From_Entity_Aspect (Entity_Aspect);
+
+         --  If the component doesn't match the entity, the map aspects are not
+         --  created.  This is an error only now, as the default binding is
+         --  used.  If the component is macro-expanded, use the macro-expanded
+         --  component.
+         Comp := Get_Instantiated_Header (Inst);
+         if Comp = Null_Iir then
+            Comp := Get_Named_Entity (Get_Instantiated_Unit (Inst));
+         end if;
+         if Get_Generic_Map_Aspect_Chain (Bind) = Null_Iir then
+            Set_Generic_Map_Aspect_Chain
+              (Bind, Sem_Specs.Create_Default_Map_Aspect
+                 (Comp, Entity, Sem_Specs.Map_Generic, Inst));
+         end if;
+         if Get_Port_Map_Aspect_Chain (Bind) = Null_Iir then
+            Set_Port_Map_Aspect_Chain
+              (Bind, Sem_Specs.Create_Default_Map_Aspect
+                 (Comp, Entity, Sem_Specs.Map_Port, Inst));
+         end if;
+
          if Is_Config then
-            Entity_Aspect := Get_Entity_Aspect (Bind);
-            Entity := Get_Entity_From_Entity_Aspect (Entity_Aspect);
             case Get_Kind (Entity) is
                when Iir_Kind_Entity_Declaration =>
                   Sem_Specs.Sem_Check_Missing_Generic_Association

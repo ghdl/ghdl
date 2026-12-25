@@ -2051,14 +2051,17 @@ package body Vhdl.Sem_Specs is
          --  formal generics.
          Set_Generic_Map_Aspect_Chain
            (Res,
-            Create_Default_Map_Aspect (Comp, Entity, Map_Generic, Parent));
+            Create_Default_Map_Aspect
+              (Comp, Entity, Map_Generic, Parent, Report => False));
 
          --  LRM 5.2.2
          --  The default binding indication includes a default port map aspect
          --  if the design entity implied by the entity aspect contains formal
          --  ports.
          Set_Port_Map_Aspect_Chain
-           (Res, Create_Default_Map_Aspect (Comp, Entity, Map_Port, Parent));
+           (Res,
+            Create_Default_Map_Aspect
+              (Comp, Entity, Map_Port, Parent, Report => False));
       end if;
 
       return Res;
@@ -2123,13 +2126,25 @@ package body Vhdl.Sem_Specs is
    --  Any remaining unassociated formals are associated with the actual
    --  designator OPEN.
    function Create_Default_Map_Aspect
-     (Comp : Iir; Entity : Iir; Kind : Map_Kind_Type; Parent : Iir)
+     (Comp : Iir;
+      Entity : Iir;
+      Kind : Map_Kind_Type;
+      Parent : Iir;
+      Report : Boolean := True)
      return Iir
    is
       Error : Boolean;
 
+      --  Raised for the first error if REPORT is False.
+      Mismatch : exception;
+
+      --  Start a group of messages.
       procedure Error_Header is
       begin
+         if not Report then
+            raise Mismatch;
+         end if;
+         Report_Start_Group;
          if Error then
             return;
          end if;
@@ -2170,13 +2185,11 @@ package body Vhdl.Sem_Specs is
          case Inter_Kind is
             when Iir_Kind_Interface_Type_Declaration =>
                if Comp_El = Null_Iir then
-                  Report_Start_Group;
                   Error_Header;
                   Error_Msg_Sem (+Parent, "no association for %n", +Ent_El);
                   Report_End_Group;
                elsif Get_Kind (Comp_El) /= Iir_Kind_Interface_Type_Declaration
                then
-                  Report_Start_Group;
                   Error_Header;
                   Error_Msg_Sem (+Parent, "incorrect association for %n",
                                  +Ent_El);
@@ -2190,7 +2203,6 @@ package body Vhdl.Sem_Specs is
                   Assoc_Kind := Iir_Kind_Association_Element_Open;
                elsif Are_Nodes_Compatible (Ent_El, Comp_El) = Not_Compatible
                then
-                  Report_Start_Group;
                   Error_Header;
                   Error_Msg_Sem
                     (+Parent, "type of %n declared at %l",
@@ -2203,7 +2215,6 @@ package body Vhdl.Sem_Specs is
                  and then not Check_Port_Association_Mode_Restrictions
                  (Ent_El, Comp_El, Null_Iir)
                then
-                  Report_Start_Group;
                   Error_Header;
                   Error_Msg_Sem (+Parent, "cannot associate "
                                    & Get_Mode_Name (Get_Mode (Ent_El))
@@ -2307,6 +2318,7 @@ package body Vhdl.Sem_Specs is
                Error_Header;
                Error_Msg_Sem (+Parent, "%n has no association in %n",
                               (+Comp_El, +Entity));
+               Report_End_Group;
             end if;
             Comp_El := Get_Chain (Comp_El);
          end loop;
@@ -2317,6 +2329,12 @@ package body Vhdl.Sem_Specs is
       else
          return Res;
       end if;
+   exception
+      when Mismatch =>
+         if Kind = Map_Generic then
+            Clear_Interface_Associated (Ent_Chain);
+         end if;
+         return Null_Iir;
    end Create_Default_Map_Aspect;
 
    --  LRM93 5.2.2
