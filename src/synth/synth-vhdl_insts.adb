@@ -771,7 +771,9 @@ package body Synth.Vhdl_Insts is
       Inter := Get_Generic_Chain (Decl);
       Nbr_Params := 0;
       while Inter /= Null_Node loop
-         Nbr_Params := Nbr_Params + 1;
+         if Get_Kind (Inter) = Iir_Kind_Interface_Constant_Declaration then
+            Nbr_Params := Nbr_Params + 1;
+         end if;
          Inter := Get_Chain (Inter);
       end loop;
 
@@ -821,13 +823,19 @@ package body Synth.Vhdl_Insts is
             Inter := Get_Generic_Chain (Decl);
             Nbr_Params := 0;
             while Inter /= Null_Node loop
-               --  Bounds or range of the type.
-               Inter_Typ := Get_Value (Params.Syn_Inst, Inter).Typ;
-               Ptype := Type_To_Param_Type (Get_Type (Inter), Inter_Typ);
-               Nbr_Params := Nbr_Params + 1;
-               Descs (Nbr_Params) :=
-                 (Name => Create_Inter_Name (Inter, Params.Encoding),
-                  Typ => Ptype);
+               --  Types, subprograms and packages are not parameters.
+               if Get_Kind (Inter) = Iir_Kind_Interface_Constant_Declaration
+               then
+                  --  Bounds or range of the type.
+                  Inter_Typ := Get_Value (Params.Syn_Inst, Inter).Typ;
+                  Ptype := Type_To_Param_Type
+                    (Get_Concrete_Type (Params.Syn_Inst, Get_Type (Inter)),
+                     Inter_Typ);
+                  Nbr_Params := Nbr_Params + 1;
+                  Descs (Nbr_Params) :=
+                    (Name => Create_Inter_Name (Inter, Params.Encoding),
+                     Typ => Ptype);
+               end if;
                Inter := Get_Chain (Inter);
             end loop;
             Set_Params_Desc (Cur_Module, Descs);
@@ -1202,7 +1210,9 @@ package body Synth.Vhdl_Insts is
          V := Create_Value_Net (O, Typ);
 
          --   3. Assign.
-         Synth_Assignment (Syn_Inst, Get_Actual (Iassoc), V, Iassoc);
+         if Get_Kind (Iassoc) /= Iir_Kind_Association_Element_Open then
+            Synth_Assignment (Syn_Inst, Get_Actual (Iassoc), V, Iassoc);
+         end if;
 
          Release_Expr_Pool (Marker);
 
@@ -1678,14 +1688,17 @@ package body Synth.Vhdl_Insts is
             Idx := 0;
             Inter := Get_Generic_Chain (Inst_Obj.Decl);
             while Inter /= Null_Node loop
-               Vt := Get_Value (Inst_Obj.Syn_Inst, Inter);
-               if Vt /= No_Valtyp then
-                  --  Avoid errors
-                  Pv := Memtyp_To_Pval (Get_Memtyp (Vt));
-                  Set_Param_Pval (Inst, Idx, Pv);
+               if Get_Kind (Inter) = Iir_Kind_Interface_Constant_Declaration
+               then
+                  Vt := Get_Value (Inst_Obj.Syn_Inst, Inter);
+                  if Vt /= No_Valtyp then
+                     --  Avoid errors
+                     Pv := Memtyp_To_Pval (Get_Memtyp (Vt));
+                     Set_Param_Pval (Inst, Idx, Pv);
+                  end if;
+                  Idx := Idx + 1;
                end if;
                Inter := Get_Chain (Inter);
-               Idx := Idx + 1;
             end loop;
          end;
       end if;
