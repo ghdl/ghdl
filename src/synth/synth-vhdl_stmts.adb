@@ -2292,6 +2292,41 @@ package body Synth.Vhdl_Stmts is
       end case;
    end Info_To_Valtyp;
 
+   --  For simulation, the width of the types and the net offsets are in number
+   --  of scalar elements for the type of a signal, but not for a subtype
+   --  created for an interface.  Return T (the subtype of an interface) with
+   --  the widths and the offsets of OBJ (the subtype of the signal).
+   function Adjust_Signal_Type (T : Type_Acc; Obj : Type_Acc) return Type_Acc
+   is
+      Els : Rec_El_Array_Acc;
+      Res : Type_Acc;
+   begin
+      if T = Obj or else T.Wkind = Wkind_Sim then
+         return T;
+      end if;
+
+      case T.Kind is
+         when Type_Array =>
+            Res := Create_Array_Type
+              (T.Abound, T.Is_Bnd_Static, T.Alast,
+               Adjust_Signal_Type (T.Arr_El, Obj.Arr_El));
+         when Type_Record =>
+            Els := Create_Rec_El_Array (T.Rec.Len);
+            for I in Els.E'Range loop
+               Els.E (I).Typ := Adjust_Signal_Type
+                 (T.Rec.E (I).Typ, Obj.Rec.E (I).Typ);
+            end loop;
+            Res := Create_Record_Type (T.Rec_Base, Els);
+            for I in Els.E'Range loop
+               Els.E (I).Offs := Obj.Rec.E (I).Offs;
+            end loop;
+         when others =>
+            return T;
+      end case;
+      Res.Wkind := Wkind_Sim;
+      return Res;
+   end Adjust_Signal_Type;
+
    function Synth_Subprogram_Association (Subprg_Inst : Synth_Instance_Acc;
                                           Caller_Inst : Synth_Instance_Acc;
                                           Inter : Node;
@@ -2448,6 +2483,9 @@ package body Synth.Vhdl_Stmts is
                --  types.
                Val := Synth_Subtype_Conversion
                  (Subprg_Inst, Val, Inter_Typ, True, Assoc);
+               if Val.Typ /= null and then Flags.Flag_Simulation then
+                  Val.Typ := Adjust_Signal_Type (Val.Typ, Info.Targ_Type);
+               end if;
             end if;
             if Val.Typ /= null then
                Val.Typ := Unshare (Val.Typ, Instance_Pool);
