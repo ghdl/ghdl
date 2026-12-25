@@ -208,13 +208,9 @@ package body Netlists.Memories is
                      Data_W := 0;
                      return;
                   end if;
-               when Id_Dyn_Insert
-                  | Id_Dyn_Insert_En
-                  | Id_Mux2 =>
-                  --  Probably a writer.
-                  --  FIXME: check it has already been by writes.
-                  null;
                when others =>
+                  --  Including dyn_insert: the memory is constant, this is
+                  --  the initial value of another one.
                   Info_Msg_Synth
                     (+Extr_Inst, "full read from memory %n", (1 => +Orig));
                   Data_W := 0;
