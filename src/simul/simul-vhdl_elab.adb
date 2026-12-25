@@ -491,6 +491,16 @@ package body Simul.Vhdl_Elab is
 
          when Iir_Kinds_External_Name =>
             Synth.Vhdl_Decls.Synth_Concurrent_External_Name (Inst, Decl, Decl);
+            if Get_Kind (Decl) = Iir_Kind_External_Signal_Name then
+               --  The type is the one of the name (and not of the signal).
+               declare
+                  Val : constant Valtyp := Get_Value (Inst, Decl);
+               begin
+                  if Val.Typ /= null then
+                     Convert_Type_Width (Val.Typ);
+                  end if;
+               end;
+            end if;
 
          when others =>
             Error_Kind ("gather_processes_decl", Decl);
@@ -909,7 +919,7 @@ package body Simul.Vhdl_Elab is
       Actual_Ep := (Actual_Sig, Off, Typ);
 
       --  TODO: partial collapse.
-      Is_Collapsed := Get_Collapse_Signal_Flag (Assoc)
+      Is_Collapsed := Is_Collapsed_Association (Assoc, Formal)
         and then Formal_Ep.Offs.Mem_Off = 0
         and then Formal_Ep.Typ.W = Formal_Base.Typ.W;
       pragma Assert

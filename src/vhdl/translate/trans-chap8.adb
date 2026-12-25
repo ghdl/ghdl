@@ -4231,15 +4231,24 @@ package body Trans.Chap8 is
       Index     : O_Dnode)
          return Signal_Assign_Data
    is
+      El_Type : constant Iir := Get_Element_Subtype (Targ_Type);
+      Expr : Mnode;
       Res : Signal_Assign_Data;
    begin
       if Val.Expr = Mnode_Null then
          --  Handle null transaction.
          return Val;
       end if;
+      if Is_Unbounded_Type (Get_Info (El_Type)) then
+         --  The bounds are needed.
+         Expr := Chap6.Translate_Indexed_Name_By_Offset
+           (Val.Expr, Targ_Type, Index);
+      else
+         Expr := Chap3.Index_Base (Chap3.Get_Composite_Base (Val.Expr),
+                                   Targ_Type, New_Obj_Value (Index));
+      end if;
       Res := Signal_Assign_Data'
-        (Expr => Chap3.Index_Base (Chap3.Get_Composite_Base (Val.Expr),
-                                   Targ_Type, New_Obj_Value (Index)),
+        (Expr => Expr,
          Reject => Val.Reject,
          After => Val.After);
       return Res;

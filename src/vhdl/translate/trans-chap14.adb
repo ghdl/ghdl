@@ -591,7 +591,7 @@ package body Trans.Chap14 is
                                               return O_Enode
    is
       Prefix_Type : constant Iir := Get_Type (Prefix);
-      Info        : constant Type_Info_Acc := Get_Info (Prefix_Type);
+      Info        : Type_Info_Acc;
       Name        : Mnode;
       Var         : O_Dnode;
       Data        : Last_Time_Data;
@@ -599,6 +599,8 @@ package body Trans.Chap14 is
       If_Blk      : O_If_Block;
    begin
       Name := Chap6.Translate_Name (Prefix, Mode_Signal);
+      --  Note: the type of a slice is translated with the name.
+      Info := Get_Info (Prefix_Type);
 
       Var := Create_Temp (Std_Time_Otype);
 
@@ -694,49 +696,58 @@ package body Trans.Chap14 is
       Close_Temp;
    end Translate_Last_Value_93_Non_Composite;
 
-   function Last_Value_Prepare_Data_Composite
-     (Targ : Mnode; Targ_Type : Iir; Data : Last_Value_Data)
-         return Last_Value_Data
-   is
-      pragma Unreferenced (Targ, Targ_Type);
-      New_Res : Mnode;
-   begin
-      if Get_Type_Info (Data.Res).Type_Mode in Type_Mode_Unbounded then
-         New_Res := Stabilize (Chap3.Get_Composite_Base (Data.Res));
-      else
-         New_Res := Stabilize (Data.Res);
-      end if;
-      return (Var_Time => Data.Var_Time, Res => New_Res);
-   end Last_Value_Prepare_Data_Composite;
+   type Last_Value_Composite_Data is record
+      Var_Time : O_Dnode;
+      Res : Chap3.Composite_With_El;
+   end record;
 
-   function Last_Value_Update_Data_Array (Data      : Last_Value_Data;
-                                          Targ_Type : Iir;
-                                          Index     : O_Dnode)
-                                         return Last_Value_Data is
+   function Last_Value_Prepare_Data_Array
+     (Targ : Mnode; Targ_Type : Iir; Data : Last_Value_Data)
+     return Last_Value_Composite_Data
+   is
+      pragma Unreferenced (Targ);
    begin
       return (Var_Time => Data.Var_Time,
-              Res => Chap3.Index_Base (Data.Res, Targ_Type,
-                                       New_Obj_Value (Index)));
+              Res => Chap3.Prepare_Array_With_El (Data.Res, Targ_Type));
+   end Last_Value_Prepare_Data_Array;
+
+   function Last_Value_Prepare_Data_Record
+     (Targ : Mnode; Targ_Type : Iir; Data : Last_Value_Data)
+     return Last_Value_Composite_Data
+   is
+      pragma Unreferenced (Targ, Targ_Type);
+   begin
+      return (Var_Time => Data.Var_Time,
+              Res => (Obj => Stabilize (Data.Res), El => Mnode_Null));
+   end Last_Value_Prepare_Data_Record;
+
+   function Last_Value_Update_Data_Array
+     (Data      : Last_Value_Composite_Data;
+      Targ_Type : Iir;
+      Index     : O_Dnode) return Last_Value_Data is
+   begin
+      return (Var_Time => Data.Var_Time,
+              Res => Chap3.Index_Array_With_El (Data.Res, Targ_Type, Index));
    end Last_Value_Update_Data_Array;
 
-   function Last_Value_Update_Data_Record (Data      : Last_Value_Data;
-                                           Targ_Type : Iir;
-                                           El        : Iir_Element_Declaration)
-                                          return Last_Value_Data
+   function Last_Value_Update_Data_Record
+     (Data      : Last_Value_Composite_Data;
+      Targ_Type : Iir;
+      El        : Iir_Element_Declaration) return Last_Value_Data
    is
       pragma Unreferenced (Targ_Type);
    begin
       return (Var_Time => Data.Var_Time,
-              Res => Chap6.Translate_Selected_Element (Data.Res, El));
+              Res => Chap6.Translate_Selected_Element (Data.Res.Obj, El));
    end Last_Value_Update_Data_Record;
 
    procedure Translate_Last_Value_93 is new Foreach_Non_Composite
      (Data_Type => Last_Value_Data,
-      Composite_Data_Type => Last_Value_Data,
+      Composite_Data_Type => Last_Value_Composite_Data,
       Do_Non_Composite => Translate_Last_Value_93_Non_Composite,
-      Prepare_Data_Array => Last_Value_Prepare_Data_Composite,
+      Prepare_Data_Array => Last_Value_Prepare_Data_Array,
       Update_Data_Array => Last_Value_Update_Data_Array,
-      Prepare_Data_Record => Last_Value_Prepare_Data_Composite,
+      Prepare_Data_Record => Last_Value_Prepare_Data_Record,
       Update_Data_Record => Last_Value_Update_Data_Record);
 
    function Translate_Last_Value_Attribute (Attr : Iir) return O_Enode
@@ -745,7 +756,7 @@ package body Trans.Chap14 is
 
       Prefix      : constant Iir := Get_Prefix (Attr);
       Prefix_Type : constant Iir := Get_Type (Prefix);
-      Info        : constant Type_Info_Acc := Get_Info (Prefix_Type);
+      Info        : Type_Info_Acc;
       Name        : Mnode;
       Last        : O_Dnode;
       Res         : Mnode;
@@ -753,6 +764,8 @@ package body Trans.Chap14 is
       Data_Value  : Last_Value_Data;
    begin
       Name := Chap6.Translate_Name (Prefix, Mode_Signal);
+      --  Note: the type of a slice is translated with the name.
+      Info := Get_Info (Prefix_Type);
       if Info.Type_Mode in Type_Mode_Scalar then
          --  Very simple for scalar: read the last value.
          return Read_Last_Value (M2E (Name), Prefix_Type);

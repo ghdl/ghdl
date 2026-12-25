@@ -732,6 +732,13 @@ package body Vhdl.Sem is
                   P := Check_Port_Association_Mode_Restrictions
                     (Formal_Base, Prefix, N_Assoc);
                end;
+               if (Get_Kind (Formal_Base)
+                     /= Iir_Kind_Interface_Signal_Declaration)
+                 or else Get_Mode (Formal_Base) /= Iir_Out_Mode
+               then
+                  --  The value of the actual is read through the formal.
+                  Set_Use_Flag (Prefix, True);
+               end if;
             when Iir_Kind_Signal_Declaration =>
                Set_Use_Flag (Prefix, True);
             when others =>

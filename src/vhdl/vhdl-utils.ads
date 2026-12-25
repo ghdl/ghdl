@@ -407,6 +407,15 @@ package Vhdl.Utils is
    --  Return the protected type for method SPEC.
    function Get_Method_Type (Spec : Iir) return Iir;
 
+   --  True if the port FORMAL and the actual of ASSOC are the same signal.
+   --  This is the collapse_signal flag, refined for ports of mode out and
+   --  buffer whose value is read (which is known once the architecture has
+   --  been analyzed): their effective value is their driving value, which
+   --  may be different from the value of the actual if the later has other
+   --  sources.
+   function Is_Collapsed_Association (Assoc : Iir; Formal : Iir)
+                                     return Boolean;
+
    --  For Association_Element_By_Expression: return the actual.
    --  For Association_Element_Open: return the default value of the
    --    interface INTER.

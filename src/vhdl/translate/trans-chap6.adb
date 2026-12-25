@@ -14,6 +14,7 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <gnu.org/licenses>.
 
+with Flags; use Flags;
 with Files_Map;
 with Vhdl.Errors; use Vhdl.Errors;
 with Vhdl.Utils; use Vhdl.Utils;
@@ -555,6 +556,16 @@ package body Trans.Chap6 is
       Slice_Range : Mnode;
    end record;
 
+   --  Return True if the direction of ATYPE is known to be the same as the one
+   --  of range expression RNG.
+   function Is_Same_Direction (Atype : Iir; Rng : Iir) return Boolean
+   is
+      Constr : constant Iir := Get_Range_Constraint (Atype);
+   begin
+      return Get_Kind (Constr) = Iir_Kind_Range_Expression
+        and then Get_Direction (Constr) = Get_Direction (Rng);
+   end Is_Same_Direction;
+
    procedure Translate_Slice_Name_Init
      (Prefix : Mnode; Expr : Iir_Slice_Name; Data : out Slice_Name_Data)
    is
@@ -710,6 +721,8 @@ package body Trans.Chap6 is
       --  FIXME: what about v87 -> if different then null slice
       if not Static_Range
         or else not Get_Index_Constraint_Flag (Prefix_Type)
+        or else (Vhdl_Std > Vhdl_87
+                   and then not Is_Same_Direction (Index_Type, Expr_Range))
       then
          --  Check same direction.
          Check_Direction_Error
@@ -1348,6 +1361,20 @@ package body Trans.Chap6 is
             end;
          when Iir_Kind_Object_Alias_Declaration =>
             Translate_Direct_Driver (Get_Name (Name), Sig, Drv);
+            declare
+               Al_Tinfo : constant Type_Info_Acc := Get_Info (Get_Type (Name));
+            begin
+               --  The bounds are needed to index an array whose elements are
+               --  unbounded.
+               if Is_Unbounded_Type (Al_Tinfo)
+                 and then not Is_Unbounded_Type (Get_Type_Info (Drv))
+               then
+                  Sig := Chap7.Convert_Constrained_To_Unconstrained
+                    (Sig, Al_Tinfo);
+                  Drv := Chap7.Convert_Constrained_To_Unconstrained
+                    (Drv, Al_Tinfo);
+               end if;
+            end;
          when others =>
             Error_Kind ("translate_direct_driver_base", Name);
       end case;

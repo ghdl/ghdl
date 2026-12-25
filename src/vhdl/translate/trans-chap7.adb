@@ -525,8 +525,12 @@ package body Trans.Chap7 is
             when others =>
                raise Internal_Error;
          end case;
-         Is_Static := not Is_Array
-           or else Are_Array_Indexes_Locally_Static (Res_Type);
+         if Is_Array then
+            Is_Static := Are_Array_Indexes_Locally_Static (Res_Type);
+         else
+            --  A record can be converted to an unbounded record.
+            Is_Static := Get_Constraint_State (Res_Type) = Fully_Constrained;
+         end if;
 
          if Is_Static then
             Res := Translate_Static_Implicit_Conv (Res, Str_Type, Res_Type);
@@ -3773,7 +3777,7 @@ package body Trans.Chap7 is
             Case_Blk   : O_Case_Block;
             Label      : O_Snode;
             Len_Tmp    : O_Enode;
-            Expr       : Iir;
+            Assoc      : Iir;
          begin
             Open_Temp;
             --  Create a loop from left +- number of positionnals associations
@@ -3806,17 +3810,23 @@ package body Trans.Chap7 is
                --  No Expr_Eval.
                pragma Assert (Get_Info (El) = null);
 
+               --  Gather the choices of the alternative, so that the
+               --  expression is translated only once: a type created by the
+               --  expression is elaborated only by the first translation.
+               Assoc := El;
                Start_Choice (Case_Blk);
-               Chap8.Translate_Case_Choice (El, Range_Type, Case_Blk);
+               loop
+                  Chap8.Translate_Case_Choice (El, Range_Type, Case_Blk);
+                  El := Get_Chain (El);
+                  exit when El = Null_Iir
+                    or else not Get_Same_Alternative_Flag (El);
+                  pragma Assert (Get_Info (El) = null);
+               end loop;
                Finish_Choice (Case_Blk);
-               if not Get_Same_Alternative_Flag (El) then
-                  Expr := Get_Associated_Expr (El);
-               end if;
-               Do_Assign (El, Expr, Assoc_Len);
+               Do_Assign (Assoc, Get_Associated_Expr (Assoc), Assoc_Len);
                New_Assign_Stmt
                  (New_Obj (Var_Alen),
                   New_Lit (New_Index_Lit (Unsigned_64 (Assoc_Len))));
-               El := Get_Chain (El);
             end loop;
             Finish_Case_Stmt (Case_Blk);
             --  Update var_pos
@@ -4733,8 +4743,8 @@ package body Trans.Chap7 is
       return New_Obj_Value (Slot);
    end Translate_Allocator_By_Subtype;
 
-   --  Convert the bounds of an array (and only the bounds).
-   procedure Translate_Type_Conversion_Array_Bounds
+   --  Likewise, but only for arrays.
+   procedure Translate_Type_Conversion_Only_Array_Bounds
      (Res : Mnode; Src : Mnode; Res_Type : Iir; Src_Type : Iir; Loc : Iir)
    is
       Res_Indexes  : constant Iir_Flist := Get_Index_Subtype_List (Res_Type);
@@ -4792,12 +4802,28 @@ package body Trans.Chap7 is
          Src_El_Type : constant Iir := Get_Element_Subtype (Src_Type);
          Res_El : Mnode;
          Src_El : Mnode;
+
+         procedure Copy_Element_Layout is
+         begin
+            Gen_Memcpy
+              (M2Addr (Chap3.Array_Bounds_To_Element_Layout (Res, Res_Type)),
+               M2Addr (Chap3.Array_Bounds_To_Element_Layout (Src, Src_Type)),
+               New_Lit (New_Sizeof (Get_Info (Res_El_Type).B.Layout_Type,
+                                    Ghdl_Index_Type)));
+         end Copy_Element_Layout;
       begin
          if Is_Fully_Constrained_Type (Res_El_Type)
            and then Is_Fully_Constrained_Type (Src_El_Type)
          then
-            --  No need to convert.
+            --  No need to convert, but the layout is needed if the element of
+            --  the base type is unbounded.
             --  TODO: still check matching length (if not same type).
+            if Get_Info (Res_Type).B.Bounds_El /= O_Fnode_Null
+              and then Get_Base_Type (Res_El_Type)
+                         = Get_Base_Type (Src_El_Type)
+            then
+               Copy_Element_Layout;
+            end if;
             return;
          end if;
 
@@ -4809,8 +4835,7 @@ package body Trans.Chap7 is
            (Chap3.Array_Bounds_To_Element_Layout (Src, Src_Type));
 
          if Res_El_Type = Src_El_Type then
-            --  TODO: copy layout, no need to check.
-            raise Internal_Error;
+            Copy_Element_Layout;
          else
             --  TODO: copy or convert.
             --  1. Copy layout size
@@ -4826,6 +4851,20 @@ package body Trans.Chap7 is
                Res_El_Type, Src_El_Type, Loc);
          end if;
       end;
+   end Translate_Type_Conversion_Only_Array_Bounds;
+
+   --  Convert the bounds of an array or a record (and only the bounds).
+   procedure Translate_Type_Conversion_Array_Bounds
+     (Res : Mnode; Src : Mnode; Res_Type : Iir; Src_Type : Iir; Loc : Iir) is
+   begin
+      if Get_Kind (Res_Type) in Iir_Kinds_Array_Type_Definition then
+         Translate_Type_Conversion_Only_Array_Bounds
+           (Res, Src, Res_Type, Src_Type, Loc);
+      else
+         --  Conversion between records are only possible for the same type.
+         pragma Assert (Get_Base_Type (Res_Type) = Get_Base_Type (Src_Type));
+         Chap3.Copy_Bounds (Res, Src, Res_Type);
+      end if;
    end Translate_Type_Conversion_Array_Bounds;
 
    function Translate_Fat_Array_Type_Conversion
@@ -4899,6 +4938,140 @@ package body Trans.Chap7 is
       end case;
    end Translate_Array_Subtype_Conversion;
 
+   --  Return True iff the values of the elements must be converted for a
+   --  conversion between arrays of type SRC_TYPE and RES_TYPE.
+   --  Before vhdl-08, the types of the elements must be the same.
+   function Need_Element_Conversion (Src_Type : Iir; Res_Type : Iir)
+                                    return Boolean
+   is
+      Src_El : Iir := Get_Element_Subtype (Src_Type);
+      Res_El : Iir := Get_Element_Subtype (Res_Type);
+   begin
+      --  Note: the types are closely related so they have the same structure.
+      while Get_Base_Type (Src_El) /= Get_Base_Type (Res_El) loop
+         if Get_Kind (Src_El) not in Iir_Kinds_Array_Type_Definition then
+            return True;
+         end if;
+         Src_El := Get_Element_Subtype (Src_El);
+         Res_El := Get_Element_Subtype (Res_El);
+      end loop;
+      return False;
+   end Need_Element_Conversion;
+
+   --  Convert EXPR to RES_TYPE when the types of the elements are different.
+   --  A new array is created.
+   function Translate_Array_Element_Conversion
+     (Expr : O_Enode; Expr_Type : Iir; Res_Type : Iir; Loc : Iir)
+     return O_Enode
+   is
+      Res_Info  : constant Type_Info_Acc := Get_Info (Res_Type);
+      Expr_Info : constant Type_Info_Acc := Get_Info (Expr_Type);
+
+      --  An array (or an element of it) with its type.
+      type Conv_Data is record
+         Val   : Mnode;
+         Vtype : Iir;
+      end record;
+
+      procedure Convert_Non_Composite
+        (Targ : Mnode; Targ_Type : Iir; Data : Conv_Data) is
+      begin
+         New_Assign_Stmt
+           (M2Lv (Targ),
+            Translate_Type_Conversion
+              (M2E (Data.Val), Data.Vtype, Targ_Type, Loc));
+      end Convert_Non_Composite;
+
+      function Prepare_Array
+        (Targ : Mnode; Targ_Type : Iir; Data : Conv_Data) return Conv_Data
+      is
+         pragma Unreferenced (Targ, Targ_Type);
+      begin
+         return (Stabilize (Chap3.Get_Composite_Base (Data.Val)), Data.Vtype);
+      end Prepare_Array;
+
+      function Update_Array
+        (Data : Conv_Data; Targ_Type : Iir; Index : O_Dnode) return Conv_Data
+      is
+         pragma Unreferenced (Targ_Type);
+      begin
+         return (Chap3.Index_Base (Data.Val, Data.Vtype,
+                                   New_Obj_Value (Index)),
+                 Get_Element_Subtype (Data.Vtype));
+      end Update_Array;
+
+      function Prepare_Record
+        (Targ : Mnode; Targ_Type : Iir; Data : Conv_Data) return Conv_Data
+      is
+         pragma Unreferenced (Targ, Targ_Type, Data);
+      begin
+         --  Records are never converted.
+         raise Internal_Error;
+         return (Mnode_Null, Null_Iir);
+      end Prepare_Record;
+
+      function Update_Record
+        (Data : Conv_Data; Targ_Type : Iir; El : Iir_Element_Declaration)
+        return Conv_Data
+      is
+         pragma Unreferenced (Data, Targ_Type, El);
+      begin
+         raise Internal_Error;
+         return (Mnode_Null, Null_Iir);
+      end Update_Record;
+
+      procedure Convert_Elements is new Trans.Foreach_Non_Composite
+        (Data_Type => Conv_Data,
+         Composite_Data_Type => Conv_Data,
+         Do_Non_Composite => Convert_Non_Composite,
+         Prepare_Data_Array => Prepare_Array,
+         Update_Data_Array => Update_Array,
+         Prepare_Data_Record => Prepare_Record,
+         Update_Data_Record => Update_Record);
+
+      Res    : Mnode;
+      E      : Mnode;
+      Bounds : Mnode;
+   begin
+      if not Is_Fully_Constrained_Type (Get_Element_Subtype (Expr_Type))
+        or else not Is_Fully_Constrained_Type (Get_Element_Subtype (Res_Type))
+      then
+         Error_Msg_Elab
+           (Loc, "conversion of unconstrained elements is not supported");
+         return Expr;
+      end if;
+
+      E := Stabilize (E2M (Expr, Expr_Info, Mode_Value));
+      Res := Create_Temp (Res_Info, Mode_Value);
+
+      if Res_Info.Type_Mode in Type_Mode_Unbounded then
+         Bounds := Create_Temp_Bounds (Res_Info);
+         New_Assign_Stmt
+           (M2Lp (Chap3.Get_Composite_Bounds (Res)), M2Addr (Bounds));
+         Open_Temp;
+         if not Get_Index_Constraint_Flag (Res_Type) then
+            Translate_Type_Conversion_Array_Bounds
+              (Bounds, Stabilize (Chap3.Get_Composite_Bounds (E)),
+               Res_Type, Expr_Type, Loc);
+         else
+            Chap3.Copy_Bounds
+              (Bounds, Chap3.Get_Composite_Bounds (E), Res_Type);
+         end if;
+         Close_Temp;
+         Chap3.Allocate_Unbounded_Composite_Base (Alloc_Stack, Res, Res_Type);
+      else
+         Chap3.Check_Composite_Match
+           (Res_Type, T2M (Res_Type, Mode_Value), Expr_Type, E, Loc);
+         if Is_Complex_Type (Res_Info) then
+            Chap4.Allocate_Complex_Object (Res_Type, Alloc_Stack, Res);
+         end if;
+      end if;
+
+      Convert_Elements (Res, Res_Type, (E, Expr_Type));
+
+      return M2E (Res);
+   end Translate_Array_Element_Conversion;
+
    function Translate_Type_Conversion
      (Expr : O_Enode; Expr_Type : Iir; Res_Type : Iir; Loc : Iir)
      return O_Enode
@@ -4915,7 +5088,10 @@ package body Trans.Chap7 is
             end if;
             return Res;
          when Iir_Kinds_Array_Type_Definition =>
-            if Get_Constraint_State (Res_Type) = Fully_Constrained then
+            if Need_Element_Conversion (Expr_Type, Res_Type) then
+               return Translate_Array_Element_Conversion
+                 (Expr, Expr_Type, Res_Type, Loc);
+            elsif Get_Constraint_State (Res_Type) = Fully_Constrained then
                return Translate_Array_Subtype_Conversion
                  (Expr, Expr_Type, Res_Type, Loc);
             else
@@ -4924,36 +5100,47 @@ package body Trans.Chap7 is
             end if;
          when Iir_Kind_Record_Type_Definition
             | Iir_Kind_Record_Subtype_Definition =>
-            return Expr;
+            --  The type is the same, but the constraints may be different.
+            return Translate_Implicit_Conv
+              (Expr, Expr_Type, Res_Type, Mode_Value, Loc);
          when others =>
             Error_Kind ("translate_type_conversion", Res_Type);
       end case;
    end Translate_Type_Conversion;
 
-   function Sig2val_Prepare_Composite
-     (Targ : Mnode; Targ_Type : Iir; Data : Mnode) return Mnode
+   function Sig2val_Prepare_Array
+     (Targ : Mnode; Targ_Type : Iir; Data : Mnode)
+     return Chap3.Composite_With_El
+   is
+      pragma Unreferenced (Targ);
+   begin
+      return Chap3.Prepare_Array_With_El (Data, Targ_Type);
+   end Sig2val_Prepare_Array;
+
+   function Sig2val_Prepare_Record
+     (Targ : Mnode; Targ_Type : Iir; Data : Mnode)
+     return Chap3.Composite_With_El
    is
       pragma Unreferenced (Targ, Targ_Type);
    begin
-      if Get_Type_Info (Data).Type_Mode in Type_Mode_Unbounded then
-         return Stabilize (Chap3.Get_Composite_Base (Data));
-      else
-         return Stabilize (Data);
-      end if;
-   end Sig2val_Prepare_Composite;
+      return (Obj => Stabilize (Data), El => Mnode_Null);
+   end Sig2val_Prepare_Record;
 
    function Sig2val_Update_Data_Array
-     (Val : Mnode; Targ_Type : Iir; Index : O_Dnode) return Mnode is
+     (Val : Chap3.Composite_With_El; Targ_Type : Iir; Index : O_Dnode)
+     return Mnode is
    begin
-      return Chap3.Index_Base (Val, Targ_Type, New_Obj_Value (Index));
+      return Chap3.Index_Array_With_El (Val, Targ_Type, Index);
    end Sig2val_Update_Data_Array;
 
    function Sig2val_Update_Data_Record
-     (Val : Mnode; Targ_Type : Iir; El : Iir_Element_Declaration) return Mnode
+     (Val : Chap3.Composite_With_El;
+      Targ_Type : Iir;
+      El : Iir_Element_Declaration) return Mnode
    is
       pragma Unreferenced (Targ_Type);
    begin
-      return Chap6.Translate_Selected_Element (Val, El);
+      return Chap6.Translate_Selected_Element (Val.Obj, El);
    end Sig2val_Update_Data_Record;
 
    procedure Translate_Signal_Assign_Driving_Non_Composite
@@ -4967,11 +5154,11 @@ package body Trans.Chap7 is
 
    procedure Translate_Signal_Assign_Driving is new Foreach_Non_Composite
      (Data_Type => Mnode,
-      Composite_Data_Type => Mnode,
+      Composite_Data_Type => Chap3.Composite_With_El,
       Do_Non_Composite => Translate_Signal_Assign_Driving_Non_Composite,
-      Prepare_Data_Array => Sig2val_Prepare_Composite,
+      Prepare_Data_Array => Sig2val_Prepare_Array,
       Update_Data_Array => Sig2val_Update_Data_Array,
-      Prepare_Data_Record => Sig2val_Prepare_Composite,
+      Prepare_Data_Record => Sig2val_Prepare_Record,
       Update_Data_Record => Sig2val_Update_Data_Record);
 
    function Allocate_Value_From_Signal (Sig : Mnode; Sig_Type : Iir)
@@ -5013,11 +5200,11 @@ package body Trans.Chap7 is
 
       procedure Translate_Signal_Target is new Foreach_Non_Composite
         (Data_Type => Mnode,
-         Composite_Data_Type => Mnode,
+         Composite_Data_Type => Chap3.Composite_With_El,
          Do_Non_Composite => Translate_Signal_Non_Composite,
-         Prepare_Data_Array => Sig2val_Prepare_Composite,
+         Prepare_Data_Array => Sig2val_Prepare_Array,
          Update_Data_Array => Sig2val_Update_Data_Array,
-         Prepare_Data_Record => Sig2val_Prepare_Composite,
+         Prepare_Data_Record => Sig2val_Prepare_Record,
          Update_Data_Record => Sig2val_Update_Data_Record);
 
       Tinfo : constant Type_Info_Acc := Get_Info (Sig_Type);

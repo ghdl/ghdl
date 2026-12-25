@@ -88,6 +88,8 @@ package Trans.Chap7 is
    --  Subtype conversions.
    procedure Convert_Constrained_To_Unconstrained
      (Res : in out Mnode; Expr : Mnode);
+   function Convert_Constrained_To_Unconstrained
+     (Expr : Mnode; Res_Tinfo : Type_Info_Acc) return Mnode;
 
    --  Convert bounds SRC (of type SRC_TYPE) to RES (of type RES_TYPE).
    procedure Translate_Type_Conversion_Array_Bounds

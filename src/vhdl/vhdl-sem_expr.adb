@@ -5299,6 +5299,7 @@ package body Vhdl.Sem_Expr is
                if not Can_Interface_Be_Read (Obj) then
                   Error_Msg_Sem (+Expr, "%n cannot be read", +Obj);
                end if;
+               Set_Use_Flag (Obj, True);
                Sem_Check_Pure (Expr, Obj);
                return;
             when Iir_Kind_Interface_View_Declaration =>

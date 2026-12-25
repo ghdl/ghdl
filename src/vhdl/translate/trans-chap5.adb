@@ -770,7 +770,7 @@ package body Trans.Chap5 is
             if Is_Fully_Constrained_Type (Param_Type) then
                return Chap3.Get_Composite_Type_Bounds (Param_Type);
             else
-               pragma Assert (Can_Convert);
+               --  Cannot use anything from the out conversion.
                null;
             end if;
          else
@@ -780,7 +780,15 @@ package body Trans.Chap5 is
          end if;
       end if;
 
-      pragma Assert (Can_Convert);
+      if not Can_Convert then
+         --  A conversion function whose parameter is not constrained for an
+         --  output.  Strictly speaking this is not allowed, use the bounds
+         --  of the actual.
+         pragma Assert (Get_Base_Type (Get_Type (Inter))
+                          = Get_Base_Type (Actual_Type));
+         return Get_Actual_Bounds (True);
+      end if;
+
       Res_Type := Get_Type (Get_Association_Interface (Assoc, Inter));
       Bounds := Get_Actual_Bounds (False);
       Res := Alloc_Bounds (Res_Type, Alloc_System);
@@ -912,7 +920,7 @@ package body Trans.Chap5 is
                   when Iir_Kind_Association_Element_By_Expression
                     | Iir_Kind_Association_Element_By_Name =>
                      Chap4.Elab_Signal_Declaration_Storage
-                       (Formal, Get_Collapse_Signal_Flag (Assoc));
+                       (Formal, Is_Collapsed_Association (Assoc, Formal));
                end case;
                Close_Temp;
             end if;
@@ -923,7 +931,7 @@ package body Trans.Chap5 is
                when Iir_Kind_Association_Element_By_Expression
                  | Iir_Kind_Association_Element_By_Name =>
                   if Get_Whole_Association_Flag (Assoc) then
-                     if Get_Collapse_Signal_Flag (Assoc) then
+                     if Is_Collapsed_Association (Assoc, Formal) then
                         Elab_Port_Default_Value (Formal_Base);
                         --  For collapsed association, copy signals.
                         Elab_Port_Map_Aspect_Assoc
