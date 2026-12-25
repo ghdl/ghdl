@@ -47,6 +47,7 @@ package body Vhdl.Sem_Specs is
          when Iir_Kind_Configuration_Declaration =>
             return Tok_Configuration;
          when Iir_Kind_Package_Declaration
+            | Iir_Kind_Package_Instantiation_Declaration
             | Iir_Kind_Interface_Package_Declaration =>
             return Tok_Package;
          when Iir_Kind_Procedure_Declaration =>
@@ -76,6 +77,8 @@ package body Vhdl.Sem_Specs is
                   return Tok_Subtype;
                end if;
             end;
+         when Iir_Kind_Interface_Type_Declaration =>
+            return Tok_Type;
          when Iir_Kind_Subtype_Declaration =>
             return Tok_Subtype;
          when Iir_Kind_Constant_Declaration
@@ -90,16 +93,8 @@ package body Vhdl.Sem_Specs is
             return Tok_Variable;
          when Iir_Kind_Component_Declaration =>
             return Tok_Component;
-         when Iir_Kind_Concurrent_Conditional_Signal_Assignment
-           | Iir_Kind_Concurrent_Selected_Signal_Assignment
-           | Iir_Kind_Sensitized_Process_Statement
-           | Iir_Kind_Process_Statement
-           | Iir_Kind_Concurrent_Assertion_Statement
-           | Iir_Kind_Component_Instantiation_Statement
-           | Iir_Kind_Block_Statement
-           | Iir_Kind_If_Generate_Statement
-           | Iir_Kind_For_Generate_Statement
-           | Iir_Kind_Concurrent_Procedure_Call_Statement
+         when Iir_Kinds_Concurrent_Statement
+           | Iir_Kinds_Simultaneous_Statement
            | Iir_Kinds_Sequential_Statement =>
             return Tok_Label;
          when Iir_Kind_Enumeration_Literal =>
@@ -132,8 +127,6 @@ package body Vhdl.Sem_Specs is
    begin
       case Get_Kind (Decl) is
          when Iir_Kind_Entity_Declaration
-           | Iir_Kind_Package_Declaration
-           | Iir_Kind_Package_Instantiation_Declaration
            | Iir_Kind_Architecture_Body
            | Iir_Kind_Configuration_Declaration =>
             --  LRM93 5.1
@@ -141,6 +134,15 @@ package body Vhdl.Sem_Specs is
             --  [...] must appear immediately within the declarative part of
             --  that design unit.
             return Decl;
+         when Iir_Kind_Package_Declaration
+           | Iir_Kind_Package_Instantiation_Declaration =>
+            --  Likewise, but a nested package is not a design unit.
+            Parent := Get_Parent (Decl);
+            if Get_Kind (Parent) = Iir_Kind_Design_Unit then
+               return Decl;
+            else
+               return Parent;
+            end if;
          when Iir_Kind_Interface_Constant_Declaration
            | Iir_Kind_Interface_Variable_Declaration
            | Iir_Kind_Interface_Signal_Declaration
@@ -508,7 +510,11 @@ package body Vhdl.Sem_Specs is
       procedure Sem_Named_Entity (Ent : Iir) is
       begin
          case Get_Kind (Ent) is
-            when Iir_Kinds_Library_Unit
+            when Iir_Kind_Entity_Declaration
+              | Iir_Kind_Configuration_Declaration
+              | Iir_Kind_Package_Declaration
+              | Iir_Kind_Package_Instantiation_Declaration
+              | Iir_Kind_Architecture_Body
               | Iir_Kinds_Non_Alias_Object_Declaration
               | Iir_Kind_Type_Declaration
               | Iir_Kind_Subtype_Declaration
@@ -517,7 +523,6 @@ package body Vhdl.Sem_Specs is
               | Iir_Kind_Component_Declaration
               | Iir_Kind_Enumeration_Literal
               | Iir_Kind_Unit_Declaration
-              | Iir_Kind_Group_Template_Declaration
               | Iir_Kind_Group_Declaration
               | Iir_Kind_Mode_View_Declaration =>
                Res := Res or Sem_Named_Entity1 (Ent, Ent);
@@ -557,11 +562,19 @@ package body Vhdl.Sem_Specs is
                  or Sem_Named_Entity1 (Ent, Get_Named_Entity (Get_Name (Ent)));
             when Iir_Kind_Attribute_Declaration
               | Iir_Kind_Attribute_Specification
+              | Iir_Kind_Attribute_Implicit_Declaration
               | Iir_Kind_Configuration_Specification
+              | Iir_Kind_Disconnection_Specification
+              | Iir_Kind_Step_Limit_Specification
+              | Iir_Kind_Group_Template_Declaration
               | Iir_Kind_Use_Clause =>
                null;
             when Iir_Kind_Procedure_Body
-              | Iir_Kind_Function_Body =>
+              | Iir_Kind_Function_Body
+              | Iir_Kind_Subprogram_Instantiation_Body
+              | Iir_Kind_Package_Body
+              | Iir_Kind_Package_Instantiation_Body
+              | Iir_Kinds_Verification_Unit =>
                null;
             when Iir_Kind_Anonymous_Type_Declaration =>
                null;
