@@ -43,9 +43,12 @@ from pyGHDL.dom.Symbol import SimpleSubtypeSymbol, ConstrainedArraySubtypeSymbol
 from pyGHDL.dom.InterfaceItem import (
     ModeViewDeclaration,
     SimpleModeViewElement,
-    CompositeModeViewElement,
-    PortViewSignalInterfaceItem,
-    ParameterViewSignalInterfaceItem,
+    RecordModeViewElement,
+    ArrayModeViewElement,
+    PortRecordViewSignalInterfaceItem,
+    PortArrayViewSignalInterfaceItem,
+    ParameterRecordViewSignalInterfaceItem,
+    ParameterArrayViewSignalInterfaceItem,
 )
 
 
@@ -58,7 +61,7 @@ if __name__ == "__main__":  # pragma: no cover
 class ModeViews(TestCase):
     """
     Checks translation of VHDL-2019 mode views: Mode_View_Declaration, Simple/Array/Record
-    Mode_View_Element (Array/Record merged into CompositeModeViewElement), Interface_View_Declaration
+    Mode_View_Element (RecordModeViewElement, ArrayModeViewElement), Interface_View_Declaration
     on ports and subprogram parameters (record and array mode view indications, optional subtype indication),
     multi-identifier elements sharing one mode, nested/hierarchical composite elements, the 'converse attribute and
     aliases of mode views.
@@ -87,10 +90,9 @@ class ModeViews(TestCase):
         self.assertIsInstance(ab, SimpleModeViewElement)
         self.assertEqual(("a", "b"), ab.Identifiers)
 
-        self.assertIsInstance(c, CompositeModeViewElement)
+        self.assertIsInstance(c, RecordModeViewElement)
         self.assertEqual(("c",), c.Identifiers)
         self.assertEqual("InnerView", c.ModeViewName.Name.Identifier)
-        self.assertFalse(c.IsArrayModeView)
 
     def test_ArrayElements(self) -> None:
         design = self._design()
@@ -100,15 +102,13 @@ class ModeViews(TestCase):
         self.assertEqual("ArrayView", arrayView.Identifier)
 
         v, w = arrayView.Elements
-        self.assertIsInstance(v, CompositeModeViewElement)
+        self.assertIsInstance(v, ArrayModeViewElement)
         self.assertEqual(("v",), v.Identifiers)
-        self.assertTrue(v.IsArrayModeView)
         self.assertIsInstance(v.ModeViewName.Name, SimpleName)
         self.assertEqual("InnerView", v.ModeViewName.Name.Identifier)
 
-        self.assertIsInstance(w, CompositeModeViewElement)
+        self.assertIsInstance(w, ArrayModeViewElement)
         self.assertEqual(("w",), w.Identifiers)
-        self.assertTrue(w.IsArrayModeView)
         self.assertIsInstance(w.ModeViewName.Name, AttributeName)
         self.assertEqual("converse", w.ModeViewName.Name.Identifier)
         self.assertEqual("InnerView", w.ModeViewName.Name.Prefix.Identifier)
@@ -150,45 +150,40 @@ class ModeViews(TestCase):
         entity = document.Entities["consumer"]
 
         p1, p2 = entity.PortItems
-        self.assertIsInstance(p1, PortViewSignalInterfaceItem)
+        self.assertIsInstance(p1, PortRecordViewSignalInterfaceItem)
         self.assertEqual(("p1",), p1.Identifiers)
         self.assertEqual("OuterView", p1.ModeViewIndication.Name.Identifier)
-        self.assertFalse(p1.IsArrayModeView)
-        self.assertIsNone(p1.SubtypeIndication)
+        self.assertIsNone(p1.Subtype)
 
-        self.assertIsInstance(p2, PortViewSignalInterfaceItem)
+        self.assertIsInstance(p2, PortRecordViewSignalInterfaceItem)
         self.assertEqual(("p2",), p2.Identifiers)
         # 'converse - the reference is an AttributeName, not a plain SimpleName
         self.assertIsInstance(p2.ModeViewIndication.Name, AttributeName)
         self.assertEqual("converse", p2.ModeViewIndication.Name.Identifier)
         self.assertEqual("OuterView", p2.ModeViewIndication.Name.Prefix.Identifier)
-        self.assertFalse(p2.IsArrayModeView)
-        self.assertIsNone(p2.SubtypeIndication)
+        self.assertIsNone(p2.Subtype)
 
     def test_PortWithModeViewIndications(self) -> None:
         design = self._design()
         entity = design.Documents[0].Entities["indications"]
 
         p1, p2, p34 = entity.PortItems
-        self.assertIsInstance(p1, PortViewSignalInterfaceItem)
+        self.assertIsInstance(p1, PortRecordViewSignalInterfaceItem)
         self.assertEqual(("p1",), p1.Identifiers)
         self.assertEqual("OuterView", p1.ModeViewIndication.Name.Identifier)
-        self.assertFalse(p1.IsArrayModeView)
-        self.assertIsInstance(p1.SubtypeIndication, SimpleSubtypeSymbol)
-        self.assertEqual("OuterRecord", p1.SubtypeIndication.Name.Identifier)
+        self.assertIsInstance(p1.Subtype, SimpleSubtypeSymbol)
+        self.assertEqual("OuterRecord", p1.Subtype.Name.Identifier)
 
-        self.assertIsInstance(p2, PortViewSignalInterfaceItem)
+        self.assertIsInstance(p2, PortArrayViewSignalInterfaceItem)
         self.assertEqual(("p2",), p2.Identifiers)
         self.assertEqual("InnerView", p2.ModeViewIndication.Name.Identifier)
-        self.assertTrue(p2.IsArrayModeView)
-        self.assertIsInstance(p2.SubtypeIndication, ConstrainedArraySubtypeSymbol)
-        self.assertEqual("InnerVector", p2.SubtypeIndication.Name.Identifier)
+        self.assertIsInstance(p2.Subtype, ConstrainedArraySubtypeSymbol)
+        self.assertEqual("InnerVector", p2.Subtype.Name.Identifier)
 
-        self.assertIsInstance(p34, PortViewSignalInterfaceItem)
+        self.assertIsInstance(p34, PortRecordViewSignalInterfaceItem)
         self.assertEqual(("p3", "p4"), p34.Identifiers)
         self.assertEqual("InnerView", p34.ModeViewIndication.Name.Identifier)
-        self.assertFalse(p34.IsArrayModeView)
-        self.assertIsNone(p34.SubtypeIndication)
+        self.assertIsNone(p34.Subtype)
 
     def test_ParameterWithModeView(self) -> None:
         design = self._design()
@@ -197,11 +192,10 @@ class ModeViews(TestCase):
         procedure = architecture.DeclaredItems[0]
 
         parameter = procedure.ParameterItems[0]
-        self.assertIsInstance(parameter, ParameterViewSignalInterfaceItem)
+        self.assertIsInstance(parameter, ParameterRecordViewSignalInterfaceItem)
         self.assertEqual(("s",), parameter.Identifiers)
         self.assertEqual("OuterView", parameter.ModeViewIndication.Name.Identifier)
-        self.assertFalse(parameter.IsArrayModeView)
-        self.assertIsNone(parameter.SubtypeIndication)
+        self.assertIsNone(parameter.Subtype)
 
     def test_ParameterWithModeViewIndications(self) -> None:
         design = self._design()
@@ -209,17 +203,15 @@ class ModeViews(TestCase):
         procedure = architecture.DeclaredItems[0]
 
         s, t = procedure.ParameterItems
-        self.assertIsInstance(s, ParameterViewSignalInterfaceItem)
+        self.assertIsInstance(s, ParameterRecordViewSignalInterfaceItem)
         self.assertEqual(("s",), s.Identifiers)
         self.assertEqual("InnerView", s.ModeViewIndication.Name.Identifier)
-        self.assertFalse(s.IsArrayModeView)
-        self.assertIsInstance(s.SubtypeIndication, SimpleSubtypeSymbol)
-        self.assertEqual("InnerRecord", s.SubtypeIndication.Name.Identifier)
+        self.assertIsInstance(s.Subtype, SimpleSubtypeSymbol)
+        self.assertEqual("InnerRecord", s.Subtype.Name.Identifier)
 
-        self.assertIsInstance(t, ParameterViewSignalInterfaceItem)
+        self.assertIsInstance(t, ParameterArrayViewSignalInterfaceItem)
         self.assertEqual(("t",), t.Identifiers)
         self.assertIsInstance(t.ModeViewIndication.Name, AttributeName)
         self.assertEqual("converse", t.ModeViewIndication.Name.Identifier)
-        self.assertTrue(t.IsArrayModeView)
-        self.assertIsInstance(t.SubtypeIndication, SimpleSubtypeSymbol)
-        self.assertEqual("InnerVector", t.SubtypeIndication.Name.Identifier)
+        self.assertIsInstance(t.Subtype, SimpleSubtypeSymbol)
+        self.assertEqual("InnerVector", t.Subtype.Name.Identifier)
