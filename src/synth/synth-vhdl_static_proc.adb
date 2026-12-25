@@ -75,10 +75,45 @@ package body Synth.Vhdl_Static_Proc is
       end loop;
    end Synth_Textio_Write_Real;
 
+   --  Return False (after an error message) if the value of an input parameter
+   --  is not static, as it can't be used during synthesis.
+   function Check_Static_Parameters (Syn_Inst : Synth_Instance_Acc;
+                                     Imp : Node;
+                                     Loc : Node) return Boolean
+   is
+      Inter : Node;
+      Param : Valtyp;
+   begin
+      Inter := Get_Interface_Declaration_Chain (Imp);
+      while Inter /= Null_Node loop
+         if Get_Kind (Inter) = Iir_Kind_Interface_Constant_Declaration then
+            Param := Get_Value (Syn_Inst, Inter);
+            if Param = No_Valtyp then
+               --  An error, already reported.
+               Set_Error (Syn_Inst);
+               return False;
+            elsif not Is_Static (Param.Val) then
+               Error_Msg_Synth
+                 (Syn_Inst, Loc,
+                  "value of parameter %i of %n must be static",
+                  (+Inter, +Imp));
+               Set_Error (Syn_Inst);
+               return False;
+            end if;
+         end if;
+         Inter := Get_Chain (Inter);
+      end loop;
+      return True;
+   end Check_Static_Parameters;
+
    procedure Synth_Static_Procedure (Syn_Inst : Synth_Instance_Acc;
                                      Imp : Node;
                                      Loc : Node) is
    begin
+      if not Check_Static_Parameters (Syn_Inst, Imp, Loc) then
+         return;
+      end if;
+
       case Get_Implicit_Definition (Imp) is
          when Iir_Predefined_File_Open =>
             Synth_File_Open (Syn_Inst, Imp, Loc);
