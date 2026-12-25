@@ -31,6 +31,7 @@ with Vhdl.Sem_Scopes; use Vhdl.Sem_Scopes;
 with Vhdl.Sem_Assocs; use Vhdl.Sem_Assocs;
 with Vhdl.Nodes_Utils; use Vhdl.Nodes_Utils;
 with Vhdl.Sem_Decls;
+with Vhdl.Sem_Inst;
 with Vhdl.Xrefs; use Vhdl.Xrefs;
 with Vhdl.Back_End;
 
@@ -1648,7 +1649,28 @@ package body Vhdl.Sem_Specs is
          end if;
       else
          Sem_Generic_Association_Chain (Entity, Bind);
-         Sem_Port_Association_Chain (Entity, Bind);
+         if Get_Port_Map_Aspect_Chain (Bind) /= Null_Iir
+           and then Component_Need_Instance (Entity, True)
+         then
+            --  The type of the ports may depend on the generics.  Like for
+            --  component instantiations, use an instance of the entity to
+            --  analyze the port map.
+            declare
+               Ent_Inst : Iir;
+            begin
+               Ent_Inst :=
+                 Sem_Inst.Instantiate_Component_Declaration (Entity, Bind);
+               Sem_Port_Association_Chain (Ent_Inst, Bind);
+               Sem_Inst.Reassoc_Association_Formals
+                 (Get_Generic_Map_Aspect_Chain (Bind),
+                  Get_Generic_Chain (Ent_Inst), Get_Generic_Chain (Entity));
+               Sem_Inst.Reassoc_Association_Formals
+                 (Get_Port_Map_Aspect_Chain (Bind),
+                  Get_Port_Chain (Ent_Inst), Get_Port_Chain (Entity));
+            end;
+         else
+            Sem_Port_Association_Chain (Entity, Bind);
+         end if;
 
          --  If the binding is final (cannot be incrementally bound), check
          --  that all generics are associated when required (like no default
