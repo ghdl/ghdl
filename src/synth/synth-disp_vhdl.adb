@@ -342,6 +342,37 @@ package body Synth.Disp_Vhdl is
       Disp_Suffix (Off, W, Full);
    end Disp_Out_Rhs;
 
+   --  Name of the first non-anonymous type or subtype of ATYPE.
+   --  We could directly use the base type, but:
+   --  * it is less intuitive
+   --  * vhdl2008 base type of 'unsigned' is 'unresolved_unsigned', which is
+   --    barely used and not defined in vhdl93
+   function Type_Name_Image (Atype : Node) return String
+   is
+      N : Node;
+      Decl : Node;
+   begin
+      N := Atype;
+      loop
+         Decl := Get_Type_Declarator (N);
+         exit when Decl /= Null_Node;
+         N := Get_Parent_Type (N);
+      end loop;
+      return Name_Table.Image (Get_Identifier (Decl));
+   end Type_Name_Image;
+
+   --  The nets are 'U' at the start of the simulation, and they are converted
+   --  to 0.  If this is not a value of the type TYP, use the lowest value.
+   function Is_Zero_In_Range (Typ : Type_Acc) return Boolean is
+   begin
+      return In_Range (Typ.Drange, 0);
+   end Is_Zero_In_Range;
+
+   function Image_Low (Typ : Type_Acc) return String is
+   begin
+      return Int64'Image (Int64'Min (Typ.Drange.Left, Typ.Drange.Right));
+   end Image_Low;
+
    function Is_Std_Logic_Array (Btype : Node) return Boolean is
    begin
       return Is_One_Dimensional_Array_Type (Btype)
@@ -387,8 +418,7 @@ package body Synth.Disp_Vhdl is
          else
             --  Any other enum.
             W := Typ.W;
-            Wr (Name_Table.Image (Get_Identifier
-                                     (Get_Type_Declarator (Ptype))));
+            Wr (Type_Name_Image (Ptype));
             Wr ("'val (to_integer(unsigned");
             if W = 1 then
                Wr ("'(0 => ");
@@ -396,7 +426,14 @@ package body Synth.Disp_Vhdl is
                Wr ('(');
             end if;
             Disp_Out_Rhs (Wname, Off, W, Full);
-            Wr_Line (")));");
+            Wr (")))");
+            if not Is_Zero_In_Range (Typ) then
+               Wr (" when not is_x (");
+               Disp_Out_Rhs (Wname, Off, W, Full);
+               Wr (") else " & Type_Name_Image (Ptype)
+                     & "'val (" & Image_Low (Typ) & ")");
+            end if;
+            Wr_Line (";");
          end if;
       else
          if Btype = Vhdl.Ieee.Std_Logic_1164.Std_Ulogic_Type then
@@ -412,8 +449,7 @@ package body Synth.Disp_Vhdl is
             else
                Wr ("std_logic_vector(to_unsigned(");
             end if;
-            Wr (Name_Table.Image (Get_Identifier
-                                     (Get_Type_Declarator (Ptype))));
+            Wr (Type_Name_Image (Ptype));
             Wr ("'pos (" & Pfx & ")");
             if W = 1 then
                Wr (" = 0 else '1';");
@@ -436,24 +472,16 @@ package body Synth.Disp_Vhdl is
                                      Is_Out : Boolean)
    is
       W : constant Width := Typ.W;
-      Btype : constant Node := Get_Base_Type (Ptype);
       --  to_integer, to_signed and to_unsigned work on INTEGER.  A port
       --  whose type is not a subtype of INTEGER (like 'type t is range
       --  0 to 200') needs an explicit type conversion.
       Is_Std_Integer : constant Boolean :=
-        Btype = Vhdl.Std_Package.Integer_Type_Definition;
-      Decl : Node;
+        Get_Base_Type (Ptype) = Vhdl.Std_Package.Integer_Type_Definition;
    begin
       if Is_Out then
          Wr ("  " & Pfx & " <= ");
          if not Is_Std_Integer then
-            --  Use the port type mark, or the base type for an anonymous
-            --  subtype (like 'p : out t range 0 to 10').
-            Decl := Get_Type_Declarator (Ptype);
-            if Decl = Null_Node then
-               Decl := Get_Type_Declarator (Btype);
-            end if;
-            Wr (Name_Table.Image (Get_Identifier (Decl)) & " (");
+            Wr (Type_Name_Image (Ptype) & " (");
          end if;
          Wr ("to_integer (");
          if Typ.Drange.Is_Signed then
@@ -467,11 +495,16 @@ package body Synth.Disp_Vhdl is
             Wr (" (");
          end if;
          Disp_Out_Rhs (Wname, Off, W, Full);
-         if Is_Std_Integer then
-            Wr_Line ("));");
-         else
-            Wr_Line (")));");
+         Wr ("))");
+         if not Is_Std_Integer then
+            Wr (')');
          end if;
+         if not Is_Zero_In_Range (Typ) then
+            Wr (" when not is_x (");
+            Disp_Out_Rhs (Wname, Off, W, Full);
+            Wr (") else" & Image_Low (Typ));
+         end if;
+         Wr_Line (";");
       else
          Disp_In_Lhs (Wname, Off, W, Full);
          if W > 1 then
@@ -496,6 +529,71 @@ package body Synth.Disp_Vhdl is
          Wr_Line (";");
       end if;
    end Disp_Converter_Integer;
+
+   function Is_Enumeration_Index (Ptype : Node) return Boolean is
+   begin
+      return Get_Kind (Get_Base_Type (Get_Index_Type (Ptype, 0)))
+        = Iir_Kind_Enumeration_Type_Definition;
+   end Is_Enumeration_Index;
+
+   --  Image of the index at position POS, for the dimension DIM of PTYPE.
+   function Index_Image (Ptype : Node; Dim : Natural; Pos : Int32)
+                        return String
+   is
+      Indexes : constant Node_Flist := Get_Index_Subtype_List (Ptype);
+      Index : constant Node :=
+        Get_Base_Type (Get_Index_Type (Get_Nth_Element (Indexes, Dim - 1)));
+   begin
+      if Get_Kind (Index) = Iir_Kind_Enumeration_Type_Definition then
+         return Name_Table.Image
+           (Get_Identifier
+              (Get_Nth_Element (Get_Enumeration_Literal_List (Index),
+                                Natural (Pos))));
+      else
+         return Int32'Image (Pos);
+      end if;
+   end Index_Image;
+
+   --  Convert each element of an array.
+   --  PTYPE is the type of the array, and DIM the current dimension.
+   --  PFX is the prefix, including the parenthesis and the indexes of the
+   --  previous dimensions.
+   procedure Disp_Converter_Elements (Wname : Sname;
+                                      Pfx : String;
+                                      Off : Uns32;
+                                      Ptype : Node;
+                                      Dim : Positive;
+                                      Typ : Type_Acc;
+                                      Full : Boolean;
+                                      Is_Out : Boolean)
+   is
+      Bnd : Bound_Type renames Typ.Abound;
+      El_W : constant Width := Get_Type_Width (Typ.Arr_El);
+      Idx : Int32;
+   begin
+      for I in 1 .. Bnd.Len loop
+         case Bnd.Dir is
+            when Dir_To =>
+               Idx := Bnd.Right - Int32 (I - 1);
+            when Dir_Downto =>
+               Idx := Bnd.Right + Int32 (I - 1);
+         end case;
+         declare
+            Name : constant String := Pfx & Index_Image (Ptype, Dim, Idx);
+         begin
+            if Typ.Alast then
+               Disp_Converter
+                 (Wname, Name & ")", Off + (I - 1) * El_W,
+                  Get_Element_Subtype (Ptype), Typ.Arr_El,
+                  Full, False, Is_Out);
+            else
+               Disp_Converter_Elements
+                 (Wname, Name & ",", Off + (I - 1) * El_W,
+                  Ptype, Dim + 1, Typ.Arr_El, Full, Is_Out);
+            end if;
+         end;
+      end loop;
+   end Disp_Converter_Elements;
 
    procedure Disp_Converter_Array (Wname : Sname;
                                    Pfx : String;
@@ -530,25 +628,33 @@ package body Synth.Disp_Vhdl is
       elsif Btype = Vhdl.Std_Package.Bit_Vector_Type_Definition then
          --  Nothing to do.
          if Is_Out then
-            Wr ("  " & Pfx & " <= ");
+            Wr ("  " & Pfx);
             if W = 1 then
                --  This is an array of length 1.  A scalar is used in the
                --  netlist.
-               Wr ("(0 => to_bit (");
+               Wr (" (" & Pfx & "'left) <= to_bit (");
             else
-               Wr ("to_bitvector (");
+               Wr (" <= to_bitvector (");
             end if;
             Disp_Out_Rhs (Wname, Off, W, Full);
-            if W = 1 then
-               Wr (')');
-            end if;
             Wr_Line (");");
          else
             Disp_In_Lhs (Wname, Off, W, Full);
-            Wr ("to_stdlogicvector (" & Pfx & ")");
+            if W = 1 then
+               Wr ("to_stdulogic (" & Pfx & " (" & Pfx & "'left))");
+            else
+               Wr ("to_stdlogicvector (" & Pfx & ")");
+            end if;
             Wr_Line (";");
          end if;
-      elsif Is_Std_Logic_Array (Btype) then
+      elsif Is_Std_Logic_Array (Btype)
+        and then not Is_Enumeration_Index (Btype)
+        and then (Full or else Is_Out
+                    or else (Typ.Abound.Left >= 0
+                               and then Typ.Abound.Right >= 0))
+      then
+         --  Note: an array with negative bounds (like sfixed) cannot be
+         --  converted to std_logic_vector.
          if Is_Out then
             --  unsigned, signed or a compatible array.
             Wr ("  " & Pfx);
@@ -558,24 +664,7 @@ package body Synth.Disp_Vhdl is
                Wr_Line (";");
             else
                Wr (" <= ");
-               --  First the first non-anonymous parent type of the prefix.
-               --  We could directly use the base type, but:
-               --  * it is less intuitive
-               --  * vhdl2008 base type of 'unsigned' is
-               --    'unresolved_unsigned', which is barely used and not
-               --    defined in vhdl93
-               declare
-                  Pfx_Type : Node;
-                  Type_Decl : Node;
-               begin
-                  Pfx_Type := Ptype;
-                  loop
-                     Type_Decl := Get_Type_Declarator (Pfx_Type);
-                     exit when Type_Decl /= Null_Node;
-                     Pfx_Type := Get_Parent_Type (Pfx_Type);
-                  end loop;
-                  Wr (Name_Table.Image (Get_Identifier (Type_Decl)));
-               end;
+               Wr (Type_Name_Image (Ptype));
                Wr ("(");
                Disp_Out_Rhs (Wname, Off, W, Full);
                Wr_Line (");");
@@ -603,25 +692,10 @@ package body Synth.Disp_Vhdl is
          end if;
       else
          --  Other arrays: convert for each sub-element.
-         declare
-            Bnd : Bound_Type renames Typ.Abound;
-            El_Type : constant Node := Get_Element_Subtype (Ptype);
-            El_W : constant Width := Get_Type_Width (Typ.Arr_El);
-            Idx : Int32;
-         begin
-            for I in 0 .. Bnd.Len - 1 loop
-               case Bnd.Dir is
-                  when Dir_To =>
-                     Idx := Bnd.Right - Int32 (I);
-                  when Dir_Downto =>
-                     Idx := Bnd.Right + Int32 (I);
-               end case;
-               Disp_Converter
-                 (Wname,
-                  Pfx & " (" & Int32'Image (Idx) & ")",
-                  Off + I * El_W, El_Type, Typ.Arr_El, False, False, Is_Out);
-            end loop;
-         end;
+         --  The net is a scalar if there is only one bit.
+         Disp_Converter_Elements
+           (Wname, Pfx & " (", Off, Ptype, 1, Typ,
+            Full and Typ.W = 1, Is_Out);
       end if;
    end Disp_Converter_Array;
 
@@ -641,6 +715,12 @@ package body Synth.Disp_Vhdl is
    is
       Btype : constant Node := Get_Base_Type (Ptype);
    begin
+      if Typ.W = 0 then
+         --  Null array, or type with only one value (which is therefore also
+         --  the default value).
+         return;
+      end if;
+
       case Get_Kind (Btype) is
          when Iir_Kind_Enumeration_Type_Definition =>
             Disp_Converter_Enumeration
@@ -662,7 +742,8 @@ package body Synth.Disp_Vhdl is
                      El_Id : constant Name_Id := Get_Identifier (El);
                      Et : Rec_El_Type renames
                        Typ.Rec.E (Iir_Index32 (I + 1));
-                     Rec_Full : constant Boolean := Full or Typ.W = 1;
+                     Rec_Full : constant Boolean :=
+                       Expand_Rec or (Full and Typ.W = 1);
                   begin
                      if Expand_Rec then
                         --  Each field is now its own leaf port; extend the
