@@ -25,6 +25,13 @@ with Synth.Ieee.Std_Logic_1164; use Synth.Ieee.Std_Logic_1164;
 package Synth.Vhdl_Eval is
    --  Note: INST is only used to report errors.
 
+   --  Raised when a predefined function is not handled but has a body (it is
+   --  declared in an ieee package).  The body has to be used.
+   Use_Function_Body : exception;
+
+   --  Raise Use_Function_Body if IMP has a body.
+   procedure Maybe_Use_Function_Body (Imp : Node);
+
    function Eval_Static_Predefined_Function_Call (Inst : Synth_Instance_Acc;
                                                   Param1 : Memtyp;
                                                   Param2 : Memtyp;
