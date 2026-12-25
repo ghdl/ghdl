@@ -232,7 +232,21 @@ package body Vhdl.Sem is
          Open_Declarative_Region;
       end if;
 
+      --  A default clock declared in the entity also applies to the
+      --  architecture, as this is the same declarative region.
       Current_Psl_Default_Clock := Null_Iir;
+      declare
+         Decl : Iir;
+      begin
+         Decl := Get_Declaration_Chain (Entity_Library);
+         while Decl /= Null_Iir loop
+            if Get_Kind (Decl) = Iir_Kind_Psl_Default_Clock then
+               Current_Psl_Default_Clock := Decl;
+            end if;
+            Decl := Get_Chain (Decl);
+         end loop;
+      end;
+
       Sem_Block (Arch);
 
       if Vhdl_Std = Vhdl_02 then
@@ -3863,6 +3877,7 @@ package body Vhdl.Sem is
       Library : constant Iir := Get_Library (Get_Design_File (Design_Unit));
       Prev_Unit : Iir;
       Old_Design_Unit : Iir_Design_Unit;
+      Old_Psl_Default_Clock : Iir;
       Implicit : Implicit_Declaration_Type;
    begin
       --  Sanity check: can analyze either previously analyzed unit or just
@@ -3896,6 +3911,10 @@ package body Vhdl.Sem is
       Old_Design_Unit := Current_Design_Unit;
       Current_Design_Unit := Design_Unit;
       Push_Signals_Declarative_Part (Implicit, Null_Iir);
+
+      --  A PSL default clock doesn't apply to the other units.
+      Old_Psl_Default_Clock := Current_Psl_Default_Clock;
+      Current_Psl_Default_Clock := Null_Iir;
 
       --  Have a clean and empty state for scopes.
       Push_Interpretations;
@@ -3972,6 +3991,7 @@ package body Vhdl.Sem is
       end if;
 
       --  Restore current_design_unit.
+      Current_Psl_Default_Clock := Old_Psl_Default_Clock;
       Current_Design_Unit := Old_Design_Unit;
       Pop_Signals_Declarative_Part (Implicit);
    end Semantic;
