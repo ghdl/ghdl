@@ -4267,6 +4267,56 @@ package body Synth.Vhdl_Stmts is
       Set_Location (Inst, Loc);
    end Synth_Dynamic_Assertion_Statement;
 
+   --  A report statement whose severity is error or failure is an assertion
+   --  that is false when the statement is executed.
+   procedure Synth_Dynamic_Report_Statement (C : Seq_Context; Stmt : Node)
+   is
+      Ctxt : constant Context_Acc := Get_Build (C.Inst);
+      Loc : constant Location_Type := Get_Location (Stmt);
+      Sev_Expr : constant Node := Get_Severity_Expression (Stmt);
+      Marker : Mark_Type;
+      Sev : Valtyp;
+      Level : Ghdl_E8;
+      N : Net;
+      En : Net;
+      Inst : Instance;
+   begin
+      if not Flags.Flag_Formal or else Sev_Expr = Null_Node then
+         --  Not executed.  The default severity is note.
+         return;
+      end if;
+
+      Mark_Expr_Pool (Marker);
+      Sev := Synth_Expression (C.Inst, Sev_Expr);
+      if Sev = No_Valtyp then
+         Set_Error (C.Inst);
+         Release_Expr_Pool (Marker);
+         return;
+      end if;
+      if Is_Static (Sev.Val) then
+         Strip_Const (Sev);
+         Level := Ghdl_E8 (Read_Discrete (Sev));
+      else
+         --  Not known, consider the worst case.
+         Level := Failure_Severity;
+      end if;
+      Release_Expr_Pool (Marker);
+
+      if Level < Error_Severity then
+         return;
+      end if;
+
+      N := Build_Const_UB32 (Ctxt, 0, 1);
+      Set_Location (N, Loc);
+      En := Phi_Enable (Ctxt, (Stmt, Bit_Type), Bit0, Bit1, Loc);
+      if En /= No_Net then
+         --  Build: En -> False
+         N := Build2_Imp (Ctxt, En, N, Loc);
+      end if;
+      Inst := Build_Assert (Ctxt, Synth_Label (C.Inst, Stmt), N);
+      Set_Location (Inst, Loc);
+   end Synth_Dynamic_Report_Statement;
+
    procedure Synth_Sequential_Statement
      (C : in out Seq_Context; Stmt : Node; Stop : out Boolean)
    is
@@ -4336,8 +4386,7 @@ package body Synth.Vhdl_Stmts is
             if not Is_Dyn then
                Execute_Report_Statement (C.Inst, Stmt);
             else
-               --  Not executed.
-               null;
+               Synth_Dynamic_Report_Statement (C, Stmt);
             end if;
          when Iir_Kind_Assertion_Statement =>
             if not Is_Dyn then
