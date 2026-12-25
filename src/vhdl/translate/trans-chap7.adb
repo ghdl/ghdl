@@ -3662,6 +3662,30 @@ package body Trans.Chap7 is
             Aggr);
       end Check_Choice_Direction;
 
+      --  If the choice of ASSOC (whose expression is a vector) is a null range,
+      --  check the direction and the length.
+      procedure Check_Null_Choice (Assoc : Iir)
+      is
+         Rng : constant Iir :=
+           Get_Range_From_Discrete_Range (Get_Choice_Range (Assoc));
+         Expr : constant Iir := Get_Associated_Expr (Assoc);
+         Idx_Type : Iir;
+      begin
+         if Eval_Discrete_Range_Length (Rng) /= 0 then
+            return;
+         end if;
+         Check_Choice_Direction (Get_Direction (Rng));
+         if Expr /= Null_Iir and then Has_Static_Length (Expr) then
+            Idx_Type := Get_Index_Type (Get_Type (Expr), 0);
+            Chap3.Check_Length_Match
+              (New_Lit (Ghdl_Index_0),
+               New_Lit (New_Index_Lit
+                          (Unsigned_64
+                             (Eval_Discrete_Type_Length (Idx_Type)))),
+               Expr);
+         end if;
+      end Check_Null_Choice;
+
       procedure Do_Assign_Vec (Assoc : Iir; Expr : Iir; Assoc_Len : out Uns64)
       is
          Dest : Mnode;
@@ -3912,6 +3936,7 @@ package body Trans.Chap7 is
             Range_Type : constant Iir :=
               Get_Base_Type (Get_Index_Type (Index_List, Dim - 1));
             Rtinfo     : constant Type_Info_Acc := Get_Info (Range_Type);
+            Assoc      : Iir;
             Var_Pos    : O_Dnode;
             Var_Len    : O_Dnode;
             Var_Alen   : O_Dnode;
@@ -3937,6 +3962,18 @@ package body Trans.Chap7 is
             New_Assign_Stmt (New_Obj (Var_Len), Len_Tmp);
 
             Var_Alen := Create_Temp (Ghdl_Index_Type);
+
+            --  A vector associated with a null range is never assigned by the
+            --  loop, so check it now.
+            Assoc := El;
+            while Final and then Assoc /= Null_Iir loop
+               if Get_Kind (Assoc) = Iir_Kind_Choice_By_Range
+                 and then not Get_Element_Type_Flag (Assoc)
+               then
+                  Check_Null_Choice (Assoc);
+               end if;
+               Assoc := Get_Chain (Assoc);
+            end loop;
 
             --  Start loop.
             Start_Loop_Stmt (Label);

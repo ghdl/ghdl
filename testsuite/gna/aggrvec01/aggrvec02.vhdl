@@ -31,6 +31,11 @@ begin
         v := (3 to 5 => a (2 downto 0), others => '1');
       when 7 =>
         v := (0 to 7 => a);
+      when 8 =>
+        --  Null choices.
+        v := (7 to 4 => a (n downto 0), others => '1');
+      when 9 =>
+        v := (4 downto 7 => a (3 downto 0), others => '1');
       when others =>
         null;
     end case;

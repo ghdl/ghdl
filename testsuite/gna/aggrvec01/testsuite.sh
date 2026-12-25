@@ -9,7 +9,7 @@ elab_simulate aggrvec01
 analyze aggrvec02.vhdl
 elab aggrvec02
 simulate aggrvec02 -gk=0
-for k in 1 2 3 4 5 6 7; do
+for k in 1 2 3 4 5 6 7 8 9; do
   simulate_failure aggrvec02 -gk=$k
 done
 
