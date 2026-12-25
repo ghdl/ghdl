@@ -3277,7 +3277,9 @@ package body Grt.Signals is
 
          Val := Read_Value (Pfx.Value_Ptr, Pfx.Mode);
 
-         if Last.Time = Ntime then
+         --  Note: the first transaction is the current value of the signal, it
+         --  is not a projected one.
+         if Last /= Sig.S.Attr_Trans and then Last.Time = Ntime then
             --  Change the projected value.
             Last.Val := Val;
          else
