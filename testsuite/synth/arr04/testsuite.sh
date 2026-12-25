@@ -3,7 +3,7 @@
 . ../../testenv.sh
 
 GHDL_STD_FLAGS=--std=08
-for t in arr04; do
+for t in arr04 arr05; do
     synth_tb $t
 done
 
