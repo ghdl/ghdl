@@ -1104,7 +1104,11 @@ package body Grt.Processes is
                      end if;
                   when State_Timeout
                     | State_Ready =>
-                     Internal_Error ("process in timeout");
+                     --  A postponed process may have been resumed during a
+                     --  previous delta cycle, but not yet executed.
+                     if not Proc.Postponed then
+                        Internal_Error ("process in timeout");
+                     end if;
                   when State_Dead =>
                      null;
                end case;
