@@ -1036,30 +1036,28 @@ package body Grt.Disp_Rti is
 
       Nindent := Indent + 1;
 
-      case Inst.Instance.Kind is
-         when Ghdl_Rtik_Component =>
-            declare
-               Comp : Ghdl_Rtin_Component_Acc;
-            begin
-               Comp := To_Ghdl_Rtin_Component_Acc (Inst.Instance);
-               Disp_Indent (Nindent);
-               Disp_Kind (Comp.Common.Kind);
-               Put (": ");
-               Disp_Name (Comp.Name);
-               New_Line;
-               --  Disp components generics and ports.
-               --  FIXME: the data to disp are at COMP_BASE.
-               Nctxt := (Base => Inst_Addr,
-                         Block => Inst.Instance);
-               Nindent := Nindent + 1;
-               Disp_Rti_Arr (Comp.Nbr_Child, Comp.Children, Nctxt, Nindent);
-               Nindent := Nindent + 1;
-            end;
-         when Ghdl_Rtik_Entity =>
-            null;
-         when others =>
-            null;
-      end case;
+      --  Note: there is no RTI for a macro-expanded component.
+      if Inst.Instance /= null
+        and then Inst.Instance.Kind = Ghdl_Rtik_Component
+      then
+         declare
+            Comp : Ghdl_Rtin_Component_Acc;
+         begin
+            Comp := To_Ghdl_Rtin_Component_Acc (Inst.Instance);
+            Disp_Indent (Nindent);
+            Disp_Kind (Comp.Common.Kind);
+            Put (": ");
+            Disp_Name (Comp.Name);
+            New_Line;
+            --  Disp components generics and ports.
+            --  FIXME: the data to disp are at COMP_BASE.
+            Nctxt := (Base => Inst_Addr,
+                      Block => Inst.Instance);
+            Nindent := Nindent + 1;
+            Disp_Rti_Arr (Comp.Nbr_Child, Comp.Children, Nctxt, Nindent);
+            Nindent := Nindent + 1;
+         end;
+      end if;
 
       --  Read instance RTI.
       if Inst_Base /= Null_Address then

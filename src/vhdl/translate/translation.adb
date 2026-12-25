@@ -210,8 +210,15 @@ package body Translation is
             then
                New_Debug_Comment_Decl
                  ("entity " & Image_Identifier (Lib_Unit));
-               Chap1.Translate_Entity_Declaration (Lib_Unit, Null_Iir);
-               Chap1.Translate_Entity_Subprograms (Lib_Unit);
+               if Get_Kind (Parent)
+                 = Iir_Kind_Component_Instantiation_Statement
+               then
+                  Chap1.Translate_Component_Expanded_Entity
+                    (Lib_Unit, Parent);
+               else
+                  Chap1.Translate_Entity_Declaration (Lib_Unit, Null_Iir);
+                  Chap1.Translate_Entity_Subprograms (Lib_Unit);
+               end if;
             end if;
          when Iir_Kind_Architecture_Body =>
             declare

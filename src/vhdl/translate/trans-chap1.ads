@@ -22,6 +22,13 @@ package Trans.Chap1  is
      (Entity : Iir_Entity_Declaration; Origin : Iir);
    procedure Translate_Entity_Subprograms (Entity : Iir_Entity_Declaration);
 
+   --  Translate the declaration and the subprograms of ENTITY, which has been
+   --  expanded for the component instantiation statement STMT.
+   --  The generics of ENTITY may be associated with subprograms declared in
+   --  the architecture that contains STMT, so ENTITY has an access to it.
+   procedure Translate_Component_Expanded_Entity
+     (Entity : Iir_Entity_Declaration; Stmt : Iir);
+
    --  Generate code to initialize generics of instance INSTANCE of ENTITY
    --  using the default values.
    --  This is used when ENTITY is at the top of a design hierarchy.

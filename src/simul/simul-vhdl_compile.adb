@@ -1484,6 +1484,24 @@ package body Simul.Vhdl_Compile is
       end loop;
    end Build_Generic_Types;
 
+   --  Set the origin field of the entity of ARCH (whose instance is PTR), if
+   --  the entity has been expanded for a component instantiation.
+   procedure Set_Component_Entity_Origin
+     (Ptr : Memory_Ptr; Arch : Node; Base_Mem : Memory_Ptr)
+   is
+      Ent_Info : Block_Info_Acc;
+   begin
+      if Get_Kind (Arch) /= Iir_Kind_Architecture_Body then
+         --  Foreign module.
+         return;
+      end if;
+      Ent_Info := Get_Info (Get_Entity (Arch));
+      if Ent_Info.Block_Origin_Field /= O_Fnode_Null then
+         Write_Ptr
+           (Add_Field_Offset (Ptr, Ent_Info.Block_Origin_Field), Base_Mem);
+      end if;
+   end Set_Component_Entity_Origin;
+
    procedure Build_Instantiation_Instance (Mem : Memory_Ptr;
                                            Base_Mem : Memory_Ptr;
                                            Inst : Synth_Instance_Acc;
@@ -1500,10 +1518,15 @@ package body Simul.Vhdl_Compile is
       if Is_Component_Instantiation (Stmt) then
          --  A component.
          declare
-            Comp : constant Node :=
-              Get_Named_Entity (Get_Instantiated_Unit (Stmt));
+            Comp : Node;
             Ent_Inst : Synth_Instance_Acc;
          begin
+            Comp := Get_Named_Entity (Get_Instantiated_Unit (Stmt));
+            if Get_Macro_Expand_Flag (Comp) then
+               --  The macro-expanded component has been translated.
+               Comp := Hdr;
+            end if;
+
             --  The component.
             Build_Decls_Instance (Link, Sub_Inst, Get_Generic_Chain (Comp));
             Build_Decls_Instance (Link, Sub_Inst, Get_Port_Chain (Comp));
@@ -1514,6 +1537,8 @@ package body Simul.Vhdl_Compile is
                --  Only if bound.
                Ptr := Build_Elab_Instance (Ent_Inst);
                Link_Instance (Ptr, Get_Source_Scope (Ent_Inst), Link);
+               Set_Component_Entity_Origin
+                 (Ptr, Get_Source_Scope (Ent_Inst), Base_Mem);
             else
                Ptr := null;
             end if;

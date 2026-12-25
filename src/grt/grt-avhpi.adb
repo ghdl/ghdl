@@ -1099,7 +1099,10 @@ package body Grt.Avhpi is
                      Comp : Ghdl_Rtin_Component_Acc;
                   begin
                      Comp := To_Ghdl_Rtin_Component_Acc (Obj.Inst.Instance);
-                     if Comp.Common.Kind = Ghdl_Rtik_Component then
+                     --  Note: null for a macro-expanded component.
+                     if Comp /= null
+                       and then Comp.Common.Kind = Ghdl_Rtik_Component
+                     then
                         Add (Comp.Name);
                      end if;
                   end;
