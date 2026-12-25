@@ -60,7 +60,7 @@ package body Ortho_Code.X86.Emits is
 
    --  x86 opcodes.
    Opc_Data16 : constant := 16#66#;
---   Opc_Rex    : constant := 16#40#;
+   Opc_Rex    : constant := 16#40#;
    Opc_Rex_W  : constant := 16#48#;
    Opc_Rex_R  : constant := 16#44#;
    Opc_Rex_X  : constant := 16#42#;
@@ -153,6 +153,13 @@ package body Ortho_Code.X86.Emits is
       end if;
    end Gen_Rex;
 
+   --  Return True iff a REX prefix is needed to use the low byte of R (sil or
+   --  dil).  Without the prefix, the encoding is the one of dh or bh.
+   function Is_Rex_Byte_Reg (R : O_Reg; Sz : Insn_Size) return Boolean is
+   begin
+      return Sz = Sz_8 and then (R = R_Si or R = R_Di);
+   end Is_Rex_Byte_Reg;
+
    procedure Gen_Rex_B (R : O_Reg; Sz : Insn_Size)
    is
       B : Byte;
@@ -164,6 +171,9 @@ package body Ortho_Code.X86.Emits is
          end if;
          if Sz = Sz_64 then
             B := B or Opc_Rex_W;
+         end if;
+         if Is_Rex_Byte_Reg (R, Sz) then
+            B := B or Opc_Rex;
          end if;
          if B /= 0 then
             Gen_8 (B);
@@ -430,6 +440,11 @@ package body Ortho_Code.X86.Emits is
          end if;
          if SIB_Index in Regs_R8_R15 then
             B := B or Opc_Rex_X;
+         end if;
+         if Is_Rex_Byte_Reg (Rm_Opc_Reg, Rm_Opc_Sz)
+           or else Is_Rex_Byte_Reg (Rm_Reg, Rm_Sz)
+         then
+            B := B or Opc_Rex;
          end if;
          if B /= 0 then
             Gen_8 (B);
@@ -1456,6 +1471,7 @@ package body Ortho_Code.X86.Emits is
    begin
       pragma Assert (Cond in Regs_Cc);
       Start_Insn;
+      Gen_Rex_B (Reg, Sz_8);
       Gen_8 (Opc_0f);
       Gen_8 (Opc2_0f_Setcc + To_Cond (Cond));
       Gen_8 (2#11_000_000# + To_Reg32 (Reg, Sz_8));
@@ -1684,10 +1700,21 @@ package body Ortho_Code.X86.Emits is
    end Gen_Alloca;
 
    --  Byte/word to long.
-   procedure Gen_Movzx (Reg : Regs_R64; Op : O_Enode; Dst_Sz : Insn_Size) is
+   procedure Gen_Movzx (Reg : Regs_R64; Op : O_Enode; Dst_Sz : Insn_Size)
+   is
+      Op_Reg : constant O_Reg := Get_Expr_Reg (Op);
    begin
       Start_Insn;
-      Init_Modrm_Expr (Op, Dst_Sz, Reg);
+      if Flags.M64
+        and then Op_Reg in Regs_R64
+        and then Get_Expr_Mode (Op) in Mode_I8 | Mode_U8 | Mode_B2
+      then
+         --  The source is a byte register.  No need for REX.W, as the upper
+         --  part of the destination is always cleared.
+         Init_Modrm_Reg (Op_Reg, Sz_8, Reg, Sz_32);
+      else
+         Init_Modrm_Expr (Op, Dst_Sz, Reg);
+      end if;
       Gen_8 (Opc_0f);
       case Get_Expr_Mode (Op) is
          when Mode_I8 | Mode_U8 | Mode_B2 =>
