@@ -1,0 +1,7 @@
+vunit vb (top(a)) {
+  default clock is rising_edge (clk);
+  signal same : boolean;
+  same <= n = 4;
+  l_same : assert always not same;
+  l_b : assert always n /= 4;
+}

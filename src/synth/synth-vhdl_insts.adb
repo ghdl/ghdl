@@ -2450,7 +2450,7 @@ package body Synth.Vhdl_Insts is
       while Extra /= null loop
          Unit := Get_Source_Scope (Extra);
          Synth_Verification_Unit (Extra, Unit, Syn_Inst);
-         Extra := Get_Next_Extra_Instance (Syn_Inst);
+         Extra := Get_Next_Extra_Instance (Extra);
       end loop;
    end Synth_Verification_Units;
 

@@ -1,0 +1,1 @@
+vunit vs1 (sub) { default clock is rising_edge (clk); l_s1 : assert always n /= 6; }
