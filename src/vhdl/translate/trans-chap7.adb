@@ -2082,7 +2082,10 @@ package body Trans.Chap7 is
       Dyn_I := 0;
       Walk_Len_Dyn;
       pragma Assert (Dyn_I = Dyn_Mnodes'Last);
-      pragma Assert (E_Length /= O_Enode_Null);
+      if E_Length = O_Enode_Null then
+         --  All the operands are static null arrays.
+         E_Length := New_Lit (Ghdl_Index_0);
+      end if;
       Var_Length := Create_Temp_Init (Ghdl_Index_Type, E_Length);
 
       --  Compute bounds.
