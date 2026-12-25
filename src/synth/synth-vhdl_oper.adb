@@ -520,7 +520,7 @@ package body Synth.Vhdl_Oper is
       --  which must represent all positive values in the bounds using a
       --  signed word (so that -1 is also represented).
       Max := Int32'Max (Left.Typ.Abound.Left, Left.Typ.Abound.Right);
-      W := Netlists.Utils.Clog2 (Uns32 (Max)) + 1;
+      W := Netlists.Utils.Clog2 (Uns32 (Max) + 1) + 1;
       Rng := (Dir => Dir_To,
               Is_Signed => True,
               Left => -1,
@@ -615,14 +615,33 @@ package body Synth.Vhdl_Oper is
       return Create_Value_Net (N, Operand.Typ.Arr_El);
    end Synth_Vec_Reduce_Monadic;
 
-   function Synth_Dynamic_Predefined_Call (Syn_Inst : Synth_Instance_Acc;
-                                           Imp : Node;
-                                           L, R : Valtyp;
-                                           Expr : Node) return Valtyp
+   subtype Predefined_Numeric_Bit is Iir_Predefined_Functions range
+     Iir_Predefined_Ieee_Numeric_Bit_Not_Uns ..
+     Iir_Predefined_Ieee_Numeric_Bit_Max_Int_Sgn;
+
+   subtype Predefined_Numeric_Std_Match is Iir_Predefined_Functions range
+     Iir_Predefined_Ieee_Numeric_Std_Match_Gt_Uns_Uns ..
+     Iir_Predefined_Ieee_Numeric_Std_Match_Ne_Int_Sgn;
+
+   subtype Predefined_Std_Logic_Unsigned is Iir_Predefined_Functions range
+     Iir_Predefined_Ieee_Std_Logic_Unsigned_Add_Slv_Slv ..
+     Iir_Predefined_Ieee_Std_Logic_Unsigned_Shr;
+
+   subtype Predefined_Std_Logic_Arith is Iir_Predefined_Functions range
+     Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Unsigned_Int ..
+     Iir_Predefined_Ieee_Std_Logic_Arith_Ne_Int_Sgn;
+
+   subtype Predefined_Std_Logic_Signed is Iir_Predefined_Functions range
+     Iir_Predefined_Ieee_Std_Logic_Signed_Add_Slv_Slv ..
+     Iir_Predefined_Ieee_Std_Logic_Signed_Shr;
+
+   function Synth_Dynamic_Predefined_Call_1 (Syn_Inst : Synth_Instance_Acc;
+                                             Imp : Node;
+                                             Def : Iir_Predefined_Functions;
+                                             L, R : Valtyp;
+                                             Expr : Node) return Valtyp
    is
       Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
-      Def : constant Iir_Predefined_Functions :=
-        Get_Implicit_Definition (Imp);
       Res_Typ : constant Type_Acc :=
         Get_Subtype_Object (Syn_Inst, Get_Type (Imp));
 
@@ -747,44 +766,120 @@ package body Synth.Vhdl_Oper is
             L, R, True, False, Res_Typ, Expr);
       end Synth_Compare_Sgn_Uns;
 
-      function Synth_Compare_Uns_Nat
-        (Id : Compare_Module_Id; Res_Typ : Type_Acc) return Valtyp is
+      --  The signed comparison corresponding to ID.
+      function To_Signed_Compare (Id : Compare_Module_Id)
+                                 return Compare_Module_Id is
       begin
+         case Id is
+            when Id_Ult =>
+               return Id_Slt;
+            when Id_Ule =>
+               return Id_Sle;
+            when Id_Ugt =>
+               return Id_Sgt;
+            when Id_Uge =>
+               return Id_Sge;
+            when others =>
+               return Id;
+         end case;
+      end To_Signed_Compare;
+
+      --  In std_logic_arith and std_logic_signed, and for the matching
+      --  operators of numeric_std, the integer is converted to the length of
+      --  the vector.
+      --  Use the original function: DEF is the numeric_std one for the
+      --  functions of numeric_bit, whose matching operators don't truncate.
+      function Is_Truncated_Compare return Boolean
+      is
+         Orig : constant Iir_Predefined_Functions :=
+           Get_Implicit_Definition (Imp);
+      begin
+         return Orig in Predefined_Std_Logic_Arith
+           or else Orig in Predefined_Std_Logic_Signed
+           or else Orig in Predefined_Numeric_Std_Match;
+      end Is_Truncated_Compare;
+
+      function Synth_Compare_Uns_Nat
+        (Id : Compare_Module_Id; Res_Typ : Type_Acc) return Valtyp
+      is
+         W : Width;
+      begin
+         if Def in Predefined_Std_Logic_Unsigned then
+            --  Defined by a call to std_logic_arith, which does a signed
+            --  comparison.
+            return Synth_Compare_Xxx_Xxx
+              (Ctxt, To_Signed_Compare (Id), L.Typ.W + 1,
+               L, R, False, True, Res_Typ, Expr);
+         end if;
+         if Is_Truncated_Compare then
+            W := L.Typ.W;
+         else
+            W := Width'Max (L.Typ.W, R.Typ.W);
+         end if;
          return Synth_Compare_Xxx_Xxx
-           (Ctxt, Id, Width'Max (L.Typ.W, R.Typ.W),
+           (Ctxt, Id, W,
             L, R, False, False, Res_Typ, Expr);
       end Synth_Compare_Uns_Nat;
 
       function Synth_Compare_Nat_Uns
-        (Id : Compare_Module_Id; Res_Typ : Type_Acc) return Valtyp is
+        (Id : Compare_Module_Id; Res_Typ : Type_Acc) return Valtyp
+      is
+         W : Width;
       begin
+         if Def in Predefined_Std_Logic_Unsigned then
+            --  Defined by a call to std_logic_arith, which does a signed
+            --  comparison.
+            return Synth_Compare_Xxx_Xxx
+              (Ctxt, To_Signed_Compare (Id), R.Typ.W + 1,
+               L, R, True, False, Res_Typ, Expr);
+         end if;
+         if Is_Truncated_Compare then
+            W := R.Typ.W;
+         else
+            W := Width'Max (L.Typ.W, R.Typ.W);
+         end if;
          return Synth_Compare_Xxx_Xxx
-           (Ctxt, Id, Width'Max (L.Typ.W, R.Typ.W),
+           (Ctxt, Id, W,
             L, R, False, False, Res_Typ, Expr);
       end Synth_Compare_Nat_Uns;
 
       function Synth_Compare_Sgn_Int
-        (Id : Compare_Module_Id; Res_Typ : Type_Acc) return Valtyp is
+        (Id : Compare_Module_Id; Res_Typ : Type_Acc) return Valtyp
+      is
+         W : Width;
       begin
+         if Is_Truncated_Compare then
+            W := L.Typ.W;
+         else
+            W := Width'Max (L.Typ.W, R.Typ.W);
+         end if;
          return Synth_Compare_Xxx_Xxx
-           (Ctxt, Id, Width'Max (L.Typ.W, R.Typ.W),
+           (Ctxt, Id, W,
             L, R, True, True, Res_Typ, Expr);
       end Synth_Compare_Sgn_Int;
 
       function Synth_Compare_Int_Sgn
-        (Id : Compare_Module_Id; Res_Typ : Type_Acc) return Valtyp is
+        (Id : Compare_Module_Id; Res_Typ : Type_Acc) return Valtyp
+      is
+         W : Width;
       begin
+         if Is_Truncated_Compare then
+            W := R.Typ.W;
+         else
+            W := Width'Max (L.Typ.W, R.Typ.W);
+         end if;
          return Synth_Compare_Xxx_Xxx
-           (Ctxt, Id, Width'Max (L.Typ.W, R.Typ.W),
+           (Ctxt, Id, W,
             L, R, True, True, Res_Typ, Expr);
       end Synth_Compare_Int_Sgn;
 
       --  For std_logic_arith
+      --  The integer is also converted to the length of the vector plus one.
       function Synth_Compare_Uns_Int
         (Id : Compare_Module_Id; Res_Typ : Type_Acc) return Valtyp is
       begin
          return Synth_Compare_Xxx_Xxx
-           (Ctxt, Id, Width'Max (L.Typ.W + 1, R.Typ.W),
+           (Ctxt, Id, L.Typ.W + 1,
             L, R, False, True, Res_Typ, Expr);
       end Synth_Compare_Uns_Int;
 
@@ -793,7 +888,7 @@ package body Synth.Vhdl_Oper is
         (Id : Compare_Module_Id; Res_Typ : Type_Acc) return Valtyp is
       begin
          return Synth_Compare_Xxx_Xxx
-           (Ctxt, Id, Width'Max (L.Typ.W, R.Typ.W + 1),
+           (Ctxt, Id, R.Typ.W + 1,
             L, R, True, False, Res_Typ, Expr);
       end Synth_Compare_Int_Uns;
 
@@ -1900,7 +1995,12 @@ package body Synth.Vhdl_Oper is
             --  "<" (Unsigned, Natural)
             if Is_Static (R.Val) and then Read_Discrete (R) = 0 then
                --  Always false.
-               return Create_Value_Discrete (0, Res_Typ);
+               if Res_Typ = Logic_Type then
+                  return Create_Value_Discrete
+                    (Std_Logic_0_Pos, Res_Typ);
+               else
+                  return Create_Value_Discrete (0, Res_Typ);
+               end if;
             end if;
             return Synth_Compare_Uns_Nat (Id_Ult, Res_Typ);
          when Iir_Predefined_Ieee_Numeric_Std_Lt_Nat_Uns
@@ -2117,6 +2217,10 @@ package body Synth.Vhdl_Oper is
                  (Create_Memory_U8 (Boolean'Pos (Res), Boolean_Type));
             end;
 
+         when Iir_Predefined_Enum_Minimum =>
+            return Synth_Minmax (Ctxt, L, R, Res_Typ, Id_Ult, Expr);
+         when Iir_Predefined_Enum_Maximum =>
+            return Synth_Minmax (Ctxt, L, R, Res_Typ, Id_Ugt, Expr);
          when Iir_Predefined_Integer_Minimum =>
             return Synth_Minmax (Ctxt, L, R, Res_Typ, Id_Slt, Expr);
          when Iir_Predefined_Integer_Maximum =>
@@ -2134,6 +2238,22 @@ package body Synth.Vhdl_Oper is
             | Iir_Predefined_Ieee_1164_To_Stdulogicvector_Bv
             | Iir_Predefined_Ieee_Numeric_Std_To_01_Uns
             | Iir_Predefined_Ieee_Numeric_Std_To_01_Sgn
+            | Iir_Predefined_Ieee_Numeric_Std_To_X01_Uns
+            | Iir_Predefined_Ieee_Numeric_Std_To_X01_Sgn
+            | Iir_Predefined_Ieee_Numeric_Std_To_X01Z_Uns
+            | Iir_Predefined_Ieee_Numeric_Std_To_X01Z_Sgn
+            | Iir_Predefined_Ieee_Numeric_Std_To_UX01_Uns
+            | Iir_Predefined_Ieee_Numeric_Std_To_UX01_Sgn
+            | Iir_Predefined_Ieee_1164_To_01_Slv_Log
+            | Iir_Predefined_Ieee_1164_To_X01_Suv
+            | Iir_Predefined_Ieee_1164_To_X01_Bv_Slv
+            | Iir_Predefined_Ieee_1164_To_X01_Bv_Suv
+            | Iir_Predefined_Ieee_1164_To_UX01_Suv
+            | Iir_Predefined_Ieee_1164_To_UX01_Bv_Slv
+            | Iir_Predefined_Ieee_1164_To_UX01_Bv_Suv
+            | Iir_Predefined_Ieee_1164_To_X01Z_Suv
+            | Iir_Predefined_Ieee_1164_To_X01Z_Bv_Slv
+            | Iir_Predefined_Ieee_1164_To_X01Z_Bv_Suv
             | Iir_Predefined_Ieee_1164_To_X01_Slv
             | Iir_Predefined_Ieee_1164_To_UX01_Slv
             | Iir_Predefined_Ieee_1164_To_X01Z_Slv =>
@@ -2145,6 +2265,9 @@ package body Synth.Vhdl_Oper is
          when Iir_Predefined_Ieee_1164_To_Bit
             | Iir_Predefined_Ieee_1164_To_01_Log_Log
             | Iir_Predefined_Ieee_1164_To_X01_Log
+            | Iir_Predefined_Ieee_1164_To_X01_Bit_Log
+            | Iir_Predefined_Ieee_1164_To_UX01_Bit_Log
+            | Iir_Predefined_Ieee_1164_To_X01Z_Bit_Log
             | Iir_Predefined_Ieee_1164_To_UX01_Log
             | Iir_Predefined_Ieee_1164_To_X01Z_Log
             | Iir_Predefined_Ieee_1164_To_Stdulogic =>
@@ -2153,9 +2276,12 @@ package body Synth.Vhdl_Oper is
 
          when Iir_Predefined_Ieee_Numeric_Std_Touns_Nat_Nat_Uns
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Unsigned_Int
-            | Iir_Predefined_Ieee_Numeric_Std_Unsigned_To_Slv_Nat_Nat =>
+            | Iir_Predefined_Ieee_Numeric_Std_Unsigned_To_Slv_Nat_Nat
+            | Iir_Predefined_Ieee_Numeric_Std_Unsigned_To_Suv_Nat_Nat =>
             return Synth_Conv_Vector (False);
-         when Iir_Predefined_Ieee_Numeric_Std_Touns_Nat_Uns_Uns =>
+         when Iir_Predefined_Ieee_Numeric_Std_Touns_Nat_Uns_Uns
+            | Iir_Predefined_Ieee_Numeric_Std_Unsigned_To_Slv_Nat_Slv
+            | Iir_Predefined_Ieee_Numeric_Std_Unsigned_To_Suv_Nat_Suv =>
             declare
                B : constant Bound_Type := Get_Array_Bound (R.Typ);
             begin
@@ -2203,7 +2329,8 @@ package body Synth.Vhdl_Oper is
                  (Synth_Uresize (Ctxt, L, W, Expr),
                   Create_Vec_Type_By_Length (W, Logic_Type));
             end;
-         when Iir_Predefined_Ieee_Numeric_Std_Resize_Uns_Uns =>
+         when Iir_Predefined_Ieee_Numeric_Std_Resize_Uns_Uns
+            | Iir_Predefined_Ieee_Numeric_Std_Unsigned_Resize_Slv_Slv =>
             declare
                B : Bound_Type;
                W : Width;
@@ -2262,12 +2389,17 @@ package body Synth.Vhdl_Oper is
             | Iir_Predefined_Ieee_Std_Logic_Signed_Shr =>
             --  Arithmetic shift right (with unsigned count)
             return Synth_Shift_Rotate (Ctxt, Id_Asr, L, R, Expr);
-         when Iir_Predefined_Ieee_Numeric_Std_Rot_Left_Uns_Nat =>
+         when Iir_Predefined_Ieee_Numeric_Std_Rot_Left_Uns_Nat
+            | Iir_Predefined_Ieee_Numeric_Std_Rot_Left_Sgn_Nat
+            | Iir_Predefined_Ieee_Numeric_Std_Unsigned_Rotate_Left =>
             return Synth_Rotate_Nat (Ctxt, Id_Rol, L, R, Expr);
-         when Iir_Predefined_Ieee_Numeric_Std_Rot_Right_Uns_Nat =>
+         when Iir_Predefined_Ieee_Numeric_Std_Rot_Right_Uns_Nat
+            | Iir_Predefined_Ieee_Numeric_Std_Rot_Right_Sgn_Nat
+            | Iir_Predefined_Ieee_Numeric_Std_Unsigned_Rotate_Right =>
             return Synth_Rotate_Nat (Ctxt, Id_Ror, L, R, Expr);
 
-         when Iir_Predefined_Ieee_Numeric_Std_Min_Uns_Uns =>
+         when Iir_Predefined_Ieee_Numeric_Std_Min_Uns_Uns
+            | Iir_Predefined_Ieee_Numeric_Std_Unsigned_Minimum_Slv_Slv =>
             return Synth_Dyadic_Uns_Uns (Ctxt, Id_Umin, L, R, Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Min_Uns_Nat =>
             return Synth_Dyadic_Uns_Nat (Ctxt, Id_Umin, L, R, Expr);
@@ -2280,7 +2412,8 @@ package body Synth.Vhdl_Oper is
          when Iir_Predefined_Ieee_Numeric_Std_Min_Int_Sgn =>
             return Synth_Dyadic_Int_Sgn (Ctxt, Id_Smin, L, R, Expr);
 
-         when Iir_Predefined_Ieee_Numeric_Std_Max_Uns_Uns =>
+         when Iir_Predefined_Ieee_Numeric_Std_Max_Uns_Uns
+            | Iir_Predefined_Ieee_Numeric_Std_Unsigned_Maximum_Slv_Slv =>
             return Synth_Dyadic_Uns_Uns (Ctxt, Id_Umax, L, R, Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Max_Uns_Nat =>
             return Synth_Dyadic_Uns_Nat (Ctxt, Id_Umax, L, R, Expr);
@@ -2313,7 +2446,9 @@ package body Synth.Vhdl_Oper is
             return Synth_Vec_Reduce_Monadic (Ctxt, Id_Red_Xor, True, L, Expr);
 
          when Iir_Predefined_Ieee_Numeric_Std_Match_Suv
-            | Iir_Predefined_Ieee_Numeric_Std_Match_Slv =>
+            | Iir_Predefined_Ieee_Numeric_Std_Match_Slv
+            | Iir_Predefined_Ieee_Numeric_Std_Match_Uns
+            | Iir_Predefined_Ieee_Numeric_Std_Match_Sgn =>
             declare
                Cst, Oper : Valtyp;
                Res : Net;
@@ -2346,14 +2481,17 @@ package body Synth.Vhdl_Oper is
             end;
 
          when Iir_Predefined_Ieee_Numeric_Std_Find_Leftmost_Sgn
-            | Iir_Predefined_Ieee_Numeric_Std_Find_Leftmost_Uns =>
+            | Iir_Predefined_Ieee_Numeric_Std_Find_Leftmost_Uns
+            | Iir_Predefined_Ieee_Numeric_Std_Unsigned_Find_Leftmost =>
             return Synth_Find_Bit (Syn_Inst, L, R, Res_Typ, True, Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Find_Rightmost_Sgn
-            | Iir_Predefined_Ieee_Numeric_Std_Find_Rightmost_Uns =>
+            | Iir_Predefined_Ieee_Numeric_Std_Find_Rightmost_Uns
+            | Iir_Predefined_Ieee_Numeric_Std_Unsigned_Find_Rightmost =>
             return Synth_Find_Bit (Syn_Inst, L, R, Res_Typ, False, Expr);
 
          --  GCOV_EXCL_START (not called)
          when others =>
+            Maybe_Use_Function_Body (Imp);
             Error_Msg_Synth
               (Get_Caller_Instance (Syn_Inst), Expr,
               "unhandled dyn operation: "
@@ -2361,6 +2499,99 @@ package body Synth.Vhdl_Oper is
             return No_Valtyp;
          --  GCOV_EXCL_STOP
       end case;
+   end Synth_Dynamic_Predefined_Call_1;
+
+   --  Map a function of numeric_bit to the same function of numeric_std.
+   --  Return Iir_Predefined_None if there is no such function.
+   type Predefined_Map is array (Iir_Predefined_Functions)
+     of Iir_Predefined_Functions;
+   type Predefined_Map_Acc is access Predefined_Map;
+
+   Numeric_Bit_Map : Predefined_Map_Acc;
+
+   procedure Build_Numeric_Bit_Map
+   is
+      Pfx_Bit : constant String := "IIR_PREDEFINED_IEEE_NUMERIC_BIT_";
+      Pfx_Std : constant String := "IIR_PREDEFINED_IEEE_NUMERIC_STD_";
+      subtype Numeric_Std_Functions is Iir_Predefined_Functions range
+        Iir_Predefined_Ieee_Numeric_Std_Toint_Uns_Nat ..
+        Iir_Predefined_Ieee_Numeric_Std_Is_X_Sgn;
+
+      --  Return the name of the numeric_std function: a bit is a 'log'.
+      function To_Std_Name (Name : String) return String
+      is
+         Res : String := Name;
+      begin
+         for I in Res'First .. Res'Last - 3 loop
+            if Res (I .. I + 3) = "_BIT"
+              and then (I + 4 > Res'Last or else Res (I + 4) = '_')
+            then
+               Res (I + 1 .. I + 3) := "LOG";
+            end if;
+         end loop;
+         return Pfx_Std & Res;
+      end To_Std_Name;
+   begin
+      Numeric_Bit_Map := new Predefined_Map'(others => Iir_Predefined_None);
+      for F in Iir_Predefined_Functions loop
+         declare
+            Name : constant String := Iir_Predefined_Functions'Image (F);
+         begin
+            if Name'Length > Pfx_Bit'Length
+              and then Name (Name'First .. Name'First + Pfx_Bit'Length - 1)
+              = Pfx_Bit
+            then
+               declare
+                  Std_Name : constant String := To_Std_Name
+                    (Name (Name'First + Pfx_Bit'Length .. Name'Last));
+               begin
+                  for S in Numeric_Std_Functions loop
+                     if Iir_Predefined_Functions'Image (S) = Std_Name then
+                        Numeric_Bit_Map (F) := S;
+                        exit;
+                     end if;
+                  end loop;
+               end;
+            end if;
+         end;
+      end loop;
+   end Build_Numeric_Bit_Map;
+
+   function Synth_Dynamic_Predefined_Call (Syn_Inst : Synth_Instance_Acc;
+                                           Imp : Node;
+                                           L, R : Valtyp;
+                                           Expr : Node) return Valtyp
+   is
+      Def : constant Iir_Predefined_Functions :=
+        Get_Implicit_Definition (Imp);
+      Std_Def : Iir_Predefined_Functions;
+      Res : Valtyp;
+   begin
+      if Def in Predefined_Numeric_Bit then
+         if Numeric_Bit_Map = null then
+            Build_Numeric_Bit_Map;
+         end if;
+         Std_Def := Numeric_Bit_Map (Def);
+         if Std_Def /= Iir_Predefined_None then
+            Res := Synth_Dynamic_Predefined_Call_1
+              (Syn_Inst, Imp, Std_Def, L, R, Expr);
+            --  The result is made of bits.
+            if Res /= No_Valtyp then
+               if Res.Typ = Logic_Type then
+                  Res.Typ := Bit_Type;
+               elsif Res.Typ.Kind = Type_Vector
+                 and then Res.Typ.Arr_El = Logic_Type
+               then
+                  Res.Typ := Create_Vector_Type
+                    (Res.Typ.Abound, False, Bit_Type);
+               end if;
+            end if;
+            return Res;
+         end if;
+      end if;
+
+      return Synth_Dynamic_Predefined_Call_1
+        (Syn_Inst, Imp, Def, L, R, Expr);
    end Synth_Dynamic_Predefined_Call;
 
    function Synth_Predefined_Function_Call
@@ -2465,6 +2696,11 @@ package body Synth.Vhdl_Oper is
       Areapools.Release (M, Instance_Pool.all);
 
       return Res;
+   exception
+      when Use_Function_Body =>
+         Free_Instance (Subprg_Inst);
+         Areapools.Release (M, Instance_Pool.all);
+         return Synth_User_Function_Call (Syn_Inst, Expr, Imp);
    end Synth_Predefined_Function_Call;
 
    function Synth_Monadic_Operation (Syn_Inst : Synth_Instance_Acc;
@@ -2501,6 +2737,9 @@ package body Synth.Vhdl_Oper is
          return Synth_Dynamic_Predefined_Call
            (Syn_Inst, Imp, Operand, No_Valtyp, Expr);
       end if;
+   exception
+      when Use_Function_Body =>
+         return Synth_User_Operator (Syn_Inst, Operand_Expr, Null_Node, Expr);
    end Synth_Monadic_Operation;
 
    function Synth_Dyadic_Operation (Syn_Inst : Synth_Instance_Acc;
@@ -2549,6 +2788,9 @@ package body Synth.Vhdl_Oper is
          return Synth_Dynamic_Predefined_Call
            (Syn_Inst, Imp, Left, Right, Expr);
       end if;
+   exception
+      when Use_Function_Body =>
+         return Synth_User_Operator (Syn_Inst, Left_Expr, Right_Expr, Expr);
    end Synth_Dyadic_Operation;
 
    function Synth_Operator_Function_Call

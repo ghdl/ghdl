@@ -1083,6 +1083,16 @@ package body Synth.Vhdl_Eval is
       return Res;
    end Eval_To_X01;
 
+   procedure Maybe_Use_Function_Body (Imp : Node) is
+   begin
+      if Get_Kind (Imp) = Iir_Kind_Function_Declaration
+        and then Get_Implicit_Definition (Imp) > Iir_Predefined_None
+        and then Get_Subprogram_Body (Imp) /= Null_Node
+      then
+         raise Use_Function_Body;
+      end if;
+   end Maybe_Use_Function_Body;
+
    function Eval_Static_Predefined_Function_Call (Inst : Synth_Instance_Acc;
                                                   Param1 : Memtyp;
                                                   Param2 : Memtyp;
@@ -3666,6 +3676,7 @@ package body Synth.Vhdl_Eval is
 
          --  GCOV_EXCL_START (never called)
          when others =>
+            Maybe_Use_Function_Body (Imp);
             Error_Msg_Synth (Inst, Expr, "unhandled (static) function: "
                                & Iir_Predefined_Functions'Image (Def));
             return Null_Memtyp;

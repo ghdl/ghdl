@@ -1731,14 +1731,7 @@ package body Synth.Vhdl_Expr is
       then
          case Get_Identifier (Parent) is
             --  GCOV_EXCL_START (tested operators are handled)
-            when Name_Std_Logic_1164
-               | Name_Std_Logic_Arith
-               | Name_Std_Logic_Signed
-               | Name_Std_Logic_Unsigned
-               | Name_Std_Logic_Misc
-               | Name_Numeric_Std
-               | Name_Numeric_Bit
-               | Name_Math_Real =>
+            when Name_Math_Real =>
                Error_Msg_Synth (Syn_Inst, Loc,
                                 "unhandled predefined IEEE operator %i", +Imp);
                Error_Msg_Synth (Syn_Inst, Imp,
@@ -1747,7 +1740,7 @@ package body Synth.Vhdl_Expr is
             --  GCOV_EXCL_STOP
 
             when others =>
-               --  ieee 2008 packages are handled like regular packages.
+               --  Other ieee packages are handled like regular packages.
                null;
          end case;
       end if;
