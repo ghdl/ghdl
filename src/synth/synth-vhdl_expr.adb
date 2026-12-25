@@ -1385,6 +1385,18 @@ package body Synth.Vhdl_Expr is
             Error := True;
             return;
          end if;
+         --  The bounds are not known, only the length.  Use normalized bounds,
+         --  so that the slice can be used as a value (eg: 'range of an
+         --  interface).
+         case Pfx_Bnd.Dir is
+            when Dir_To =>
+               Res_Bnd := (Dir => Dir_To, Left => 1,
+                           Right => Int32 (Res_Bnd.Len), Len => Res_Bnd.Len);
+            when Dir_Downto =>
+               Res_Bnd := (Dir => Dir_Downto, Left => Int32 (Res_Bnd.Len) - 1,
+                           Right => 0, Len => Res_Bnd.Len);
+         end case;
+
          Inp_W := Get_Width (Inp);
          --  FIXME: convert range to offset.
          --  Extract max from the range.
@@ -2478,6 +2490,11 @@ package body Synth.Vhdl_Expr is
                if Base = No_Valtyp then
                   --  Propagate error.
                   return No_Valtyp;
+               end if;
+
+               if Typ /= null and then Typ.Kind = Type_Slice then
+                  --  The value of a dynamic slice is a normal array.
+                  Typ := Typ.Slice_Base;
                end if;
 
                if Base.Val.Kind = Value_Signal
