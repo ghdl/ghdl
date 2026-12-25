@@ -1047,12 +1047,14 @@ package body Trans.Chap8 is
          Inc_Var (Index);
       else
          Sub_Type := Get_Type (Targ);
+         --  First translate the target, as this also translates its subtype
+         --  (if it is a slice).
+         Dest := Chap6.Translate_Name (Targ, Mode_Value);
+         Stabilize (Dest);
          Sub_Aggr := Chap3.Slice_Base (Chap3.Get_Composite_Base (Val),
                                        Sub_Type, New_Obj_Value (Index),
                                        O_Enode_Null);
          Stabilize (Sub_Aggr);
-         Dest := Chap6.Translate_Name (Targ, Mode_Value);
-         Stabilize (Dest);
          Gen_Memcpy (M2Addr (Chap3.Get_Composite_Base (Dest)),
                      M2Addr (Sub_Aggr),
                      Chap3.Get_Object_Size (Dest, Sub_Type));
