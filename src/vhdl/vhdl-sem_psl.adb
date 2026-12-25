@@ -481,6 +481,9 @@ package body Vhdl.Sem_Psl is
             Set_Left (Bool, Sem_Boolean (Get_Left (Bool)));
             Set_Right (Bool, Sem_Boolean (Get_Right (Bool)));
             return Bool;
+         when N_Paren_Bool =>
+            Set_Boolean (Bool, Sem_Boolean (Get_Boolean (Bool)));
+            return Bool;
          when others =>
             Error_Kind ("psl.sem_boolean", Bool);
       end case;
@@ -662,7 +665,8 @@ package body Vhdl.Sem_Psl is
             return Seq;
          when N_And_Bool
             | N_Or_Bool
-            | N_Not_Bool =>
+            | N_Not_Bool
+            | N_Paren_Bool =>
             return Sem_Boolean (Seq);
          when N_HDL_Expr =>
             Res := Sem_Hdl_Expr (Seq);

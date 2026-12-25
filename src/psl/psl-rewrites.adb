@@ -535,7 +535,14 @@ package body PSL.Rewrites is
       return Res;
    end Rewrite_Before;
 
-   function Rewrite_Or (L, R : Node) return Node
+   --  Return True if N is a (rewritten) sequence.
+   function Is_Sequence (N : Node) return Boolean is
+   begin
+      return Get_Kind (N) in N_Sequences;
+   end Is_Sequence;
+
+   --  N is the operator (for the location).
+   function Rewrite_Or (N : Node; L, R : Node) return Node
    is
       B, P : Node;
    begin
@@ -549,9 +556,14 @@ package body PSL.Rewrites is
       elsif Get_Kind (R) in N_Booleans then
          B := R;
          P := L;
+      elsif Is_Sequence (L) and then Is_Sequence (R) then
+         --  {r1} or {r2}  -->  {r1 | r2}
+         return Build_Binary (N_Or_Seq, L, R);
       else
          --  Not in the simple subset.
-         raise Program_Error;
+         Error_Msg_Sem
+           ("at least one operand of 'or' must be a boolean", N);
+         return True_Node;
       end if;
 
       --  B || P  --> (~B) -> P
@@ -662,7 +674,8 @@ package body PSL.Rewrites is
             Set_Right (N, Rewrite_Property (Get_Right (N)));
             return N;
          when N_Or_Prop =>
-            return Rewrite_Or (Rewrite_Property (Get_Left (N)),
+            return Rewrite_Or (N,
+                               Rewrite_Property (Get_Left (N)),
                                Rewrite_Property (Get_Right (N)));
          when N_Abort
             | N_Async_Abort

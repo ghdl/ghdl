@@ -653,13 +653,31 @@ package body Vhdl.Parse_Psl is
 
          if Get_Kind (Prop) = N_HDL_Expr then
             declare
-               N : Vhdl_Node;
+               use Vhdl.Nodes;
+               Left : Iir;
+               N : Iir;
             begin
-               N := Psl_To_Vhdl (Prop);
+               Left := Psl_To_Vhdl (Prop);
+               if Parse.Flag_Parse_Parenthesis then
+                  N := Create_Iir (Iir_Kind_Parenthesis_Expression);
+                  Set_Location (N, Loc);
+                  Set_Expression (N, Left);
+                  Left := N;
+               end if;
                --  The logical operators and/or can be followed by a property.
-               N := Parse.Parse_Binary_Expression (N, Parse.Prio_Relation);
+               N := Parse.Parse_Binary_Expression (Left, Parse.Prio_Relation);
                N := Parse_Logical_Expression (N);
-               Prop := Vhdl_To_Psl (N);
+               if not Parse.Flag_Parse_Parenthesis then
+                  return Vhdl_To_Psl (N);
+               elsif N /= Left then
+                  --  The parentheses are only around the left operand.
+                  Free_Node (Res);
+                  return Vhdl_To_Psl (N);
+               else
+                  --  Keep the parentheses in the PSL tree.
+                  Prop := Vhdl_To_Psl (Get_Expression (Left));
+                  Free_Iir (Left);
+               end if;
             end;
          end if;
 
@@ -814,6 +832,24 @@ package body Vhdl.Parse_Psl is
       return Res;
    end Parse_Binary_FL_Property;
 
+   --  Return True if property N is only made of vhdl expressions, so that it
+   --  can be converted by Psl_To_Vhdl.
+   function Is_Vhdl_Expression (N : Node) return Boolean is
+   begin
+      case Get_Kind (N) is
+         when N_HDL_Expr =>
+            return True;
+         when N_And_Prop
+           | N_Or_Prop =>
+            return Is_Vhdl_Expression (Get_Left (N))
+              and then Is_Vhdl_Expression (Get_Right (N));
+         when N_Paren_Prop =>
+            return Is_Vhdl_Expression (Get_Property (N));
+         when others =>
+            return False;
+      end case;
+   end Is_Vhdl_Expression;
+
    --  During LR parsing, phrases before |-> and |=> are parsed as properties,
    --  but they are in fact sequences.  Convert them (in particular the
    --  boolean operators need to be rewritten).
@@ -849,6 +885,18 @@ package body Vhdl.Parse_Psl is
             Set_Left (N, Property_To_Sequence (Get_Left (N)));
             Set_Right (N, Property_To_Sequence (Get_Right (N)));
             return N;
+         when N_Paren_Prop =>
+            if Is_Vhdl_Expression (Get_Property (N)) then
+               Res := Create_Node (N_Paren_Bool);
+               Set_Location (Res, Get_Location (N));
+               Set_Boolean
+                 (Res, Vhdl_To_Psl (Psl_To_Vhdl (Get_Property (N))));
+               Free_Node (N);
+               return Res;
+            else
+               Error_Msg_Parse (+N, "construct not allowed in sequences");
+               return N;
+            end if;
          when N_Clock_Event
             | N_Always
             | N_Never
@@ -868,8 +916,7 @@ package body Vhdl.Parse_Psl is
             | N_Next_A
             | N_Next
             | N_Log_Imp_Prop
-            | N_Log_Equiv_Prop
-            | N_Paren_Prop =>
+            | N_Log_Equiv_Prop =>
             Error_Msg_Parse (+N, "construct not allowed in sequences");
             return N;
          when N_Const_Parameter
@@ -1088,9 +1135,16 @@ package body Vhdl.Parse_Psl is
                end if;
                Res := Parse_Binary_FL_Property (N_And_Prop, Res, Prio_Seq_And);
             when Token_Relational_Operator_Type =>
-               return Vhdl_To_Psl
+               Res := Vhdl_To_Psl
                  (Parse.Parse_Binary_Expression
                     (Psl_To_Vhdl (Res), Parse.Prio_Relation));
+            when Tok_Xor
+              | Tok_Nand
+              | Tok_Nor
+              | Tok_Xnor =>
+               --  After parentheses.
+               Res := Vhdl_To_Psl
+                 (Parse_Logical_Expression (Psl_To_Vhdl (Res)));
             when Tok_Colon
               | Tok_Bar
               | Tok_Ampersand
