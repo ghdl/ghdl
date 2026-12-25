@@ -17,6 +17,7 @@
 with Vhdl.Errors; use Vhdl.Errors;
 with Vhdl.Utils; use Vhdl.Utils;
 with Vhdl.Sem_Inst;
+with Vhdl.Evaluation; use Vhdl.Evaluation;
 with Trans.Chap2;
 with Trans.Chap3;
 with Trans.Chap4;
@@ -870,12 +871,168 @@ package body Trans.Chap5 is
       end if;
    end Elab_Port_Default_Value;
 
+   --  Set LOW and HIGH to the positions selected by the indexed name or slice
+   --  N.  OK is set to false if they are not known.
+   procedure Get_Selected_Positions
+     (N : Iir; Low : out Int64; High : out Int64; Ok : out Boolean)
+   is
+      Expr : Iir;
+   begin
+      Low := 0;
+      High := 0;
+      Ok := False;
+      case Get_Kind (N) is
+         when Iir_Kind_Indexed_Name =>
+            if Get_Nbr_Elements (Get_Index_List (N)) /= 1 then
+               return;
+            end if;
+            Expr := Get_Nth_Element (Get_Index_List (N), 0);
+            if Get_Expr_Staticness (Expr) /= Locally then
+               return;
+            end if;
+            Low := Eval_Pos (Expr);
+            High := Low;
+            Ok := True;
+         when Iir_Kind_Slice_Name =>
+            Expr := Get_Suffix (N);
+            if Get_Kind (Expr) /= Iir_Kind_Range_Expression
+              or else Get_Expr_Staticness (Expr) /= Locally
+            then
+               return;
+            end if;
+            Low := Eval_Pos (Get_Low_Limit (Expr));
+            High := Eval_Pos (Get_High_Limit (Expr));
+            Ok := True;
+         when others =>
+            null;
+      end case;
+   end Get_Selected_Positions;
+
+   --  Return False if the signal names L and R are known to denote distinct
+   --  elements.
+   function May_Overlap (L, R : Iir) return Boolean
+   is
+      --  The names from N to the object.
+      type Name_Array is array (1 .. 16) of Iir;
+
+      procedure Get_Path (N : Iir; Path : out Name_Array; Len : out Natural)
+      is
+         Name : Iir;
+      begin
+         Len := 0;
+         Path := (others => Null_Iir);
+         Name := Strip_Reference_Name (N);
+         while Get_Kind (Name) = Iir_Kind_Indexed_Name
+           or else Get_Kind (Name) = Iir_Kind_Slice_Name
+           or else Get_Kind (Name) = Iir_Kind_Selected_Element
+         loop
+            if Len = Path'Last then
+               --  Too complex.
+               Len := 0;
+               return;
+            end if;
+            Len := Len + 1;
+            Path (Len) := Name;
+            Name := Strip_Reference_Name (Get_Prefix (Name));
+         end loop;
+         if Get_Kind (Name) = Iir_Kind_Object_Alias_Declaration then
+            Len := 0;
+         end if;
+      end Get_Path;
+
+      Path_L, Path_R : Name_Array;
+      Len_L, Len_R : Natural;
+   begin
+      if Get_Object_Prefix (L) /= Get_Object_Prefix (R) then
+         return False;
+      end if;
+
+      Get_Path (L, Path_L, Len_L);
+      Get_Path (R, Path_R, Len_R);
+
+      --  Compare from the object.
+      while Len_L > 0 and Len_R > 0 loop
+         declare
+            Nl : constant Iir := Path_L (Len_L);
+            Nr : constant Iir := Path_R (Len_R);
+            Low_L, High_L, Low_R, High_R : Int64;
+            Ok_L, Ok_R : Boolean;
+         begin
+            if Get_Kind (Nl) = Iir_Kind_Selected_Element then
+               if Get_Kind (Nr) /= Iir_Kind_Selected_Element then
+                  return True;
+               end if;
+               if Get_Element_Position (Get_Named_Entity (Nl))
+                 /= Get_Element_Position (Get_Named_Entity (Nr))
+               then
+                  return False;
+               end if;
+            else
+               Get_Selected_Positions (Nl, Low_L, High_L, Ok_L);
+               Get_Selected_Positions (Nr, Low_R, High_R, Ok_R);
+               if not (Ok_L and Ok_R) then
+                  return True;
+               end if;
+               if High_L < Low_R or High_R < Low_L then
+                  return False;
+               end if;
+               if Get_Kind (Nl) = Iir_Kind_Slice_Name
+                 or else Get_Kind (Nr) = Iir_Kind_Slice_Name
+               then
+                  --  The next names don't apply to the same prefix.
+                  return True;
+               end if;
+            end if;
+            Len_L := Len_L - 1;
+            Len_R := Len_R - 1;
+         end;
+      end loop;
+      return True;
+   end May_Overlap;
+
+   --  Return True if ASSOC (whose formal is FORMAL) is a source of its actual,
+   --  and if there is another association in CHAIN (whose interfaces are
+   --  INTERS) that is also a source of the same signal.
+   --  In that case it wouldn't be possible to know which port is driven if the
+   --  ports were collapsed.
+   function Has_Common_Actual
+     (Assoc : Iir; Formal : Iir; Chain : Iir; Inters : Iir) return Boolean
+   is
+      function Is_Source (Port : Iir) return Boolean is
+      begin
+         return Get_Kind (Port) = Iir_Kind_Interface_Signal_Declaration
+           and then Get_Mode (Port) in Iir_Buffer_Mode | Iir_Out_Modes;
+      end Is_Source;
+
+      El : Iir;
+      Inter : Iir;
+   begin
+      if not Is_Source (Get_Interface_Of_Formal (Formal)) then
+         return False;
+      end if;
+
+      El := Chain;
+      Inter := Inters;
+      while El /= Null_Iir loop
+         if El /= Assoc
+           and then Get_Kind (El) in Iir_Kinds_Association_Element_By_Actual
+           and then Is_Source (Get_Association_Interface (El, Inter))
+           and then May_Overlap (Get_Actual (Assoc), Get_Actual (El))
+         then
+            return True;
+         end if;
+         Next_Association_Interface (El, Inter);
+      end loop;
+      return False;
+   end Has_Common_Actual;
+
    procedure Elab_Port_Map_Aspect
      (Header : Iir; Map : Iir; Block_Parent : Iir; Formal_Env : Map_Env)
    is
       Actual_Env : Map_Env;
       Assoc : Iir;
       Inter : Iir;
+      Collapsed : Boolean;
    begin
       Save_Map_Env (Actual_Env, Formal_Env.Scope_Ptr);
 
@@ -889,6 +1046,14 @@ package body Trans.Chap5 is
             Fb_Type : constant Iir := Get_Type (Formal_Base);
             Fbt_Info : constant Type_Info_Acc := Get_Info (Fb_Type);
          begin
+            Collapsed := Get_Kind (Assoc)
+                in Iir_Kinds_Association_Element_By_Actual
+              and then Get_Whole_Association_Flag (Assoc)
+              and then Is_Collapsed_Association (Assoc, Formal)
+              and then not Has_Common_Actual
+              (Assoc, Formal,
+               Get_Port_Map_Aspect_Chain (Map), Get_Port_Chain (Header));
+
             Set_Map_Env (Formal_Env);
 
             --  Set bounds of unbounded ports.
@@ -911,7 +1076,7 @@ package body Trans.Chap5 is
                   when Iir_Kind_Association_Element_By_Expression
                     | Iir_Kind_Association_Element_By_Name =>
                      Chap4.Elab_Signal_Declaration_Storage
-                       (Formal, Is_Collapsed_Association (Assoc, Formal));
+                       (Formal, Collapsed);
                end case;
                Close_Temp;
             end if;
@@ -922,7 +1087,7 @@ package body Trans.Chap5 is
                when Iir_Kind_Association_Element_By_Expression
                  | Iir_Kind_Association_Element_By_Name =>
                   if Get_Whole_Association_Flag (Assoc) then
-                     if Is_Collapsed_Association (Assoc, Formal) then
+                     if Collapsed then
                         Elab_Port_Default_Value (Formal_Base);
                         --  For collapsed association, copy signals.
                         Elab_Port_Map_Aspect_Assoc
