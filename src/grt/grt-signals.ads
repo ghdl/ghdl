@@ -816,6 +816,16 @@ package Grt.Signals is
    procedure Ghdl_Signal_Add_Extra_Driver (Sign : Ghdl_Signal_Ptr;
                                            Val : Value_Union);
 
+   --  Handle undriven ports of an instance that are collapsed with their
+   --  actual: the port is a source of the actual, whose value is the default
+   --  value of the port.
+   --  BEGIN is called before the elaboration of the ports of an instance.  The
+   --  collapsed ports are then registered by ghdl_signal_init_XX.
+   --  END is called when the instance is fully elaborated, and adds a driver
+   --  to the actuals of the ports without sources.
+   procedure Ghdl_Collapsed_Ports_Begin;
+   procedure Ghdl_Collapsed_Ports_End;
+
    --  Add a driver for the kernel (only for AMS Domain signal).
    procedure Ghdl_Signal_Add_Kernel_Driver (Sig : Ghdl_Signal_Ptr;
                                             Init : Ghdl_E8);
@@ -1073,6 +1083,11 @@ private
 
    pragma Export (C, Ghdl_Process_Add_Driver,
                   "__ghdl_process_add_driver");
+   pragma Export (C, Ghdl_Collapsed_Ports_Begin,
+                  "__ghdl_collapsed_ports_begin");
+   pragma Export (C, Ghdl_Collapsed_Ports_End,
+                  "__ghdl_collapsed_ports_end");
+
    pragma Export (C, Ghdl_Signal_Add_Direct_Driver,
                   "__ghdl_signal_add_direct_driver");
 

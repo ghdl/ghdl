@@ -1753,6 +1753,18 @@ package body Translation is
         (Interfaces, Param, Get_Identifier ("drv"), Ghdl_Ptr_Type);
       Finish_Subprogram_Decl (Interfaces, Ghdl_Signal_Add_Direct_Driver);
 
+      --  procedure __ghdl_collapsed_ports_begin;
+      Start_Procedure_Decl
+        (Interfaces, Get_Identifier ("__ghdl_collapsed_ports_begin"),
+         O_Storage_External);
+      Finish_Subprogram_Decl (Interfaces, Ghdl_Collapsed_Ports_Begin);
+
+      --  procedure __ghdl_collapsed_ports_end;
+      Start_Procedure_Decl
+        (Interfaces, Get_Identifier ("__ghdl_collapsed_ports_end"),
+         O_Storage_External);
+      Finish_Subprogram_Decl (Interfaces, Ghdl_Collapsed_Ports_End);
+
       --  procedure __ghdl_signal_direct_assign (sig : __ghdl_signal_ptr);
       Start_Procedure_Decl
         (Interfaces, Get_Identifier ("__ghdl_signal_direct_assign"),

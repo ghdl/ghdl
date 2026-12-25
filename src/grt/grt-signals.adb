@@ -280,11 +280,68 @@ package body Grt.Signals is
       return Res;
    end Create_Signal;
 
+   --  A signal which is both a port of an instance being elaborated and its
+   --  actual (they are collapsed).
+   type Collapsed_Port_Type is record
+      --  The signal, or null to mark the start of an instance.
+      Sig : Ghdl_Signal_Ptr;
+
+      --  Number of sources before the elaboration of the instance.
+      Nbr_Sources : Ghdl_Index_Type;
+
+      --  Default value of the port.
+      Val : Value_Union;
+   end record;
+
+   package Collapsed_Ports is new Grt.Table
+     (Table_Component_Type => Collapsed_Port_Type,
+      Table_Index_Type => Integer,
+      Table_Low_Bound => 0,
+      Table_Initial => 128);
+
+   function Get_Nbr_Sources (Sig : Ghdl_Signal_Ptr) return Ghdl_Index_Type is
+   begin
+      return Sig.S.Nbr_Drivers + Sig.Nbr_Ports;
+   end Get_Nbr_Sources;
+
    procedure Ghdl_Signal_Init (Sig : Ghdl_Signal_Ptr; Val : Value_Union) is
    begin
       Sig.Driving_Value := Val;
       Sig.Last_Value := Val;
+
+      --  The number of sources matters only for resolved signals.
+      if Sig.S.Mode_Sig in Mode_Signal_User
+        and then Sig.S.Resolv /= null
+        and then Collapsed_Ports.Last >= Collapsed_Ports.First
+      then
+         Collapsed_Ports.Append ((Sig => Sig,
+                                  Nbr_Sources => Get_Nbr_Sources (Sig),
+                                  Val => Val));
+      end if;
    end Ghdl_Signal_Init;
+
+   procedure Ghdl_Collapsed_Ports_Begin is
+   begin
+      Collapsed_Ports.Append
+        ((Sig => null,
+          Nbr_Sources => 0,
+          Val => Value_Union'(Mode => Mode_E8, E8 => 0)));
+   end Ghdl_Collapsed_Ports_Begin;
+
+   procedure Ghdl_Collapsed_Ports_End
+   is
+      P : Collapsed_Port_Type;
+   begin
+      loop
+         P := Collapsed_Ports.Table (Collapsed_Ports.Last);
+         Collapsed_Ports.Decrement_Last;
+         exit when P.Sig = null;
+
+         if Get_Nbr_Sources (P.Sig) = P.Nbr_Sources then
+            Ghdl_Signal_Add_Extra_Driver (P.Sig, P.Val);
+         end if;
+      end loop;
+   end Ghdl_Collapsed_Ports_End;
 
    procedure Ghdl_Signal_Merge_Rti (Sig : Ghdl_Signal_Ptr;
                                     Rti : Ghdl_Rti_Access)

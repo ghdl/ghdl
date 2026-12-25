@@ -55,6 +55,10 @@ package Trans_Decls is
    Ghdl_Process_Add_Driver : O_Dnode;
    Ghdl_Signal_Add_Direct_Driver : O_Dnode;
 
+   --  Handle undriven collapsed ports.
+   Ghdl_Collapsed_Ports_Begin : O_Dnode;
+   Ghdl_Collapsed_Ports_End : O_Dnode;
+
    --  NOW variable.
    Ghdl_Now : O_Dnode;
 

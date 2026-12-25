@@ -2594,6 +2594,12 @@ package body Trans.Chap9 is
 
       --  Elab map aspects.
       declare
+         Assoc : O_Assoc_List;
+      begin
+         Start_Association (Assoc, Ghdl_Collapsed_Ports_Begin);
+         New_Procedure_Call (Assoc);
+      end;
+      declare
          use Chap5;
          Entity_Map : Map_Env;
          Inst_Hdr : Iir;
@@ -2643,6 +2649,14 @@ package body Trans.Chap9 is
          Start_Association (Assoc, Arch_Config);
          New_Association (Assoc, New_Convert_Ov (New_Obj_Value (Var_Sub),
                           Arch_Config_Type));
+         New_Procedure_Call (Assoc);
+      end;
+
+      --  6) Handle undriven ports.
+      declare
+         Assoc : O_Assoc_List;
+      begin
+         Start_Association (Assoc, Ghdl_Collapsed_Ports_End);
          New_Procedure_Call (Assoc);
       end;
    end Translate_Entity_Instantiation;

@@ -163,6 +163,10 @@ package body Trans_Link is
            Grt.Signals.Ghdl_Process_Add_Driver'Address);
       Def (Trans_Decls.Ghdl_Signal_Add_Direct_Driver,
            Grt.Signals.Ghdl_Signal_Add_Direct_Driver'Address);
+      Def (Trans_Decls.Ghdl_Collapsed_Ports_Begin,
+           Grt.Signals.Ghdl_Collapsed_Ports_Begin'Address);
+      Def (Trans_Decls.Ghdl_Collapsed_Ports_End,
+           Grt.Signals.Ghdl_Collapsed_Ports_End'Address);
 
       Def (Trans_Decls.Ghdl_Signal_Add_Source,
            Grt.Signals.Ghdl_Signal_Add_Source'Address);
