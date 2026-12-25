@@ -316,7 +316,7 @@ package body Synth.Vhdl_Eval is
       --  LRM93 7.2.3
       --  That is, if R is 0 or if L is a null array, the return value is L.
       if Count = 0 or else Len = 0 then
-         return Left;
+         return Unshare (Left);
       end if;
 
       case Op is
@@ -330,10 +330,13 @@ package body Synth.Vhdl_Eval is
             Dir_Left := False;
       end case;
       if Count < 0 then
-         Cnt := Uns32 (-Count);
          Dir_Left := not Dir_Left;
+      end if;
+      if Op = Iir_Predefined_Array_Rol or Op = Iir_Predefined_Array_Ror then
+         Cnt := Uns32 (abs Count mod Int64 (Len));
       else
-         Cnt := Uns32 (Count);
+         --  Avoid an overflow, COUNT can be very large.
+         Cnt := Uns32 (Int64'Min (abs Count, Int64 (Len)));
       end if;
 
       case Op is
@@ -349,7 +352,6 @@ package body Synth.Vhdl_Eval is
             end if;
          when Iir_Predefined_Array_Rol
            | Iir_Predefined_Array_Ror =>
-            Cnt := Cnt mod Len;
             if not Dir_Left then
                Cnt := (Len - Cnt) mod Len;
             end if;
@@ -1140,12 +1142,12 @@ package body Synth.Vhdl_Eval is
               (abs Read_Discrete (Param1), Param1.Typ);
          when Iir_Predefined_Integer_Identity
            | Iir_Predefined_Physical_Identity =>
-            return Param1;
+            return Unshare (Param1);
 
          when Iir_Predefined_Floating_Negation =>
             return Create_Memory_Fp64 (-Read_Fp64 (Param1), Param1.Typ);
          when Iir_Predefined_Floating_Identity =>
-            return Param1;
+            return Unshare (Param1);
          when Iir_Predefined_Floating_Absolute =>
             return Create_Memory_Fp64 (abs Read_Fp64 (Param1), Param1.Typ);
 
@@ -1237,7 +1239,7 @@ package body Synth.Vhdl_Eval is
             | Iir_Predefined_Ieee_Std_Logic_Arith_Id_Sgn_Slv
             | Iir_Predefined_Ieee_Std_Logic_Unsigned_Id_Slv
             | Iir_Predefined_Ieee_Std_Logic_Signed_Id_Slv =>
-            return Param1;
+            return Unshare (Param1);
 
          when Iir_Predefined_Ieee_Std_Logic_Arith_Neg_Sgn_Sgn
             | Iir_Predefined_Ieee_Std_Logic_Arith_Neg_Sgn_Slv
@@ -1474,7 +1476,7 @@ package body Synth.Vhdl_Eval is
                   --  LRM08 9.2.5 Adding operators
                   --  If both operands are null arrays, then the result of the
                   --  concatenation is the right operand.
-                  return Param2;
+                  return Unshare (Param2);
                end if;
                if Vhdl_Std > Vhdl_87 then
                   Bnd := Elab.Vhdl_Types.Create_Bounds_From_Length
@@ -1485,7 +1487,7 @@ package body Synth.Vhdl_Eval is
                   --  case the result of the concatenation is the right
                   --  operand.
                   if L_Len = 0 then
-                     return Param2;
+                     return Unshare (Param2);
                   end if;
 
                   --  LRM87 7.2.3
@@ -1626,16 +1628,16 @@ package body Synth.Vhdl_Eval is
          when Iir_Predefined_Array_Maximum =>
             --  IEEE 1076-2008 5.3.2.4 Predefined operations on array types
             if Compare_Array (Param1, Param2) = Less then
-               return Param2;
+               return Unshare (Param2);
             else
-               return Param1;
+               return Unshare (Param1);
             end if;
          when Iir_Predefined_Array_Minimum =>
             --  IEEE 1076-2008 5.3.2.4 Predefined operations on array types
             if Compare_Array (Param1, Param2) = Less then
-               return Param1;
+               return Unshare (Param1);
             else
-               return Param2;
+               return Unshare (Param2);
             end if;
 
          when Iir_Predefined_Array_Sll
