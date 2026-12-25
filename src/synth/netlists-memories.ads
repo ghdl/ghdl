@@ -23,7 +23,7 @@ package Netlists.Memories is
    --  EN is the enable of the assignment (if any).
    --  TODO: handle partial write (offset)
    --  TODO: directly check with assignment target.
-   function Can_Infere_RAM (Val : Net; Prev_Val : Net; En : Net)
+   function Can_Infere_RAM (Val : Net; Prev_Val : Net; Tail : Net; En : Net)
                            return Boolean;
 
    --  Pre-transform VAL to a RAM: try to merge Mux2 into the dyn_insert.
