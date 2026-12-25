@@ -581,6 +581,38 @@ package body Grt.Vcd is
       end case;
    end Verilog_Wire_Val;
 
+   procedure Add_Signal (Sig : VhpiHandleT);
+
+   --  Dump a record as a scope which contains the elements.
+   procedure Add_Record (Sig : VhpiHandleT)
+   is
+      El_It : VhpiHandleT;
+      El : VhpiHandleT;
+      Error : AvhpiErrorT;
+   begin
+      Vhpi_Iterator (VhpiSelectedNames, Sig, El_It, Error);
+      if Error /= AvhpiErrorOk then
+         Avhpi_Error (Error);
+         return;
+      end if;
+
+      Vcd_Put ("$scope module ");
+      Vcd_Put_Name (Sig);
+      Vcd_Putc (' ');
+      Vcd_Put_End;
+      loop
+         Vhpi_Scan (El_It, El, Error);
+         exit when Error = AvhpiErrorIteratorEnd;
+         if Error /= AvhpiErrorOk then
+            Avhpi_Error (Error);
+            exit;
+         end if;
+         Add_Signal (El);
+      end loop;
+      Vcd_Put ("$upscope ");
+      Vcd_Put_End;
+   end Add_Record;
+
    procedure Add_Signal (Sig : VhpiHandleT)
    is
       N : Vcd_Index_Type;
@@ -600,6 +632,9 @@ package body Grt.Vcd is
             Handled := True;
          when Vcd_Enum8 =>
             Handled := Flag_Vcd_Strings;
+         when Vcd_Struct =>
+            Add_Record (Sig);
+            return;
          when others =>
             Handled := False;
       end case;
