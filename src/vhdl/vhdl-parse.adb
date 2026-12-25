@@ -8383,9 +8383,15 @@ package body Vhdl.Parse is
          when Tok_In =>
             Set_Force_Mode (Stmt, Iir_Force_In);
             Set_Has_Force_Mode (Stmt, True);
+
+            --  Skip 'in'.
+            Scan;
          when Tok_Out =>
             Set_Force_Mode (Stmt, Iir_Force_Out);
             Set_Has_Force_Mode (Stmt, True);
+
+            --  Skip 'out'.
+            Scan;
          when others =>
             null;
       end case;

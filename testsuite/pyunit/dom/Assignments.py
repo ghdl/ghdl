@@ -32,7 +32,7 @@
 # ============================================================================
 from pathlib import Path
 from textwrap import dedent
-from unittest import TestCase, expectedFailure
+from unittest import TestCase
 
 from pyGHDL.dom.NonStandard import Design, Document
 from pyGHDL.dom import DOMException
@@ -377,14 +377,8 @@ class ForceModes(TestCase):
         self.assertEqual("fs : s <= force '1';\n", VHDLWriter().Format(force))
         self.assertEqual("rs : s <= release;\n", VHDLWriter().Format(release))
 
-    @expectedFailure
     def test_ForceModes(self) -> None:
-        """
-        ``s <= force in '1';``, ``s <= force out '0';``, ``s <= release in;`` and ``s <= release out;``
-
-        GHDL's parser (``Parse_Force_Mode_Opt`` in ``vhdl-parse.adb``) records the force mode, but doesn't skip the
-        reserved word :vhdlkw:`in` or :vhdlkw:`out`, so it reports a syntax error.
-        """
+        """``s <= force in '1';``, ``s <= force out '0';``, ``s <= release in;`` and ``s <= release out;``"""
         forceIn, forceOut, releaseIn, releaseOut = self.parse(
             "ForceModes",
             "    s <= force in '1';\n    s <= force out '0';\n    s <= release in;\n    s <= release out;",

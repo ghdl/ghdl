@@ -3907,6 +3907,15 @@ package body Grt.Signals is
 
          when Signal_Net_Defined =>
             Sig.Flags.Is_Direct_Active := False;
+            if Sig.S.Mode_Sig in Mode_Signal_User
+              and then Sig.S.Nbr_Drivers + Sig.Nbr_Ports = 0
+              and then Sig.S.Effective = null
+              and then not Sig.Flags.Is_Eff_Forced
+            then
+               --  Can happen with force/release on a signal without source,
+               --  which is not updated by the propagation.
+               Set_Effective_Value (Sig, Sig.Driving_Value);
+            end if;
             Run_Propagation (Sig);
       end case;
    end Update_A_Signal;
@@ -3926,6 +3935,29 @@ package body Grt.Signals is
          Mark_Active (Sig);
       end if;
    end Mark_Force_Active;
+
+   --  True if SIG is a user signal with at least one source.
+   function Has_Source (Sig : Ghdl_Signal_Ptr) return Boolean is
+   begin
+      return Sig.S.Mode_Sig in Mode_Signal_User
+        and then Sig.S.Nbr_Drivers + Sig.Nbr_Ports > 0;
+   end Has_Source;
+
+   --  Recompute the driving value of SIG when it is released.
+   procedure Release_Driving_Value (Sig : Ghdl_Signal_Ptr) is
+   begin
+      if not Has_Source (Sig) then
+         Sig.Driving_Value := Get_Forced_Old_Value (Sig, Force_Driving);
+      elsif Sig.S.Resolv /= null then
+         Compute_Resolved_Signal (Sig.S.Resolv);
+      elsif Sig.S.Nbr_Drivers > 0 then
+         if Sig.S.Drivers (0).First_Trans.Kind = Trans_Value then
+            Sig.Driving_Value := Sig.S.Drivers (0).First_Trans.Val;
+         end if;
+      else
+         Sig.Driving_Value := Sig.Ports (0).Driving_Value;
+      end if;
+   end Release_Driving_Value;
 
    procedure Update_Signals
    is
@@ -3958,17 +3990,14 @@ package body Grt.Signals is
                case Fv.Mode is
                   when Force_Driving =>
                      if Sig.Flags.Is_Drv_Forced then
-                        Sig.Driving_Value := Get_Forced_Old_Value
-                          (Sig, Force_Driving);
+                        --  The sources may have changed since the force.
+                        Release_Driving_Value (Sig);
                         Sig.Flags.Is_Drv_Forced := False;
                      end if;
                   when Force_Effective =>
-                     if Sig.Flags.Is_Eff_Forced then
-                        Set_Effective_Value
-                          (Sig,
-                           Get_Forced_Old_Value (Sig, Force_Effective));
-                        Sig.Flags.Is_Eff_Forced := False;
-                     end if;
+                     --  The effective value is updated below, from the
+                     --  driving value or from the actual.
+                     Sig.Flags.Is_Eff_Forced := False;
                end case;
 
                Mark_Force_Active (Sig);
@@ -3981,35 +4010,58 @@ package body Grt.Signals is
             Release_Chain.Last := null;
 
             --  Force.
+            --  If a signal is forced several times in the same cycle, only
+            --  the last value is used: so reverse the chain and consider only
+            --  the first element of each signal.
+            Fv := Force_Chain.First;
+            Force_Chain.First := null;
+            while Fv /= null loop
+               pragma Assert (Fv.Kind = Force);
+               Next_Fv := Fv.Next;
+               Fv.Next := Force_Chain.First;
+               Force_Chain.First := Fv;
+               Fv := Next_Fv;
+            end loop;
+
+            for Mode in Force_Mode loop
+               Fv := Force_Chain.First;
+               while Fv /= null loop
+                  Sig := Fv.Sig;
+                  if Fv.Mode = Mode and then not Sig.Flags.Seen then
+                     Sig.Flags.Seen := True;
+                     case Mode is
+                        when Force_Driving =>
+                           if not Sig.Flags.Is_Drv_Forced
+                             and then not Has_Source (Sig)
+                           then
+                              --  Save old value.
+                              Save_Forced_Value
+                                (Sig, Sig.Driving_Value, Force_Driving);
+                           end if;
+                           Sig.Flags.Is_Drv_Forced := True;
+                           Sig.Driving_Value := Fv.Val;
+                        when Force_Effective =>
+                           Sig.Flags.Is_Eff_Forced := True;
+                           Set_Effective_Value (Sig, Fv.Val);
+                     end case;
+
+                     Mark_Force_Active (Sig);
+                  end if;
+                  Fv := Fv.Next;
+               end loop;
+
+               --  Clear the flag.
+               Fv := Force_Chain.First;
+               while Fv /= null loop
+                  Fv.Sig.Flags.Seen := False;
+                  Fv := Fv.Next;
+               end loop;
+            end loop;
+
             Fv := Force_Chain.First;
             while Fv /= null loop
-               Sig := Fv.Sig;
-               pragma Assert (Fv.Kind = Force);
-               --  TODO: warn if forced many times in the same cycle ?
-               case Fv.Mode is
-                  when Force_Driving =>
-                     if not Sig.Flags.Is_Drv_Forced then
-                        --  Save old value.
-                        Save_Forced_Value
-                          (Sig, Sig.Driving_Value, Force_Driving);
-                     end if;
-                     Sig.Flags.Is_Drv_Forced := True;
-                     Sig.Driving_Value := Fv.Val;
-                  when Force_Effective =>
-                     if not Sig.Flags.Is_Eff_Forced then
-                        --  Save old value.
-                        Save_Forced_Value
-                          (Sig, Read_Value (Sig.Value_Ptr, Sig.Mode),
-                           Force_Effective);
-                     end if;
-                     Sig.Flags.Is_Eff_Forced := True;
-                     Set_Effective_Value (Sig, Fv.Val);
-               end case;
-
-               Mark_Force_Active (Sig);
-
                Next_Fv := Fv.Next;
-               Free  (Fv);
+               Free (Fv);
                Fv := Next_Fv;
             end loop;
             Force_Chain.First := null;

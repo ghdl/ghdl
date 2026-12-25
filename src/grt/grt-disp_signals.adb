@@ -380,6 +380,11 @@ package body Grt.Disp_Signals is
    procedure Disp_All_Sensitivity is
    begin
       Foreach_Scalar_Signal (Disp_Scalar_Sensitivity'access);
+
+      --  The flag is also used by force.
+      for I in Sig_Table.First .. Sig_Table.Last loop
+         Sig_Table.Table (I).Flags.Seen := False;
+      end loop;
    end Disp_All_Sensitivity;
 
 
