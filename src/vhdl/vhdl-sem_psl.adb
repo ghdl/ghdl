@@ -320,6 +320,37 @@ package body Vhdl.Sem_Psl is
       return PSL.Hash.Get_PSL_Node (HDL_Node (Expr), Get_Location (Expr));
    end Convert_Bool;
 
+   --  Return the interpretation of overload list LIST that is a PSL boolean,
+   --  or Null_Iir if there is no such interpretation or if it is ambiguous.
+   --  Literals '0' and '1' are not ambiguous, as they have the same meaning
+   --  for bit and std_ulogic.
+   function Resolve_Psl_Boolean (List : Iir) return Iir
+   is
+      Res : Iir;
+      It : List_Iterator;
+      El : Iir;
+   begin
+      Res := Null_Iir;
+      It := List_Iterate (Get_Overload_List (List));
+      while Is_Valid (It) loop
+         El := Get_Element (It);
+         if (Get_Kind (El) = Iir_Kind_Enumeration_Literal
+               or else Is_Function_Declaration (El))
+           and then Is_Psl_Boolean_Type (Get_Type (El))
+         then
+            if Res = Null_Iir then
+               Res := El;
+            elsif Get_Kind (El) /= Iir_Kind_Enumeration_Literal
+              or else Get_Kind (Res) /= Iir_Kind_Enumeration_Literal
+            then
+               return Null_Iir;
+            end if;
+         end if;
+         Next (It);
+      end loop;
+      return Res;
+   end Resolve_Psl_Boolean;
+
    --  Analyze an HDL expression.  This may mostly a wrapper except in the
    --  case when the expression is in fact a PSL expression.
    function Sem_Hdl_Expr (N : PSL_Node) return PSL_Node
@@ -335,6 +366,14 @@ package body Vhdl.Sem_Psl is
       Expr := Get_HDL_Node (N);
       if Get_Kind (Expr) in Iir_Kinds_Name then
          Sem_Name (Expr);
+         if Is_Overload_List (Get_Named_Entity (Expr)) then
+            Name := Resolve_Psl_Boolean (Get_Named_Entity (Expr));
+            if Name = Null_Iir then
+               Error_Msg_Sem (+Expr, "can't resolve overload for %n", +Expr);
+               Name := Create_Error (Expr);
+            end if;
+            Set_Named_Entity (Expr, Name);
+         end if;
          Expr := Finish_Sem_Name (Expr);
          Set_HDL_Node (N, Expr);
 
@@ -344,7 +383,7 @@ package body Vhdl.Sem_Psl is
             when Iir_Kind_Error =>
                return N;
             when Iir_Kind_Overload_List =>
-               --  FIXME: todo.
+               --  Already resolved.
                raise Internal_Error;
             when Iir_Kind_Psl_Declaration
               | Iir_Kind_Psl_Boolean_Parameter =>
