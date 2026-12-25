@@ -3384,6 +3384,14 @@ package body Trans.Chap8 is
                            Param_Var := Assoc_Info.Call_Assoc_Fat (Mode);
                         else
                            Param_Var := Assoc_Info.Call_Assoc_Value (Mode);
+                           if Is_Complex_Type (Ftype_Info) then
+                              --  The variable is a pointer to the object.
+                              --  Set it now, as it is read again after the
+                              --  call (for the copy-out).
+                              Param := Get_Var (Param_Var, Ftype_Info, Mode);
+                              Chap4.Allocate_Complex_Object
+                                (Formal_Type, Alloc, Param);
+                           end if;
                         end if;
                         Param := Stabilize
                           (Get_Var (Param_Var, Ftype_Info, Mode));
@@ -3428,8 +3436,11 @@ package body Trans.Chap8 is
                         Saved_Sig (Pos) := Param;
                      end if;
                   else
-                     --  Create the object.
-                     Chap4.Allocate_Complex_Object (Formal_Type, Alloc, Param);
+                     --  Create the object (unless already done).
+                     if Assoc_Info = null then
+                        Chap4.Allocate_Complex_Object
+                          (Formal_Type, Alloc, Param);
+                     end if;
                   end if;
 
                   if Mode = Mode_Signal then
