@@ -644,6 +644,25 @@ package body Synth.Vhdl_Stmts is
       Choice : Node;
       Assoc_Expr : Node;
       Targ_Info : Target_Info;
+
+      --  Assign V, an element of VAL, to TARG_INFO.  V has the subtype of the
+      --  element, which can be different from the subtype of the target.
+      procedure Assign_Element (V : Valtyp)
+      is
+         Res : Valtyp;
+      begin
+         if Targ_Info.Kind = Target_Aggregate then
+            Res := V;
+         else
+            Res := Synth_Subtype_Conversion
+              (Inst, V, Targ_Info.Targ_Type, False, Loc);
+            if Res = No_Valtyp then
+               Set_Error (Inst);
+               return;
+            end if;
+         end if;
+         Assign (Inst, Targ_Info, Res, Loc);
+      end Assign_Element;
    begin
       Choice := Get_Association_Choices_Chain (Target);
 
@@ -672,11 +691,18 @@ package body Synth.Vhdl_Stmts is
                            El_Len := Get_Array_Bound (Targ_Info.Targ_Type).Len;
                         end if;
                         Pos := Pos - El_Len;
-                        Assign (Inst, Targ_Info,
-                                Aggregate_Array_Extract (Ctxt, Val, Pos,
-                                                         Targ_Info.Targ_Type,
-                                                         Assoc_Expr),
-                                Loc);
+                        if Get_Element_Type_Flag (Choice) then
+                           Assign_Element
+                             (Aggregate_Array_Extract
+                                (Ctxt, Val, Pos,
+                                 Get_Array_Element (Val.Typ), Assoc_Expr));
+                        else
+                           Assign (Inst, Targ_Info,
+                                   Aggregate_Array_Extract
+                                     (Ctxt, Val, Pos,
+                                      Targ_Info.Targ_Type, Assoc_Expr),
+                                   Loc);
+                        end if;
                      when Iir_Kind_Choice_By_Expression =>
                         if Get_Chain (Get_Association_Choices_Chain (Target))
                           = Null_Node
@@ -687,11 +713,10 @@ package body Synth.Vhdl_Stmts is
                            Pos := Choice_To_Offset
                              (Targ_Bnd, Get_Choice_Expression (Choice));
                         end if;
-                        Assign (Inst, Targ_Info,
-                                Aggregate_Array_Extract (Ctxt, Val, Pos,
-                                                         Targ_Info.Targ_Type,
-                                                         Assoc_Expr),
-                                Loc);
+                        Assign_Element
+                          (Aggregate_Array_Extract
+                             (Ctxt, Val, Pos,
+                              Get_Array_Element (Val.Typ), Assoc_Expr));
                      when others => Error_Kind ("assign_aggregate(arr)",
                                                 Choice);
                   end case;
@@ -708,20 +733,18 @@ package body Synth.Vhdl_Stmts is
                   Targ_Info := Synth_Target (Inst, Assoc_Expr);
                   case Get_Kind (Choice) is
                      when Iir_Kind_Choice_By_None =>
-                        Assign (Inst, Targ_Info,
-                                Aggregate_Record_Extract (Ctxt, Val, El_Idx,
-                                                          Targ_Info.Targ_Type,
-                                                          Assoc_Expr),
-                                Loc);
+                        Assign_Element
+                          (Aggregate_Record_Extract
+                             (Ctxt, Val, El_Idx,
+                              Val.Typ.Rec.E (El_Idx).Typ, Assoc_Expr));
                         El_Idx := El_Idx + 1;
                      when Iir_Kind_Choice_By_Name =>
                         El_Idx := Get_Element_Position
                           (Get_Named_Entity (Get_Choice_Name (Choice))) + 1;
-                        Assign (Inst, Targ_Info,
-                                Aggregate_Record_Extract (Ctxt, Val, El_Idx,
-                                                          Targ_Info.Targ_Type,
-                                                          Assoc_Expr),
-                                Loc);
+                        Assign_Element
+                          (Aggregate_Record_Extract
+                             (Ctxt, Val, El_Idx,
+                              Val.Typ.Rec.E (El_Idx).Typ, Assoc_Expr));
                      when others => Error_Kind ("assign_aggregate(rec)",
                                                 Choice);
                   end case;

@@ -1161,6 +1161,8 @@ package body Synth.Vhdl_Oper is
                Set_Location (N, Expr);
                return Create_Value_Net (N, L.Typ);
             end;
+         when Iir_Predefined_Integer_Identity =>
+            return L;
 
          when Iir_Predefined_Ieee_1164_Scalar_And =>
             return Synth_Bit_Dyadic (Id_And);
