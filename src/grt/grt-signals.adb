@@ -804,6 +804,8 @@ package body Grt.Signals is
          if Trans.Kind = Trans_Value then
             Assign (Driver.Last_Trans.Val_Ptr, Trans.Val'Access, Sign.Mode);
             Free_In (Trans);
+            --  So that the signal is not removed from the active chain.
+            Sign.Flags.Is_Direct_Active := True;
          elsif Trans.Kind = Trans_Error then
             Error_Trans_Error (Trans);
          else
