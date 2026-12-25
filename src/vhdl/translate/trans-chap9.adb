@@ -2696,7 +2696,8 @@ package body Trans.Chap9 is
 
          Entity_Map.Scope_Ptr := Entity_Info.Block_Scope'Access;
          Set_Scope_Via_Param_Ptr (Entity_Map.Scope, Var_Sub);
-         Chap5.Elab_Map_Aspect (Inst_Hdr, Mapping, Inst_Hdr, Entity_Map);
+         --  The parent is ENTITY, as the header has no info.
+         Chap5.Elab_Map_Aspect (Inst_Hdr, Mapping, Entity, Entity_Map);
          Clear_Scope (Entity_Map.Scope);
       end;
 
