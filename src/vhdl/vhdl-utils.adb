@@ -1992,6 +1992,44 @@ package body Vhdl.Utils is
       end case;
    end Get_Method_Type;
 
+   function Is_Collapsed_Association (Assoc : Iir; Formal : Iir)
+                                     return Boolean
+   is
+      Formal_Base : constant Iir := Get_Interface_Of_Formal (Formal);
+      Actual_Base : Iir;
+   begin
+      if not Get_Collapse_Signal_Flag (Assoc) then
+         return False;
+      end if;
+
+      if Get_Kind (Formal_Base) /= Iir_Kind_Interface_Signal_Declaration
+        or else not Get_Use_Flag (Formal_Base)
+      then
+         return True;
+      end if;
+
+      case Get_Mode (Formal_Base) is
+         when Iir_Out_Mode
+           | Iir_Buffer_Mode =>
+            --  Can be collapsed only if the value of the actual is always the
+            --  driving value of the formal.  This is the case for an
+            --  unresolved signal (there is only one source).
+            Actual_Base := Get_Object_Prefix
+              (Name_To_Object (Get_Actual (Assoc)));
+            return not Get_Resolved_Flag (Get_Type (Formal_Base))
+              and then
+              (Get_Kind (Actual_Base) = Iir_Kind_Signal_Declaration
+                 or else
+                 (Get_Kind (Actual_Base)
+                    = Iir_Kind_Interface_Signal_Declaration
+                    and then (Get_Mode (Actual_Base) = Iir_Out_Mode
+                                or else
+                                Get_Mode (Actual_Base) = Iir_Buffer_Mode)));
+         when others =>
+            return True;
+      end case;
+   end Is_Collapsed_Association;
+
    function Get_Actual_Or_Default (Assoc : Iir; Inter : Iir) return Iir is
    begin
       case Get_Kind (Assoc) is
