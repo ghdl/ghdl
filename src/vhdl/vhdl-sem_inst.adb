@@ -666,7 +666,7 @@ package body Vhdl.Sem_Inst is
                   null;
 
                when Field_Subtype_Definition =>
-                  --  TODO
+                  --  Forward reference.  Set by the subtype declaration.
                   null;
 
                when Field_Instance_Source_File =>
@@ -767,6 +767,36 @@ package body Vhdl.Sem_Inst is
          --  TODO: other forward references:
          --  incomplete constant
          --  incomplete type
+
+         if Kind = Iir_Kind_Subtype_Declaration then
+            --  Set Subtype_Definition of the anonymous type declaration if
+            --  this subtype declaration was created by a type declaration.
+            declare
+               Def : constant Iir := Get_Type (N);
+               Decl : Iir;
+               Res_Decl : Iir;
+            begin
+               if Def /= Null_Iir
+                 and then Get_Subtype_Indication (N) = Def
+                 and then (Get_Kind (Def)
+                             in Iir_Kinds_Scalar_Subtype_Definition
+                             or else Get_Kind (Def)
+                             = Iir_Kind_Array_Subtype_Definition)
+               then
+                  Decl := Get_Type_Declarator (Get_Base_Type (Def));
+                  if Decl /= Null_Iir
+                    and then Get_Kind (Decl)
+                    = Iir_Kind_Anonymous_Type_Declaration
+                    and then Get_Subtype_Definition (Decl) = Def
+                  then
+                     Res_Decl := Get_Instance (Decl);
+                     if Res_Decl /= Null_Iir then
+                        Set_Subtype_Definition (Res_Decl, Get_Type (Res));
+                     end if;
+                  end if;
+               end if;
+            end;
+         end if;
 
          if Get_Kind (Res) in Iir_Kinds_Subprogram_Declaration then
             --  Recompute the hash as the interface may have
