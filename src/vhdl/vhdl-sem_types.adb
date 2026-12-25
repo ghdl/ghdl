@@ -1893,7 +1893,6 @@ package body Vhdl.Sem_Types is
       El_Def : Iir;
       Resolv_Func : Iir := Null_Iir;
       Resolv_El : Iir := Null_Iir;
-      Resolv_Ind : Iir;
       Index_Staticness : Iir_Staticness;
    begin
       if Resolution /= Null_Iir then
@@ -2006,19 +2005,10 @@ package body Vhdl.Sem_Types is
          --  FIXME: may a resolution indication for a record be incomplete ?
          Set_Resolved_Flag (Res, Get_Resolved_Flag (El_Def));
       elsif Get_Kind (Type_Mark) = Iir_Kind_Array_Subtype_Definition then
-         Resolv_Ind := Get_Resolution_Indication (Type_Mark);
-         if Resolv_Ind /= Null_Iir then
-            case Get_Kind (Resolv_Ind) is
-               when Iir_Kinds_Denoting_Name =>
-                  Error_Kind ("sem_array_constraint(resolution)", Resolv_Ind);
-               when Iir_Kind_Array_Element_Resolution =>
-                  --  Already applied to the element.
-                  Resolv_Ind := Null_Iir;
-               when others =>
-                  Error_Kind ("sem_array_constraint(resolution2)", Resolv_Ind);
-            end case;
-            Set_Resolution_Indication (Res, Resolv_Ind);
-         end if;
+         --  Note: an array_element_resolution is already applied to the
+         --  element.
+         Set_Resolution_Indication
+           (Res, Copy_Resolution_Indication (Type_Mark));
          Set_Resolved_Flag (Res, Get_Resolved_Flag (Type_Mark));
       else
          pragma Assert (Get_Kind (Type_Mark) = Iir_Kind_Array_Type_Definition);
