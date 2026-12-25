@@ -1109,6 +1109,67 @@ package body Netlists.Disp_Vhdl is
       Wr_Line ("  end process;");
    end Disp_Multiclock_Dff;
 
+   procedure Disp_Shift (Inst : Instance)
+   is
+      Id : constant Shift_Module_Id := Get_Id (Inst);
+      Cnt_W : constant Width := Get_Width (Get_Input_Net (Inst, 1));
+   begin
+      if Get_Width (Get_Output (Inst, 0)) = 1 then
+         --  The operand is an std_logic.
+         if Id = Id_Asr then
+            Disp_Template ("  \o0 <= \i0;" & NL, Inst);
+         else
+            Disp_Template ("  \o0 <= \i0 when \ui1 = 0 else '0';" & NL, Inst);
+         end if;
+         return;
+      end if;
+
+      if Flag_Flavour_Sim then
+         case Id is
+            when Id_Lsl =>
+               Disp_Template ("  \o0 <= \i0 sll ", Inst);
+            when Id_Lsr =>
+               Disp_Template ("  \o0 <= \i0 srl ", Inst);
+            when Id_Asr =>
+               Disp_Template ("  \o0 <= \i0 sra ", Inst);
+         end case;
+         if Cnt_W = 1 then
+            --  The operator needs a vector.
+            Disp_Template ("std_logic_vector (\ui1);" & NL, Inst);
+         else
+            Disp_Template ("\i1;" & NL, Inst);
+         end if;
+         return;
+      end if;
+
+      case Id is
+         when Id_Lsl =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector "
+                 & "(shift_left (\ui0, to_integer (\ui1)))", Inst);
+         when Id_Lsr =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector "
+                 & "(shift_right (\ui0, to_integer(\ui1)))", Inst);
+         when Id_Asr =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector "
+                 & "(shift_right (\si0, to_integer (\ui1)))", Inst);
+      end case;
+      if Cnt_W >= 32 then
+         --  The count may not fit in a natural.
+         Disp_Template (" when \ui1 <= 2147483647" & NL, Inst);
+         if Id = Id_Asr then
+            Disp_Template
+              ("    else std_logic_vector (shift_right (\si0, 2147483647))",
+               Inst);
+         else
+            Wr ("    else (others => '0')");
+         end if;
+      end if;
+      Wr_Line (";");
+   end Disp_Shift;
+
    procedure Disp_Instance_Inline (Inst : Instance)
    is
       Imod : constant Module := Get_Module (Inst);
@@ -1452,30 +1513,8 @@ package body Netlists.Disp_Vhdl is
          when Id_Udiv =>
             Disp_Template
               ("  \o0 <= std_logic_vector (\ui0 / \ui1);" & NL, Inst);
-         when Id_Lsl =>
-            if Flag_Flavour_Sim then
-               Disp_Template ("  \o0 <= \i0 sll \i1;" & NL, Inst);
-            else
-               Disp_Template
-                 ("  \o0 <= std_logic_vector "
-                  & "(shift_left (\ui0, to_integer (\ui1)));" & NL, Inst);
-            end if;
-         when Id_Lsr =>
-            if Flag_Flavour_Sim then
-               Disp_Template ("  \o0 <= \i0 srl \i1;" & NL, Inst);
-            else
-               Disp_Template
-                 ("  \o0 <= std_logic_vector "
-                   & "(shift_right (\ui0, to_integer(\ui1)));" & NL, Inst);
-            end if;
-         when Id_Asr =>
-            if Flag_Flavour_Sim then
-               Disp_Template ("  \o0 <= \i0 sra \i1;" & NL, Inst);
-            else
-               Disp_Template
-                 ("  \o0 <= std_logic_vector "
-                  & "(shift_right (\si0, to_integer (\ui1)));" & NL, Inst);
-            end if;
+         when Shift_Module_Id =>
+            Disp_Shift (Inst);
          when Id_Rol =>
             Disp_Template
               ("  \o0 <= std_logic_vector "
