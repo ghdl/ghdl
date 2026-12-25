@@ -2016,9 +2016,13 @@ package body Vhdl.Utils is
             --  Can be collapsed only if the value of the actual is always the
             --  driving value of the formal.  This is the case for an
             --  unresolved signal (there is only one source).
+            --  Note: the resolved flag of a record is set only if all the
+            --  elements are resolved.
             Actual_Base := Get_Object_Prefix
               (Name_To_Object (Get_Actual (Assoc)));
             return not Get_Resolved_Flag (Get_Type (Formal_Base))
+              and then (Get_Kind (Get_Base_Type (Get_Type (Formal_Base)))
+                          /= Iir_Kind_Record_Type_Definition)
               and then
               (Get_Kind (Actual_Base) = Iir_Kind_Signal_Declaration
                  or else

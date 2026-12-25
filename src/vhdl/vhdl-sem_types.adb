@@ -1250,7 +1250,7 @@ package body Vhdl.Sem_Types is
       --  is not static.
       Set_Type_Staticness (Base_Type, None);
       Set_Type_Declarator (Base_Type, Decl);
-      Set_Resolved_Flag (Base_Type, Get_Resolved_Flag (Def));
+      Set_Resolved_Flag (Def, Get_Resolved_Flag (Base_Type));
       Set_Constraint_State (Base_Type, Get_Array_Type_Constraint (Base_Type));
 
       Set_Type_Staticness (Def, Min (Staticness,
