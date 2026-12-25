@@ -1728,6 +1728,19 @@ package body Translation is
       New_Interface_Decl (Interfaces, Param, Wki_Sig, Ghdl_Signal_Ptr);
       Finish_Subprogram_Decl (Interfaces, Ghdl_Signal_Release_Eff);
 
+      --  procedure __ghdl_signal_release_dfl (sig : __ghdl_signal_ptr);
+      Start_Procedure_Decl
+        (Interfaces, Get_Identifier ("__ghdl_signal_release_dfl"),
+         O_Storage_External);
+      New_Interface_Decl (Interfaces, Param, Wki_Sig, Ghdl_Signal_Ptr);
+      Finish_Subprogram_Decl (Interfaces, Ghdl_Signal_Release_Dfl);
+
+      --  procedure __ghdl_signal_force_set_default;
+      Start_Procedure_Decl
+        (Interfaces, Get_Identifier ("__ghdl_signal_force_set_default"),
+         O_Storage_External);
+      Finish_Subprogram_Decl (Interfaces, Ghdl_Signal_Force_Set_Default);
+
       --  procedure __ghdl_process_add_sensitivity (sig : __ghdl_signal_ptr);
       Start_Procedure_Decl
         (Interfaces, Get_Identifier ("__ghdl_process_add_sensitivity"),

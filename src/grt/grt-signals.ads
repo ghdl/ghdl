@@ -611,6 +611,14 @@ package Grt.Signals is
    procedure Ghdl_Signal_Release_Eff (Sig : Ghdl_Signal_Ptr);
    procedure Ghdl_Signal_Release_Drv (Sig : Ghdl_Signal_Ptr);
 
+   --  Release SIG using its default force mode.
+   procedure Ghdl_Signal_Release_Dfl (Sig : Ghdl_Signal_Ptr);
+
+   --  Use the default force mode of the signal for the last force.
+   --  Needed for external names, as the mode of the object is not known at
+   --  analysis.
+   procedure Ghdl_Signal_Force_Set_Default;
+
    procedure Ghdl_Signal_Start_Assign_Null (Sign : Ghdl_Signal_Ptr;
                                             Rej : Std_Time;
                                             After : Std_Time);
@@ -637,6 +645,10 @@ package Grt.Signals is
 
    type Force_Kind is (Force, Release, Deposite);
    type Force_Mode is (Force_Effective, Force_Driving);
+
+   --  Return the force mode of SIG when there is no force mode in the force
+   --  or release assignment.
+   function Get_Default_Force_Mode (Sig : Ghdl_Signal_Ptr) return Force_Mode;
 
    procedure Ghdl_Signal_Force_Any (Sig : Ghdl_Signal_Ptr;
                                     Kind : Force_Kind;
@@ -954,6 +966,10 @@ private
                   "__ghdl_signal_release_eff");
    pragma Export (C, Ghdl_Signal_Release_Drv,
                   "__ghdl_signal_release_drv");
+   pragma Export (C, Ghdl_Signal_Release_Dfl,
+                  "__ghdl_signal_release_dfl");
+   pragma Export (C, Ghdl_Signal_Force_Set_Default,
+                  "__ghdl_signal_force_set_default");
 
    pragma Export (Ada, Ghdl_Create_Signal_B1,
                   "__ghdl_create_signal_b1");

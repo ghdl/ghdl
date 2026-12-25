@@ -89,6 +89,8 @@ package Trans_Decls is
 
    Ghdl_Signal_Release_Eff : O_Dnode;
    Ghdl_Signal_Release_Drv : O_Dnode;
+   Ghdl_Signal_Release_Dfl : O_Dnode;
+   Ghdl_Signal_Force_Set_Default : O_Dnode;
 
    Ghdl_Create_Signal_B1 : O_Dnode;
    Ghdl_Signal_Simple_Assign_B1 : O_Dnode;
