@@ -1086,6 +1086,10 @@ package body Netlists.Disp_Verilog is
                            "      \o0 <= \i3;" & NL &
                            "    else" & NL &
                            "      \o0 <= \i1;" & NL, Inst);
+            if Id = Id_Iadff then
+               Disp_Template ("  \a0initial" & NL &
+                              "    \o0 = \Ci4;" & NL, Inst);
+            end if;
          when Id_Dff
             | Id_Idff =>
             Disp_Template ("  \a0always @(\ei0)" & NL &
