@@ -1035,9 +1035,9 @@ package body Synth.Vhdl_Eval is
             when '1' | 'H' =>
                Has_D := True;
                V := V + N;
-            when 'Z' | 'W' =>
+            when 'Z' =>
                Has_Z := True;
-            when 'X' | 'U' | '-' =>
+            when 'X' | 'U' | 'W' | '-' =>
                Has_X := True;
          end case;
          N := N * 2;

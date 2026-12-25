@@ -1135,10 +1135,46 @@ package body Grt.Fcvt is
       Last := P - 1;
    end Format_Image;
 
+   --  Compare abs N with 0.STR * 10**EXP.
+   --  STR is the shortest representation of N, so they are very close but may
+   --  not be equal.
+   function Compare_Digits (N : Ghdl_F64; Str : String; Exp : Integer)
+                           return Compare_Type
+   is
+      V : constant Unsigned_64 := F64_To_U64 (N);
+      E : constant Integer :=
+        Integer (Shift_Right (V, 52) and 16#7ff#) - 1023 - 52;
+      K : constant Integer := Exp - Str'Length;
+      M : constant Unsigned_64 :=
+        (V and 16#f_ffff_ffff_ffff#) or 16#10_0000_0000_0000#;
+      L, R : Bignum;
+   begin
+      if E >= 0 or K >= 0 or K < -100 then
+         --  Integers (always exact), or avoid large computations.
+         return Eq;
+      end if;
+
+      --  Compare M * 2**E with STR * 10**K
+      L.N := 2;
+      L.V (1) := Unsigned_32 (M and 16#ffff_ffff#);
+      L.V (2) := Unsigned_32 (Shift_Right (M, 32));
+      L := Bignum_Mul (L, Bignum_Pow (10, -K));
+
+      Bignum_Int (R, 0);
+      for I in Str'Range loop
+         Bignum_Mul_Int
+           (R, 10, Character'Pos (Str (I)) - Character'Pos ('0'));
+      end loop;
+      R := Bignum_Mul (R, Bignum_Pow2 (-E));
+
+      return Bignum_Compare (L, R);
+   end Compare_Digits;
+
    procedure Format_Precision (Str : in out String;
                                Len : in out Natural;
                                Exp : in out Integer;
-                               Prec : Positive)
+                               Prec : Positive;
+                               N : Ghdl_F64)
    is
       pragma Assert (Str'First = 1);
 
@@ -1176,6 +1212,20 @@ package body Grt.Fcvt is
                   exit;
                end if;
             end loop;
+            if not Inc then
+               --  The digits are just between two values, but they may be
+               --  only an approximation of N.
+               case Compare_Digits (N, Str (1 .. Len), Exp) is
+                  when Lt =>
+                     Inc := False;
+                  when Gt =>
+                     Inc := True;
+                  when Eq =>
+                     --  Round to even.
+                     Inc := Nlen > 0
+                       and then Character'Pos (Str (Nlen)) mod 2 = 1;
+               end case;
+            end if;
          end if;
          if Inc then
             --  Increment the last digit and handle carray propagation if any.
@@ -1249,7 +1299,7 @@ package body Grt.Fcvt is
       end if;
 
       --  Finite numbers.  Set precision.
-      Grt.Fcvt.Format_Precision (S, Len, Exp, Ndigits);
+      Grt.Fcvt.Format_Precision (S, Len, Exp, Ndigits, N);
 
       if Exp <= 0 then
          --  Integer part is 0.
