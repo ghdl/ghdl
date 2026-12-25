@@ -732,37 +732,69 @@ package body Synth.Vhdl_Oper is
          return Create_Value_Net (N, Result_Type);
       end Synth_Compare;
 
+      --  Ordering of discrete arrays: the elements are compared from the left,
+      --  and an operand that is a prefix of the other one is less.
       function Synth_Compare_Array (Id : Compare_Module_Id;
                                     Res_Type : Type_Acc) return Valtyp
       is
+         W : constant Width := Width'Min (L.Typ.W, R.Typ.W);
+         Cmp_Id : Compare_Module_Id;
          Ln, Rn, N : Net;
       begin
          if L.Typ.Kind = Type_Vector then
-            Ln := Get_Net (Ctxt, L);
-            Rn := Get_Net (Ctxt, R);
             Warning_Msg_Synth
               (+Expr, "comparing non-numeric vector is unexpected");
-            if L.Typ.W = R.Typ.W then
-               N := Build2_Compare (Ctxt, Id, Ln, Rn);
-            elsif L.Typ.W < R.Typ.W then
-               --  Truncate right.
-               Rn := Build2_Extract
-                 (Ctxt, Rn, R.Typ.W - L.Typ.W, L.Typ.W, +Expr);
-               --  Because it has been truncated, it cannot be equal.
-               if Id = Id_Ule then
-                  N := Build2_Compare (Ctxt, Id_Ult, Ln, Rn);
-               else
-                  raise Internal_Error;
-               end if;
-            else
-               --  TODO: truncate left, compare using id.
-               raise Internal_Error;
-            end if;
-            Set_Location (N, Expr);
-            return Create_Value_Net (N, Res_Type);
-         else
-            raise Internal_Error;
+         elsif L.Typ.Kind /= Type_Array
+           or else L.Typ.Arr_El.Kind not in Type_All_Discrete
+           or else L.Typ.Arr_El.W /= R.Typ.Arr_El.W
+           or else L.Typ.Arr_El.Drange.Is_Signed
+         then
+            Error_Msg_Synth
+              (Syn_Inst, Expr, "unhandled comparison of arrays");
+            return No_Valtyp;
          end if;
+
+         --  If the lengths are different, compare the leftmost elements.  If
+         --  they are equal, the shorter operand is less than the other one.
+         if L.Typ.W < R.Typ.W then
+            case Id is
+               when Id_Ult | Id_Ule =>
+                  Cmp_Id := Id_Ule;
+               when Id_Ugt | Id_Uge =>
+                  Cmp_Id := Id_Ugt;
+               when others =>
+                  raise Internal_Error;
+            end case;
+         elsif L.Typ.W > R.Typ.W then
+            case Id is
+               when Id_Ult | Id_Ule =>
+                  Cmp_Id := Id_Ult;
+               when Id_Ugt | Id_Uge =>
+                  Cmp_Id := Id_Uge;
+               when others =>
+                  raise Internal_Error;
+            end case;
+         else
+            Cmp_Id := Id;
+         end if;
+
+         if W = 0 then
+            --  The leftmost elements are equal, as there are none.
+            return Create_Value_Discrete
+              (Boolean'Pos (Cmp_Id = Id_Ule or Cmp_Id = Id_Uge), Res_Type);
+         end if;
+
+         Ln := Get_Net (Ctxt, L);
+         if L.Typ.W > W then
+            Ln := Build2_Extract (Ctxt, Ln, L.Typ.W - W, W, +Expr);
+         end if;
+         Rn := Get_Net (Ctxt, R);
+         if R.Typ.W > W then
+            Rn := Build2_Extract (Ctxt, Rn, R.Typ.W - W, W, +Expr);
+         end if;
+         N := Build2_Compare (Ctxt, Cmp_Id, Ln, Rn);
+         Set_Location (N, Expr);
+         return Create_Value_Net (N, Res_Type);
       end Synth_Compare_Array;
 
       function Synth_Compare_Uns_Uns
