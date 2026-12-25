@@ -3525,6 +3525,11 @@ package body Vhdl.Sem_Expr is
          end;
       end if;
 
+      if Get_Type_Staticness (Get_Type (Aggr)) /= Locally then
+         --  The layout of the record is not known.
+         Set_Aggregate_Expand_Flag (Aggr, False);
+      end if;
+
       if Ovf then
          return Build_Overflow (Aggr, Get_Type (Aggr));
       elsif not Ok then
