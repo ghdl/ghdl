@@ -466,6 +466,9 @@ package Grt.Signals is
       Prop_End
       );
 
+   --  The upper bound is arbitrary, it is reached only in case of loop.
+   type Net_Level is range 0 .. 15;
+
    type Propagation_Type (Kind : Propagation_Kind_Type := Drv_Error) is record
       case Kind is
          when Drv_Error =>
@@ -495,6 +498,10 @@ package Grt.Signals is
             Forward : Forward_Build_Acc;
          when Prop_End =>
             Updated : Boolean;
+            --  Maximum number of forwards to reach this net.  The nets must be
+            --  updated by increasing level, so that an implicit signal is
+            --  updated after its prefix.
+            Level : Net_Level;
       end case;
    end record;
 
