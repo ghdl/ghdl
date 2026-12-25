@@ -2519,6 +2519,30 @@ package body Trans.Chap8 is
       end if;
    end Get_Interface_Kind;
 
+   --  Return True if a copy of the formal is needed for association ASSOC of
+   --  the whole formal INTER.  Composite variables are passed by reference,
+   --  but that is not possible for an out or inout parameter when there is a
+   --  conversion function: the formal is not the actual, and the value of the
+   --  formal has to be converted and copied after the call.
+   function Need_Formal_Copy (Assoc : Iir; Inter : Iir) return Boolean
+   is
+      function Is_Function_Conversion (Conv : Iir) return Boolean is
+      begin
+         return Conv /= Null_Iir
+           and then Get_Kind (Conv) = Iir_Kind_Function_Call;
+      end Is_Function_Conversion;
+   begin
+      return Get_Kind (Inter) = Iir_Kind_Interface_Variable_Declaration
+        and then Get_Mode (Inter) in Iir_Out_Modes
+        and then Get_Kind (Assoc) in Iir_Kinds_Association_Element_By_Actual
+        and then Get_Whole_Association_Flag (Assoc)
+        and then (Get_Info (Get_Type (Inter)).Type_Mode
+                    not in Type_Mode_Call_By_Value)
+        and then (Is_Function_Conversion (Get_Formal_Conversion (Assoc))
+                    or else Is_Function_Conversion
+                    (Get_Actual_Conversion (Assoc)));
+   end Need_Formal_Copy;
+
    procedure Translate_Procedure_Call_State (Call : Iir)
    is
       Imp : constant Iir := Get_Implementation (Call);
@@ -2734,7 +2758,8 @@ package body Trans.Chap8 is
               and then Get_Mode (Inter) /= Iir_In_Mode
               and then
               (Formal /= Inter
-                 or else Ftype_Info.Type_Mode in Type_Mode_Call_By_Value)
+                 or else Ftype_Info.Type_Mode in Type_Mode_Call_By_Value
+                 or else Need_Formal_Copy (Assoc, Inter))
             then
                Has_Ref_Field := True;
             end if;
@@ -2749,6 +2774,14 @@ package body Trans.Chap8 is
                Has_Bounds_Field := Need_Bounds_Field;
                Has_Fat_Pointer_Field := Need_Fat_Pointer_Field;
                Has_Value_Field := Has_Value_Field or else Need_Value_Field;
+
+               if Need_Formal_Copy (Assoc, Inter) then
+                  Has_Value_Field := True;
+                  if Ftype_Info.Type_Mode in Type_Mode_Unbounded then
+                     Has_Bounds_Field := True;
+                     Has_Fat_Pointer_Field := True;
+                  end if;
+               end if;
             end if;
 
             if Has_Bounds_Field
@@ -2875,32 +2908,47 @@ package body Trans.Chap8 is
                declare
                   Imp : constant Iir := Get_Implementation (Conv);
                   Conv_Info : constant Subprg_Info_Acc := Get_Info (Imp);
+                  Res_Type : constant Iir := Get_Return_Type (Imp);
+                  Res_Info : constant Type_Info_Acc := Get_Info (Res_Type);
                   Constr : O_Assoc_List;
-                  Res_Otype : Type_Info_Acc;
-                  Res : O_Dnode;
+                  Res : Mnode;
+                  Arg : O_Enode;
                begin
+                  if Conv_Info.Use_Stack2 then
+                     Create_Temp_Stack2_Mark;
+                  end if;
+
+                  if Conv_Info.Res_Interface /= O_Dnode_Null then
+                     --  Composite result.
+                     Res := Create_Temp (Res_Info);
+                     if Res_Info.Type_Mode not in Type_Mode_Unbounded then
+                        Chap4.Allocate_Complex_Object
+                          (Res_Type, Alloc_Stack, Res);
+                     end if;
+                  end if;
+
+                  --  Convert to the type of the parameter (which can be
+                  --  unbounded).
+                  Arg := Chap7.Translate_Implicit_Conv
+                    (Src, Get_Type (Expr),
+                     Get_Type (Get_Interface_Declaration_Chain (Imp)),
+                     Mode_Value, Expr);
+
                   Start_Association (Constr, Conv_Info.Subprg_Node);
 
                   if Conv_Info.Res_Interface /= O_Dnode_Null then
-                     Res_Otype := Get_Info (Get_Return_Type (Imp));
-                     Res := Create_Temp (Res_Otype.Ortho_Type (Mode_Value));
-                     --  Composite result.
-                     New_Association
-                       (Constr,
-                        New_Address (New_Obj (Res),
-                                     Res_Otype.Ortho_Ptr_Type (Mode_Value)));
+                     New_Association (Constr, M2Addr (Res));
                   end if;
 
                   Subprgs.Add_Subprg_Instance_Assoc
                     (Constr, Conv_Info.Subprg_Instance);
 
-                  New_Association (Constr, Src);
+                  New_Association (Constr, Arg);
 
                   if Conv_Info.Res_Interface /= O_Dnode_Null then
                      --  Composite result.
                      New_Procedure_Call (Constr);
-                     return New_Address
-                       (New_Obj (Res), Res_Otype.Ortho_Ptr_Type (Mode_Value));
+                     return M2Addr (Res);
                   else
                      return New_Function_Call (Constr);
                   end if;
@@ -3083,6 +3131,57 @@ package body Trans.Chap8 is
          Bounds : Mnode;
          Next_Assoc : Iir;
 
+         --  Create a copy of the formal, whose initial value is VAL.  Used
+         --  when the actual cannot be passed by reference.
+         function Create_Formal_Copy return O_Enode
+         is
+            Copy : Mnode;
+            Init : Mnode;
+            Conv : Iir;
+            Conv_Type : Iir;
+         begin
+            Copy := Create_Temp (Ftype_Info);
+
+            if In_Conv /= Null_Iir then
+               Init := Stabilize (E2M (Val, Ftype_Info, Mode_Value));
+            end if;
+
+            if Ftype_Info.Type_Mode in Type_Mode_Unbounded then
+               if In_Conv /= Null_Iir then
+                  --  Use the bounds of the converted actual.
+                  Bounds := Chap3.Get_Composite_Bounds (Init);
+               else
+                  --  LRM08 5.3.2.2 Index constraints and discrete ranges
+                  --  If the mode is out, the bounds are those of the operand
+                  --  of the conversion.
+                  Conv := Get_Formal_Conversion (Assoc);
+                  Conv_Type := Get_Type
+                    (Get_Interface_Declaration_Chain
+                       (Get_Implementation (Conv)));
+                  if not Is_Fully_Constrained_Type (Conv_Type) then
+                     Error_Msg_Elab
+                       (Assoc, "cannot determine the bounds of %n",
+                        +Base_Formal);
+                     return M2Addr (Copy);
+                  end if;
+                  Bounds := Chap3.Get_Composite_Type_Bounds (Conv_Type);
+               end if;
+               New_Assign_Stmt
+                 (M2Lp (Chap3.Get_Composite_Bounds (Copy)), M2Addr (Bounds));
+               Chap3.Allocate_Unbounded_Composite_Base
+                 (Alloc_Stack, Copy, Formal_Type);
+            else
+               Chap4.Allocate_Complex_Object (Formal_Type, Alloc_Stack, Copy);
+            end if;
+
+            if In_Conv /= Null_Iir then
+               Chap3.Translate_Object_Copy (Copy, Init, Formal_Type);
+            else
+               Chap4.Init_Object (Copy, Formal_Type);
+            end if;
+            return M2Addr (Copy);
+         end Create_Formal_Copy;
+
          --  Assign PARAMS field for formal to V.
          procedure Assign_Params_Field (V : O_Enode; Mode : Object_Kind_Type)
          is
@@ -3236,6 +3335,7 @@ package body Trans.Chap8 is
                   Param := Chap6.Translate_Name (Act, Mode_Value);
                   if Base_Formal /= Formal
                     or else Ftype_Info.Type_Mode in Type_Mode_Call_By_Value
+                    or else Need_Formal_Copy (Assoc, Base_Formal)
                   then
                      --  For out/inout, we need to keep the reference
                      --  for the copy-out.
@@ -3256,6 +3356,12 @@ package body Trans.Chap8 is
                      --  Scalar OUT interface.  Just give an initial value.
                      --  FIXME: individual association ??
                      Val := Chap4.Get_Scalar_Initial_Value (Formal_Type);
+                     Param_Type := Formal_Type;
+                  elsif In_Conv = Null_Iir
+                    and then Need_Formal_Copy (Assoc, Base_Formal)
+                  then
+                     --  The value of the actual is not used.
+                     Val := Create_Formal_Copy;
                      Param_Type := Formal_Type;
                   else
                      Val := M2E (Param);
@@ -3292,7 +3398,16 @@ package body Trans.Chap8 is
          end if;
          if Get_Kind (Base_Formal) /= Iir_Kind_Interface_Signal_Declaration
          then
-            Val := Chap3.Maybe_Insert_Scalar_Check (Val, Act, Formal_Type);
+            if Get_Kind (Formal_Type)
+              in Iir_Kinds_Scalar_Type_And_Subtype_Definition
+            then
+               Val := Chap3.Maybe_Insert_Scalar_Check (Val, Act, Formal_Type);
+            end if;
+            if In_Conv /= Null_Iir
+              and then Need_Formal_Copy (Assoc, Base_Formal)
+            then
+               Val := Create_Formal_Copy;
+            end if;
          end if;
 
          --  Assign actual, if needed.
