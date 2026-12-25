@@ -1845,7 +1845,9 @@ package body Synth.Vhdl_Expr is
       Res : Net;
    begin
       case Get_Kind (Expr) is
-         when N_HDL_Bool =>
+         when N_HDL_Bool
+           | N_HDL_Expr =>
+            --  Note: a clock is not rewritten, so it can be an HDL_Expr.
             declare
                E : constant Vhdl.Types.Vhdl_Node := Get_HDL_Node (Expr);
                Val : Valtyp;
@@ -1917,6 +1919,20 @@ package body Synth.Vhdl_Expr is
                Netlists.Locations.Set_Location (Get_Net_Parent (Lv), Loc);
                Res := Build_Dyadic (Ctxt, Id_Or, Lv, Rv);
             end;
+         when N_Equiv_Bool =>
+            declare
+               Lv, Rv : Net;
+            begin
+               pragma Assert (Loc /= No_Location);
+               Lv := Synth_PSL_Expression (Syn_Inst, Get_Left (Expr));
+               Rv := Synth_PSL_Expression (Syn_Inst, Get_Right (Expr));
+               if Lv = No_Net or Rv = No_Net then
+                  return No_Net;
+               end if;
+               Res := Build_Dyadic (Ctxt, Id_Xnor, Lv, Rv);
+            end;
+         when N_Paren_Bool =>
+            return Synth_PSL_Expression (Syn_Inst, Get_Boolean (Expr));
          when N_True =>
             Res := Build_Const_UB32 (Ctxt, 1, 1);
          when N_False

@@ -4769,11 +4769,20 @@ package body Synth.Vhdl_Stmts is
       Set_Location (Init, Stmt);
       Clk := Synth_PSL_Expression (Syn_Inst, Get_PSL_Clock (Stmt));
 
+      if Clk = No_Net then
+         --  Error already reported.
+         Next_States := No_Net;
+         Instance_Pool := null;
+         Release_Expr_Pool (Marker);
+         return;
+      end if;
+
       --  Check the clock is an edge and extract it.
       Clk_Inst := Get_Net_Parent (Clk);
       if Get_Id (Clk_Inst) not in Edge_Module_Id then
          Error_Msg_Synth (Syn_Inst, Stmt, "clock is not an edge");
          Next_States := No_Net;
+         Instance_Pool := null;
          Release_Expr_Pool (Marker);
          return;
       end if;
