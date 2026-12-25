@@ -1274,6 +1274,7 @@ package body Vhdl.Sem_Expr is
    begin
       Set_Function_Call_Staticness (Expr, Imp);
       Sem_Decls.Mark_Subprogram_Used (Imp);
+      Alias_To_Method_Object (Expr, Imp);
 
       --  Check the subprogram is not called before its elaboration.
       if not Unelaborated_Use_Allowed
