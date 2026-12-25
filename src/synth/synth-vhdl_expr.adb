@@ -1592,7 +1592,7 @@ package body Synth.Vhdl_Expr is
             if Res_Typ = Conv_Typ.Arr_El then
                --  The element type is the same as the target, use the target.
                pragma Assert (Conv_Typ.Kind = Type_Array);
-               return Res_Typ;
+               return Conv_Typ;
             else
                --  The element type is different, create the result type.
                pragma Assert (Conv_Typ.Kind = Type_Array_Unbounded);
