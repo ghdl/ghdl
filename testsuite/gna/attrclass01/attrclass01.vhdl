@@ -1,0 +1,63 @@
+--  An attribute specification can be applied to all the named entities of a
+--  class, whatever the other declarations are.
+package attrclass01_g is generic (n : natural := 1); constant c : natural := n; end;
+entity attrclass01 is
+  generic (g : natural := 2);
+  port (p : in bit := '0'; po : out bit);
+end;
+architecture a of attrclass01 is
+  attribute l : string;
+  attribute n : natural;
+  type t is (e1, e2);
+  type phy is range 0 to 1000 units u1; u2 = 10 u1; end units;
+  type arr is array (natural range <>) of bit;
+  subtype st is integer range 0 to 5;
+  type prot is protected procedure pp; end protected;
+  type prot is protected body procedure pp is begin end; end protected body;
+  constant c : integer := 1;
+  signal s : bit;
+  signal v : bit_vector (0 to 2);
+  shared variable sv : prot;
+  file f : std.textio.text;
+  component comp is end component;
+  function fn return integer is begin return 1; end;
+  procedure pr is begin end;
+  package pk is constant z : integer := 1; end;
+  package pin is new work.attrclass01_g generic map (3);
+  alias al : bit is s;
+  alias na is fn [return integer];
+  group gt is (signal <>);
+  group gg : gt (s);
+  default clock is rising_edge (s);
+  attribute l of all : label is "label";
+  attribute l of all : signal is "signal";
+  attribute l of all : constant is "constant";
+  attribute l of all : type is "type";
+  attribute l of all : subtype is "subtype";
+  attribute l of all : function is "function";
+  attribute l of all : procedure is "procedure";
+  attribute l of all : package is "package";
+  attribute l of all : variable is "variable";
+  attribute l of all : file is "file";
+  attribute l of all : component is "component";
+  attribute l of all : group is "group";
+  attribute l of all : units is "units";
+  attribute l of all : literal is "literal";
+begin
+  assert s'l = "signal" and c'l = "constant" severity failure;
+  assert ld'l = "label" and la'l = "label" severity failure;
+  assert pin'l = "package" and pk'l = "package" severity failure;
+  lp : process begin wait; end process;
+  la : po <= p;
+  lb : v (0) <= p when s = '1' else '0' when false else unaffected;
+  lc : if g = 1 generate end generate;
+  ld : case g generate when 1 => when others => ls : v (1) <= s; end generate;
+  le : for i in 1 to 2 generate end generate;
+  lf : block begin end block;
+  lg : assert true;
+  lh : assert always s -> s;
+  li : comp;
+  lj : with s select v (2) <= '1' when '0', '0' when others;
+  lk : pr;
+  lm : cover {s};
+end;
