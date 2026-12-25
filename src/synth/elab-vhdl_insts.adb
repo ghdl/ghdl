@@ -854,7 +854,10 @@ package body Elab.Vhdl_Insts is
             when Iir_Kind_Association_Element_By_Individual =>
                Res := Elab_Individual_Subtype (Syn_Inst, Assoc);
             when Iir_Kind_Association_Element_Open =>
-               Res := Exec_Name_Subtype (Syn_Inst, Get_Default_Value (Inter));
+               --  The default value belongs to the instance.
+               Val := Synth_Expression_With_Type
+                 (Sub_Inst, Get_Default_Value (Inter), Inter_Typ);
+               Res := Val.Typ;
          end case;
 
          if Res = null then
