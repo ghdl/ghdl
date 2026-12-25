@@ -1,0 +1,28 @@
+$version
+  GHDL v0
+$end
+$timescale
+  1 fs
+$end
+$scope module standard $end
+$upscope $end
+$scope module vcdrec01 $end
+$scope module s $end
+$var reg 1 ! a $end
+$scope module i $end
+$var reg 3 " v[2:0] $end
+$var reg 1 # b $end
+$upscope $end
+$var reg 4 $ u[0:3] $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+#0
+1!
+b010 "
+1#
+b0110 $
+#1000000
+b101 "
+#2000000
+b1110 $

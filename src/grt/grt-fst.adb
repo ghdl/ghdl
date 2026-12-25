@@ -213,6 +213,41 @@ package body Grt.Fst is
       Free_Hash_Table (Hash_Tab);
    end Free_Hash_Tab;
 
+   procedure Fst_Add_Signal (Sig : VhpiHandleT);
+
+   --  Dump a record as a scope which contains the elements.
+   procedure Fst_Add_Record (Sig : VhpiHandleT)
+   is
+      Name : String (1 .. 128);
+      Name_Len : Natural;
+      El_It : VhpiHandleT;
+      El : VhpiHandleT;
+      Error : AvhpiErrorT;
+   begin
+      Vhpi_Iterator (VhpiSelectedNames, Sig, El_It, Error);
+      if Error /= AvhpiErrorOk then
+         Avhpi_Error (Error);
+         return;
+      end if;
+
+      Vhpi_Get_Str (VhpiNameP, Sig, Name, Name_Len);
+      --  Truncate the name if too long.
+      Name (Natural'Min (Name_Len + 1, Name'Last)) := NUL;
+
+      fstWriterSetScope
+        (Context, FST_ST_VHDL_RECORD, To_Ghdl_C_String (Name'Address), null);
+      loop
+         Vhpi_Scan (El_It, El, Error);
+         exit when Error = AvhpiErrorIteratorEnd;
+         if Error /= AvhpiErrorOk then
+            Avhpi_Error (Error);
+            exit;
+         end if;
+         Fst_Add_Signal (El);
+      end loop;
+      fstWriterSetUpscope (Context);
+   end Fst_Add_Record;
+
    procedure Fst_Add_Signal (Sig : VhpiHandleT)
    is
       Sig_Typemark, Sig_Subtype, Sig_Base_Type : VhpiHandleT;
@@ -235,9 +270,11 @@ package body Grt.Fst is
 
       case Vcd_El.Vtype is
          when Vcd_Bad
-            | Vcd_Array
-            | Vcd_Struct =>
+            | Vcd_Array =>
             --  Not handled.
+            return;
+         when Vcd_Struct =>
+            Fst_Add_Record (Sig);
             return;
          when Vcd_Enum8 =>
             Vt := FST_VT_GEN_STRING;
