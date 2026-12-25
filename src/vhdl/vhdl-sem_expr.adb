@@ -6521,6 +6521,18 @@ package body Vhdl.Sem_Expr is
          then
             if Res = Null_Iir then
                Res := El;
+            elsif Res = Universal_Integer_Type_Definition
+              and then Get_Kind (El) = Iir_Kind_Integer_Type_Definition
+            then
+               --  LRM08 9.3.6 Type conversions
+               --  [...] an implicit conversion of a convertible universal
+               --  operand shall only be applied if [...] there is no legal
+               --  interpretation of this context without this conversion.
+               null;
+            elsif El = Universal_Integer_Type_Definition
+              and then Get_Kind (Res) = Iir_Kind_Integer_Type_Definition
+            then
+               Res := El;
             else
                Report_Start_Group;
                Error_Overload (Expr1);
