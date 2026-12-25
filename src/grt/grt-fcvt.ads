@@ -64,10 +64,13 @@ package Grt.Fcvt is
    --  too large, this is no-op.
    --  STR, LEN, EXP are the output of To_String, that is:
    --  0.STR * 10**EXP
+   --  N is the number, needed to round when STR ends with '5' just after the
+   --  last digit to keep.
    procedure Format_Precision (Str : in out String;
                                Len : in out Natural;
                                Exp : in out Integer;
-                               Prec : Positive);
+                               Prec : Positive;
+                               N : Ghdl_F64);
 
    --  Input format is [+-]int[.int][e[+-]int]
    --  where int is digit { _ digit }
