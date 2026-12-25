@@ -2140,8 +2140,16 @@ package body Synth.Vhdl_Oper is
             if Is_Static (L.Val) then
                raise Internal_Error;
             end if;
-            --  A no-op (with change of bounds).
-            return Create_Value_Net (Get_Net (Ctxt, L), Create_Res_Bound (L));
+            --  A no-op (with change of bounds and maybe of the element type).
+            case Res_Typ.Kind is
+               when Type_Unbounded_Vector =>
+                  return Create_Value_Net
+                    (Get_Net (Ctxt, L),
+                     Create_Vec_Type_By_Length (L.Typ.W, Res_Typ.Uarr_El));
+               when others =>
+                  return Create_Value_Net
+                    (Get_Net (Ctxt, L), Create_Res_Bound (L));
+            end case;
          when Iir_Predefined_Ieee_1164_To_Bit
             | Iir_Predefined_Ieee_1164_To_01_Log_Log
             | Iir_Predefined_Ieee_1164_To_X01_Log
