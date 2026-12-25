@@ -1188,6 +1188,17 @@ package body Vhdl.Sem_Decls is
       end if;
    end Sem_Object_Type_From_Value;
 
+   --  Return True if ATYPE is a one-dimensional array of scalars whose index
+   --  range is not defined.
+   function Is_Unconstrained_Vector (Atype : Iir) return Boolean is
+   begin
+      return Get_Kind (Atype) in Iir_Kinds_Array_Type_Definition
+        and then Get_Constraint_State (Atype) = Unconstrained
+        and then Get_Nbr_Dimensions (Atype) = 1
+        and then (Get_Kind (Get_Element_Subtype (Atype))
+                    in Iir_Kinds_Scalar_Type_And_Subtype_Definition);
+   end Is_Unconstrained_Vector;
+
    --  Return True if OBJ is global: its value is set during elaboration and
    --  does not change.
    --  False for constants declared within subprograms.
@@ -1403,6 +1414,15 @@ package body Vhdl.Sem_Decls is
                   --  index ranges are defined by the initial value, if the
                   --  subtype of the constant is unconstrained; otherwise
                   --  they are defined by this subtype.
+                  --  The index range of an operator or of a type conversion
+                  --  may be known only once evaluated.
+                  if Get_Expr_Staticness (Default_Value) = Locally
+                    and then Is_Unconstrained_Vector (Atype)
+                    and then Is_Unconstrained_Vector (Get_Type (Default_Value))
+                  then
+                     Default_Value := Eval_Expr (Default_Value);
+                     Set_Default_Value (Decl, Default_Value);
+                  end if;
                   Sem_Object_Type_From_Value (Decl, Default_Value);
 
                   Staticness := Min (Get_Expr_Staticness (Default_Value),
