@@ -233,10 +233,24 @@ package body PSL.Optimize is
 
    procedure Merge_Identical_States_Gen (N : NFA)
    is
-      function Are_States_Identical is new Are_States_Identical_Gen
+      function Have_Same_Edges is new Are_States_Identical_Gen
         (Get_First_Edge => Get_First_Edge,
          Get_Next_Edge => Get_Next_Edge,
          Get_Edge_State_Reverse => Get_Edge_State_Reverse);
+
+      Start : constant NFA_State := Get_Start_State (N);
+      Final : constant NFA_State := Get_Final_State (N);
+
+      function Are_States_Identical (L, R : NFA_State) return Boolean is
+      begin
+         --  The start state is initially active and the final state is the
+         --  accepting one.  This is not described by the edges, so these
+         --  states are never identical to another one.
+         if L = Start or R = Start or L = Final or R = Final then
+            return False;
+         end if;
+         return Have_Same_Edges (L, R);
+      end Are_States_Identical;
 
       S, Next_S : NFA_State;
       E : NFA_Edge;
