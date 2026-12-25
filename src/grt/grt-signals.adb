@@ -2096,6 +2096,39 @@ package body Grt.Signals is
                                            Sig => Sig));
    end Ghdl_Signal_Release_Drv;
 
+   function Get_Default_Force_Mode (Sig : Ghdl_Signal_Ptr) return Force_Mode is
+   begin
+      --  LRM08 10.5.2.1 Simple signal assignments
+      --  - If the target is a port of mode OUT, INOUT, or BUFFER [...], a
+      --    force mode OUT is used.
+      case Sig.S.Mode_Sig is
+         when Mode_Out
+           | Mode_Inout
+           | Mode_Buffer =>
+            return Force_Driving;
+         when others =>
+            return Force_Effective;
+      end case;
+   end Get_Default_Force_Mode;
+
+   procedure Ghdl_Signal_Release_Dfl (Sig : Ghdl_Signal_Ptr)
+   is
+      Mode : constant Force_Mode := Get_Default_Force_Mode (Sig);
+   begin
+      Append_Force_Value (Release_Chain,
+                          new Force_Value'(Kind => Release,
+                                           Mode => Mode,
+                                           Next => null,
+                                           Sig => Sig));
+   end Ghdl_Signal_Release_Dfl;
+
+   procedure Ghdl_Signal_Force_Set_Default
+   is
+      Last : constant Force_Value_Acc := Force_Chain.Last;
+   begin
+      Last.Mode := Get_Default_Force_Mode (Last.Sig);
+   end Ghdl_Signal_Force_Set_Default;
+
    procedure Ghdl_Signal_Force_Driving_B1 (Sig : Ghdl_Signal_Ptr;
                                            Val : Ghdl_B1) is
    begin

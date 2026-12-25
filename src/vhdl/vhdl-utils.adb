@@ -404,6 +404,13 @@ package body Vhdl.Utils is
       end loop;
    end Get_Object_Prefix;
 
+   function Is_Force_Mode_Unknown (Stmt : Iir) return Boolean is
+   begin
+      return not Get_Has_Force_Mode (Stmt)
+        and then (Get_Kind (Get_Object_Prefix (Get_Target (Stmt)))
+                    = Iir_Kind_External_Signal_Name);
+   end Is_Force_Mode_Unknown;
+
    function Is_Object_Name (Name : Iir) return Boolean
    is
       Obj : constant Iir := Name_To_Object (Name);

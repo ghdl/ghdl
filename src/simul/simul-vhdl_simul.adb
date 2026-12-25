@@ -309,6 +309,7 @@ package body Simul.Vhdl_Simul is
    procedure Force_Signal_Value (Target: Memtyp;
                                  Kind : Force_Kind;
                                  Mode : Iir_Force_Mode;
+                                 Mode_Unknown : Boolean;
                                  Val : Memtyp)
    is
       Sig : Ghdl_Signal_Ptr;
@@ -329,12 +330,16 @@ package body Simul.Vhdl_Simul is
                when Deposite =>
                   raise Internal_Error;
             end case;
-            case Mode is
-               when Iir_Force_In =>
-                  Fmode := Force_Effective;
-               when Iir_Force_Out =>
-                  Fmode := Force_Driving;
-            end case;
+            if Mode_Unknown then
+               Fmode := Get_Default_Force_Mode (Sig);
+            else
+               case Mode is
+                  when Iir_Force_In =>
+                     Fmode := Force_Effective;
+                  when Iir_Force_Out =>
+                     Fmode := Force_Driving;
+               end case;
+            end if;
             Ghdl_Signal_Force_Any (Sig, Kind, Fmode, Fval);
          when Type_Vector
            | Type_Array =>
@@ -353,7 +358,7 @@ package body Simul.Vhdl_Simul is
                   end if;
                   Force_Signal_Value
                     ((El, Sig_Index (Target.Mem, (I - 1) * El.W)),
-                     Kind, Mode, Smem);
+                     Kind, Mode, Mode_Unknown, Smem);
                end loop;
             end;
          when Type_Record =>
@@ -369,7 +374,7 @@ package body Simul.Vhdl_Simul is
                   end if;
                   Force_Signal_Value
                     ((E.Typ, Sig_Index (Target.Mem, E.Offs.Net_Off)),
-                     Kind, Mode, Smem);
+                     Kind, Mode, Mode_Unknown, Smem);
                end;
             end loop;
          when others =>
@@ -1134,6 +1139,7 @@ package body Simul.Vhdl_Simul is
    is
       use Synth.Vhdl_Expr;
       Mode : constant Iir_Force_Mode := Get_Force_Mode (Stmt);
+      Mode_Unknown : constant Boolean := Is_Force_Mode_Unknown (Stmt);
 
       procedure Execute_Force_Signal (Inst : Synth_Instance_Acc;
                                       Target : Target_Info;
@@ -1170,7 +1176,7 @@ package body Simul.Vhdl_Simul is
                else
                   Mem := Null_Memtyp;
                end if;
-               Force_Signal_Value (Sig, Kind, Mode, Mem);
+               Force_Signal_Value (Sig, Kind, Mode, Mode_Unknown, Mem);
 
             when Target_Memory =>
                raise Internal_Error;

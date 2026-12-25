@@ -5571,12 +5571,16 @@ package body Trans.Chap8 is
       Trans.Coverage.Cover_Statement (Stmt);
 
       Targ := Chap6.Translate_Name (Target, Mode_Signal);
-      case Get_Force_Mode (Stmt) is
-         when Iir_Force_In =>
-            Proc := Ghdl_Signal_Release_Eff;
-         when Iir_Force_Out =>
-            Proc := Ghdl_Signal_Release_Drv;
-      end case;
+      if Is_Force_Mode_Unknown (Stmt) then
+         Proc := Ghdl_Signal_Release_Dfl;
+      else
+         case Get_Force_Mode (Stmt) is
+            when Iir_Force_In =>
+               Proc := Ghdl_Signal_Release_Eff;
+            when Iir_Force_Out =>
+               Proc := Ghdl_Signal_Release_Drv;
+         end case;
+      end if;
       Register_Signal (Targ, Get_Type (Target), Proc);
    end Translate_Signal_Release_Assignment_Statement;
 
@@ -5650,6 +5654,11 @@ package body Trans.Chap8 is
                                               Ghdl_Signal_Ptr));
       New_Association (Assoc, New_Convert_Ov (Val2, Conv));
       New_Procedure_Call (Assoc);
+
+      if Is_Force_Mode_Unknown (Signal_Force_Stmt) then
+         Start_Association (Assoc, Ghdl_Signal_Force_Set_Default);
+         New_Procedure_Call (Assoc);
+      end if;
    end Gen_Signal_Force_Non_Composite;
 
    procedure Gen_Signal_Force is new Foreach_Non_Composite

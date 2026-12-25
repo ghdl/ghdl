@@ -233,6 +233,10 @@ package body Trans_Link is
            Grt.Signals.Ghdl_Signal_Release_Eff'Address);
       Def (Trans_Decls.Ghdl_Signal_Release_Drv,
            Grt.Signals.Ghdl_Signal_Release_Drv'Address);
+      Def (Trans_Decls.Ghdl_Signal_Release_Dfl,
+           Grt.Signals.Ghdl_Signal_Release_Dfl'Address);
+      Def (Trans_Decls.Ghdl_Signal_Force_Set_Default,
+           Grt.Signals.Ghdl_Signal_Force_Set_Default'Address);
 
       Def (Trans_Decls.Ghdl_Create_Signal_B1,
            Grt.Signals.Ghdl_Create_Signal_B1'Address);
