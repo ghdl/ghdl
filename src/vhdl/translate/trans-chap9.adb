@@ -866,7 +866,7 @@ package body Trans.Chap9 is
          --  - If in transient state -> In progress.
          -- Set also if in final state, will be overrided later in
          -- failure check.
-         if S /= Get_First_State(NFA) then
+         if S /= Get_Start_State (NFA) then
             New_Assign_Stmt (Get_Var (Info.Psl_State_Var),
                              New_Lit (Trans.Rtis.Ghdl_Rti_Psl_State_Running));
          end if;
@@ -890,7 +890,7 @@ package body Trans.Chap9 is
               (New_Indexed_Element (New_Obj (Var_Nvec), New_Lit (D_Lit)),
                New_Lit (Std_Boolean_True_Node));
             -- If we fire from start state -> set "started" flag.
-            if S = Get_First_State (NFA) then
+            if S = Get_Start_State (NFA) then
                New_Assign_Stmt (New_Obj (Var_SFlag),
                                 New_Lit (Ghdl_Bool_True_Node));
             end if;
