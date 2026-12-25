@@ -1005,7 +1005,10 @@ package body Netlists.Disp_Verilog is
                  ("  assign \o0 = \i1; // (inout - output)" & NL, Inst);
             end if;
          when Id_Signal =>
-            Disp_Template ("  assign \o0 = \i0; // (signal)" & NL, Inst);
+            --  Not driven if connected to an inout port of an instance.
+            if Get_Driver (Get_Input (Inst, 0)) /= No_Net then
+               Disp_Template ("  assign \o0 = \i0; // (signal)" & NL, Inst);
+            end if;
          when Id_Isignal =>
             declare
                Inet : constant Net := Get_Input_Net (Inst, 0);

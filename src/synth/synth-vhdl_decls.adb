@@ -890,6 +890,35 @@ package body Synth.Vhdl_Decls is
       end loop;
    end Synth_Declarations;
 
+   --  Return True iff N is connected to an inout port of a sub-instance.
+   function Is_Connected_To_Inout (N : Net) return Boolean
+   is
+      use Netlists.Gates;
+      Snk : Input;
+      Inst : Instance;
+      Smod : Module;
+   begin
+      Snk := Get_First_Sink (N);
+      while Snk /= No_Input loop
+         Inst := Get_Input_Parent (Snk);
+         Smod := Get_Module (Inst);
+
+         if Get_Id (Smod) = Id_Extract
+           or else Get_Id (Smod) in Concat_Module_Id
+         then
+            --  Handle parts, ports of record and individual associations.
+            if Is_Connected_To_Inout (Get_Output (Inst, 0)) then
+               return True;
+            end if;
+         elsif Get_Inout_Flag (Smod, Get_Input_Idx (Snk)) then
+            return True;
+         end if;
+
+         Snk := Get_Next_Sink (Snk);
+      end loop;
+      return False;
+   end Is_Connected_To_Inout;
+
    --  Finalize a variable or a signal.
    procedure Finalize_Signal_Wire (Syn_Inst : Synth_Instance_Acc;
                                    Decl : Node;
@@ -942,46 +971,13 @@ package body Synth.Vhdl_Decls is
       end case;
 
       if Drv = No_Net then
-         case Mid is
-            when Id_Inout
-              | Id_Iinout =>
-               --  For inout ports, consider them as driven if it is connected
-               --  to an inout port of a sub-instance.
-               declare
-                  Snk, Next_Snk : Input;
-                  Smod : Module;
-                  Sinst : Instance;
-               begin
-                  Snk := Get_First_Sink (Gate_Net);
-                  while Snk /= No_Input loop
-                     Next_Snk := Get_Next_Sink (Snk);
-
-                     Sinst := Get_Input_Parent (Snk);
-                     Smod := Get_Module (Sinst);
-
-                     --  Skip extract gate (to handle ports of record).
-                     if Get_Id (Smod) = Id_Extract then
-                        Snk := Get_First_Sink (Get_Output (Sinst, 0));
-                        Sinst := Get_Input_Parent (Snk);
-                        Smod := Get_Module (Sinst);
-                     end if;
-
-                     if Get_Id (Smod) in Concat_Module_Id then
-                        Snk := Get_First_Sink (Get_Output (Sinst, 0));
-                        Sinst := Get_Input_Parent (Snk);
-                        Smod := Get_Module (Sinst);
-                     end if;
-
-                     if Get_Inout_Flag (Smod, Get_Input_Idx (Snk)) then
-                        --  The net is connected to an inout port.
-                        return;
-                     end if;
-                     Snk := Next_Snk;
-                  end loop;
-               end;
-            when others =>
-               null;
-         end case;
+         if Mid in Id_Inout | Id_Iinout | Id_Signal | Id_Isignal
+           and then Is_Connected_To_Inout (Gate_Net)
+         then
+            --  Consider inout ports and signals as driven if they are
+            --  connected to an inout port of a sub-instance.
+            return;
+         end if;
 
          --  Undriven signals.
          if Is_Connected (Gate_Net) then

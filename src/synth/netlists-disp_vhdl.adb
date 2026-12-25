@@ -1255,7 +1255,10 @@ package body Netlists.Disp_Vhdl is
                Wr_Line ("; -- (inout - output)");
             end if;
          when Id_Signal =>
-            Disp_Template ("  \o0 <= \i0; -- (signal)" & NL, Inst);
+            --  Not driven if connected to an inout port of an instance.
+            if Get_Driver (Get_Input (Inst, 0)) /= No_Net then
+               Disp_Template ("  \o0 <= \i0; -- (signal)" & NL, Inst);
+            end if;
          when Id_Isignal =>
             if Get_Driver (Get_Input (Inst, 0)) /= No_Net then
                --  It is possible (and meaningful) to have unassigned
