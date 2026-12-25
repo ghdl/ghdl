@@ -84,10 +84,9 @@ package body Synth.Vhdl_Stmts is
    is
       Res : Valtyp;
    begin
-      if Get_Kind (Wf) = Iir_Kind_Unaffected_Waveform then
-         --  TODO
-         raise Internal_Error;
-      end if;
+      --  Handled by the callers.
+      pragma Assert (Get_Kind (Wf) /= Iir_Kind_Unaffected_Waveform);
+
       if Get_Chain (Wf) /= Null_Node then
          --  TODO: warning for multiple waveform elements.
          null;
@@ -874,6 +873,41 @@ package body Synth.Vhdl_Stmts is
       end case;
    end Synth_Read;
 
+   --  Value for target TARG when it is unaffected by an assignment: the last
+   --  value assigned (which is the value of the signal if not yet assigned).
+   function Synth_Unaffected (Syn_Inst : Synth_Instance_Acc;
+                              Targ : Target_Info;
+                              Loc : Node) return Valtyp
+   is
+      Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
+      Obj : Valtyp;
+      Off : Uns32;
+      N : Net;
+   begin
+      case Targ.Kind is
+         when Target_Simple =>
+            Obj := Targ.Obj;
+            Off := Targ.Off.Net_Off;
+            if Obj.Val.Kind = Value_Alias then
+               Off := Off + Obj.Val.A_Off.Net_Off;
+               Obj := (Obj.Val.A_Typ, Obj.Val.A_Obj);
+            end if;
+            if Obj.Val.Kind = Value_Wire and then Targ.Targ_Type.W > 0 then
+               N := Get_Current_Assign_Value
+                 (Ctxt, Get_Value_Wire (Obj.Val), Off, Targ.Targ_Type.W);
+               return Create_Value_Net (N, Targ.Targ_Type);
+            end if;
+         when Target_Aggregate =>
+            Error_Msg_Synth
+              (Syn_Inst, Loc,
+               "unaffected is not supported for an aggregate target");
+            return No_Valtyp;
+         when Target_Memory =>
+            null;
+      end case;
+      return Synth_Read (Syn_Inst, Targ, Loc);
+   end Synth_Unaffected;
+
    --  Concurrent or sequential simple signal assignment
    procedure Synth_Simple_Signal_Assignment
      (Syn_Inst : Synth_Instance_Acc; Stmt : Node)
@@ -922,10 +956,13 @@ package body Synth.Vhdl_Stmts is
       --  Handle directly:
       --   targ <= value when cond [else unaffected]
       if Cond /= Null_Node
+        and then (Get_Kind (Get_Waveform_Chain (Cwf))
+                    /= Iir_Kind_Unaffected_Waveform)
         and then
         (Next_Cwf = Null_Node
-           or else (Get_Kind (Get_Waveform_Chain (Next_Cwf))
-                      = Iir_Kind_Unaffected_Waveform))
+           or else (Get_Chain (Next_Cwf) = Null_Node
+                      and then (Get_Kind (Get_Waveform_Chain (Next_Cwf))
+                                  = Iir_Kind_Unaffected_Waveform)))
       then
          declare
             Phi_True : Phi_Type;
@@ -953,7 +990,7 @@ package body Synth.Vhdl_Stmts is
             Wf := Get_Waveform_Chain (Cwf);
             if Get_Kind (Wf) = Iir_Kind_Unaffected_Waveform then
                --  For unaffected, read the current value.
-               Val := Synth_Read (Syn_Inst, Targ, Stmt);
+               Val := Synth_Unaffected (Syn_Inst, Targ, Stmt);
             else
                Val := Synth_Waveform (Syn_Inst, Wf, Targ.Targ_Type);
             end if;
@@ -993,7 +1030,7 @@ package body Synth.Vhdl_Stmts is
             Inp := Get_Input (Get_Net_Parent (Last), 1);
             if Get_Driver (Inp) = No_Net then
                --  No else.
-               Val := Synth_Read (Syn_Inst, Targ, Stmt);
+               Val := Synth_Unaffected (Syn_Inst, Targ, Stmt);
                Connect (Inp, Get_Net (Ctxt, Val));
             end if;
          end if;
@@ -1872,7 +1909,7 @@ package body Synth.Vhdl_Stmts is
    function Synth_Selected_Assignment_Choice (Syn_Inst : Synth_Instance_Acc;
                                               Kind : Iir_Kind;
                                               Choice : Node;
-                                              Targ_Type : Type_Acc)
+                                              Targ : Target_Info)
                                              return Valtyp
    is
       Assoc : Node;
@@ -1882,11 +1919,15 @@ package body Synth.Vhdl_Stmts is
          when Iir_Kind_Selected_Waveform_Assignment_Statement
            | Iir_Kind_Concurrent_Selected_Signal_Assignment =>
             Assoc := Get_Associated_Chain (Choice);
-            Val := Synth_Waveform (Syn_Inst, Assoc, Targ_Type);
+            if Get_Kind (Assoc) = Iir_Kind_Unaffected_Waveform then
+               Val := Synth_Unaffected (Syn_Inst, Targ, Assoc);
+            else
+               Val := Synth_Waveform (Syn_Inst, Assoc, Targ.Targ_Type);
+            end if;
          when Iir_Kind_Selected_Variable_Assignment_Statement =>
             Assoc := Get_Associated_Expr (Choice);
             Val := Synth_Expression_With_Type
-              (Syn_Inst, Assoc, Targ_Type);
+              (Syn_Inst, Assoc, Targ.Targ_Type);
          when others => raise Internal_Error;
       end case;
       return Val;
@@ -1936,7 +1977,7 @@ package body Synth.Vhdl_Stmts is
             Choice := Execute_Static_Choices
               (Syn_Inst, Choices, Sel, Get_Matching_Flag (Stmt));
             Asgn := Synth_Selected_Assignment_Choice
-              (Syn_Inst, Kind, Choice, Targ_Type);
+              (Syn_Inst, Kind, Choice, Targ);
          end;
       else
          Sel_Net := Get_Net (Ctxt, Sel);
@@ -1974,10 +2015,15 @@ package body Synth.Vhdl_Stmts is
                pragma Assert (not Get_Same_Alternative_Flag (Choice));
 
                Val := Synth_Selected_Assignment_Choice
-                 (Syn_Inst, Kind, Choice, Targ_Type);
+                 (Syn_Inst, Kind, Choice, Targ);
 
                Alt_Idx := Alt_Idx + 1;
-               Alts (Alt_Idx).Val := Get_Net (Ctxt, Val);
+               if Val = No_Valtyp then
+                  Set_Error (Syn_Inst);
+                  Alts (Alt_Idx).Val := Build_Const_X (Ctxt, Targ_Type.W);
+               else
+                  Alts (Alt_Idx).Val := Get_Net (Ctxt, Val);
+               end if;
 
                Synth_Choice (Syn_Inst, Sel_Net, Sel.Typ, Matching,
                              Nets.all, Other_Choice, Choice_Idx, Choice);
