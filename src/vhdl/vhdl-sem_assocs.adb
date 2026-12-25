@@ -2534,6 +2534,21 @@ package body Vhdl.Sem_Assocs is
            (+Assoc, "can't use an in conversion for an out/buffer interface");
       end if;
 
+      --  The bounds of an unconstrained port may be given by the type of the
+      --  conversion.
+      if Get_Kind (Inter) = Iir_Kind_Interface_Signal_Declaration then
+         if In_Conv /= Null_Iir then
+            Sem_Types.Set_Type_Has_Signal (Get_Type (In_Conv));
+         end if;
+         if Out_Conv /= Null_Iir
+           and then Get_Kind (Out_Conv) = Iir_Kind_Function_Call
+         then
+            Sem_Types.Set_Type_Has_Signal
+              (Get_Type (Get_Interface_Declaration_Chain
+                           (Get_Implementation (Out_Conv))));
+         end if;
+      end if;
+
       --  LRM08 5.3.2.2 Index constraints and discrete ranges
       --  e) [...]
       --    3) [...]
@@ -2610,6 +2625,15 @@ package body Vhdl.Sem_Assocs is
                Error_Msg_Sem
                  (+Assoc, "actual constraints don't match formal ones");
             end if;
+         end if;
+
+         --  The bounds of an unconstrained port may come from the type of an
+         --  expression.
+         if Get_Kind (Inter) = Iir_Kind_Interface_Signal_Declaration
+           and then not Is_Fully_Constrained_Type (Formal_Type)
+           and then Get_Type (Expr) /= Null_Iir
+         then
+            Sem_Types.Set_Type_Has_Signal (Get_Type (Expr));
          end if;
       end if;
    end Sem_Association_By_Expression;

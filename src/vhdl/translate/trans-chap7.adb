@@ -4743,8 +4743,8 @@ package body Trans.Chap7 is
       return New_Obj_Value (Slot);
    end Translate_Allocator_By_Subtype;
 
-   --  Convert the bounds of an array (and only the bounds).
-   procedure Translate_Type_Conversion_Array_Bounds
+   --  Likewise, but only for arrays.
+   procedure Translate_Type_Conversion_Only_Array_Bounds
      (Res : Mnode; Src : Mnode; Res_Type : Iir; Src_Type : Iir; Loc : Iir)
    is
       Res_Indexes  : constant Iir_Flist := Get_Index_Subtype_List (Res_Type);
@@ -4802,12 +4802,28 @@ package body Trans.Chap7 is
          Src_El_Type : constant Iir := Get_Element_Subtype (Src_Type);
          Res_El : Mnode;
          Src_El : Mnode;
+
+         procedure Copy_Element_Layout is
+         begin
+            Gen_Memcpy
+              (M2Addr (Chap3.Array_Bounds_To_Element_Layout (Res, Res_Type)),
+               M2Addr (Chap3.Array_Bounds_To_Element_Layout (Src, Src_Type)),
+               New_Lit (New_Sizeof (Get_Info (Res_El_Type).B.Layout_Type,
+                                    Ghdl_Index_Type)));
+         end Copy_Element_Layout;
       begin
          if Is_Fully_Constrained_Type (Res_El_Type)
            and then Is_Fully_Constrained_Type (Src_El_Type)
          then
-            --  No need to convert.
+            --  No need to convert, but the layout is needed if the element of
+            --  the base type is unbounded.
             --  TODO: still check matching length (if not same type).
+            if Get_Info (Res_Type).B.Bounds_El /= O_Fnode_Null
+              and then Get_Base_Type (Res_El_Type)
+                         = Get_Base_Type (Src_El_Type)
+            then
+               Copy_Element_Layout;
+            end if;
             return;
          end if;
 
@@ -4819,8 +4835,7 @@ package body Trans.Chap7 is
            (Chap3.Array_Bounds_To_Element_Layout (Src, Src_Type));
 
          if Res_El_Type = Src_El_Type then
-            --  TODO: copy layout, no need to check.
-            raise Internal_Error;
+            Copy_Element_Layout;
          else
             --  TODO: copy or convert.
             --  1. Copy layout size
@@ -4836,6 +4851,20 @@ package body Trans.Chap7 is
                Res_El_Type, Src_El_Type, Loc);
          end if;
       end;
+   end Translate_Type_Conversion_Only_Array_Bounds;
+
+   --  Convert the bounds of an array or a record (and only the bounds).
+   procedure Translate_Type_Conversion_Array_Bounds
+     (Res : Mnode; Src : Mnode; Res_Type : Iir; Src_Type : Iir; Loc : Iir) is
+   begin
+      if Get_Kind (Res_Type) in Iir_Kinds_Array_Type_Definition then
+         Translate_Type_Conversion_Only_Array_Bounds
+           (Res, Src, Res_Type, Src_Type, Loc);
+      else
+         --  Conversion between records are only possible for the same type.
+         pragma Assert (Get_Base_Type (Res_Type) = Get_Base_Type (Src_Type));
+         Chap3.Copy_Bounds (Res, Src, Res_Type);
+      end if;
    end Translate_Type_Conversion_Array_Bounds;
 
    function Translate_Fat_Array_Type_Conversion
@@ -5071,7 +5100,9 @@ package body Trans.Chap7 is
             end if;
          when Iir_Kind_Record_Type_Definition
             | Iir_Kind_Record_Subtype_Definition =>
-            return Expr;
+            --  The type is the same, but the constraints may be different.
+            return Translate_Implicit_Conv
+              (Expr, Expr_Type, Res_Type, Mode_Value, Loc);
          when others =>
             Error_Kind ("translate_type_conversion", Res_Type);
       end case;

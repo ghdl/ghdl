@@ -884,6 +884,21 @@ package body Trans.Chap4 is
       end case;
    end Fini_Object;
 
+   --  Return the first element of array SIG.
+   function Get_First_Element (Sig : Mnode; Sig_Type : Iir) return Mnode
+   is
+      Index : O_Dnode;
+   begin
+      if Is_Unbounded_Type (Get_Info (Get_Element_Subtype (Sig_Type))) then
+         --  The element needs its bounds.
+         Index := Create_Temp_Init (Ghdl_Index_Type, New_Lit (Ghdl_Index_0));
+         return Chap6.Translate_Indexed_Name_By_Offset (Sig, Sig_Type, Index);
+      else
+         return Chap3.Index_Base
+           (Chap3.Get_Composite_Base (Sig), Sig_Type, New_Lit (Ghdl_Index_0));
+      end if;
+   end Get_First_Element;
+
    function Get_Nbr_Signals (Sig : Mnode; Sig_Type : Iir) return O_Enode
    is
       Info : constant Type_Info_Acc := Get_Info (Sig_Type);
@@ -915,9 +930,7 @@ package body Trans.Chap4 is
                     (ON_Mul_Ov,
                      New_Obj_Value (Len),
                      Get_Nbr_Signals
-                       (Chap3.Index_Base
-                            (Chap3.Get_Composite_Base (Ssig), Sig_Type,
-                             New_Lit (Ghdl_Index_0)),
+                       (Get_First_Element (Ssig, Sig_Type),
                         Get_Element_Subtype (Sig_Type))));
                Finish_If_Stmt (If_Blk);
 
@@ -980,9 +993,7 @@ package body Trans.Chap4 is
             when Type_Mode_Scalar =>
                return Res;
             when Type_Mode_Arrays =>
-               Res := Chap3.Index_Base
-                 (Chap3.Get_Composite_Base (Res), Res_Type,
-                  New_Lit (Ghdl_Index_0));
+               Res := Get_First_Element (Res, Res_Type);
                Res_Type := Get_Element_Subtype (Res_Type);
             when Type_Mode_Records =>
                declare

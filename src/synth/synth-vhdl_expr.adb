@@ -2913,6 +2913,18 @@ package body Synth.Vhdl_Expr is
             begin
                T := Synth_Subtype_Indication
                  (Syn_Inst, Get_Subtype_Indication (Expr));
+               --  Note: the designated type may not be set if it was
+               --  incomplete.
+               if Typ.Acc_Acc /= null and then Is_Bounded_Type (Typ.Acc_Acc)
+               then
+                  --  The bounds are those of the designated subtype.
+                  if not Check_Matching_Bounds
+                    (Syn_Inst, Typ.Acc_Acc, T, Expr)
+                  then
+                     return No_Valtyp;
+                  end if;
+                  T := Typ.Acc_Acc;
+               end if;
                Acc := Allocate_By_Type (Acc_Tdef, Acc_Typ, T);
                return Create_Value_Access (Acc, Typ);
             end;
@@ -2926,6 +2938,15 @@ package body Synth.Vhdl_Expr is
             begin
                V := Synth_Expression_With_Type
                  (Syn_Inst, Get_Expression (Expr), Typ.Acc_Acc);
+               --  The bounds of the object are those of the designated
+               --  subtype (if constrained).
+               if Typ.Acc_Acc /= null then
+                  V := Synth_Subtype_Conversion
+                    (Syn_Inst, V, Typ.Acc_Acc, True, Expr);
+               end if;
+               if V = No_Valtyp then
+                  return No_Valtyp;
+               end if;
                Acc := Allocate_By_Value (Acc_Tdef, Acc_Typ, V);
                return Create_Value_Access (Acc, Typ);
             end;
