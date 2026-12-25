@@ -1107,7 +1107,7 @@ package body Trans.Chap8 is
      (Targ : Iir_Aggregate; Targ_Type : Iir; Val : Mnode)
    is
       El_List : constant Iir_Flist :=
-        Get_Elements_Declaration_List (Get_Base_Type (Targ_Type));
+        Get_Elements_Declaration_List (Targ_Type);
       Aggr_El  : Iir;
       El_Index : Natural;
       Elem     : Iir;
@@ -1120,7 +1120,10 @@ package body Trans.Chap8 is
                Elem := Get_Nth_Element (El_List, El_Index);
                El_Index := El_Index + 1;
             when Iir_Kind_Choice_By_Name =>
+               --  Use the element of the subtype, which may be constrained.
                Elem := Get_Named_Entity (Get_Choice_Name (Aggr_El));
+               Elem := Get_Nth_Element
+                 (El_List, Natural (Get_Element_Position (Elem)));
             when others =>
                Error_Kind ("translate_variable_rec_aggr", Aggr_El);
          end case;
@@ -1132,9 +1135,13 @@ package body Trans.Chap8 is
    end Translate_Variable_Rec_Aggr;
 
    procedure Translate_Variable_Aggregate_Assignment
-     (Targ : Iir; Targ_Type : Iir; Val : Mnode) is
+     (Targ : Iir; Targ_Type : Iir; Val : Mnode)
+   is
+      Stable_Val : Mnode;
    begin
       if Get_Kind (Targ) = Iir_Kind_Aggregate then
+         --  VAL is used for each element.
+         Stable_Val := Stabilize (Val);
          case Get_Kind (Targ_Type) is
             when Iir_Kinds_Array_Type_Definition =>
                declare
@@ -1143,21 +1150,61 @@ package body Trans.Chap8 is
                   Index := Create_Temp (Ghdl_Index_Type);
                   Init_Var (Index);
                   Translate_Variable_Array_Aggr
-                    (Targ, Targ_Type, Val, Index, 1);
+                    (Targ, Targ_Type, Stable_Val, Index, 1);
+                  if Is_Unbounded_Type (Get_Info (Targ_Type)) then
+                     --  The length of the target is the sum of the lengths of
+                     --  its slices.
+                     Chap6.Check_Bound_Error
+                       (New_Compare_Op
+                          (ON_Neq,
+                           New_Obj_Value (Index),
+                           Chap3.Get_Array_Length (Stable_Val, Targ_Type),
+                           Ghdl_Bool_Type),
+                        Targ);
+                  end if;
                end;
             when Iir_Kind_Record_Type_Definition
                | Iir_Kind_Record_Subtype_Definition =>
-               Translate_Variable_Rec_Aggr (Targ, Targ_Type, Val);
+               Translate_Variable_Rec_Aggr (Targ, Targ_Type, Stable_Val);
             when others =>
                Error_Kind
                  ("translate_variable_aggregate_assignment", Targ_Type);
          end case;
       else
          declare
+            --  TARG_TYPE is the type of the element of the aggregate, whose
+            --  bounds may be different.
+            Name_Type : constant Iir := Get_Type (Targ);
             Targ_Node : Mnode;
+            Val_Node  : Mnode;
+            E         : O_Enode;
          begin
             Targ_Node := Chap6.Translate_Name (Targ, Mode_Value);
-            Chap3.Translate_Object_Copy (Targ_Node, Val, Targ_Type);
+            if Get_Kind (Name_Type) in Iir_Kinds_Composite_Type_Definition then
+               Stabilize (Targ_Node);
+               Val_Node := Stabilize (Val);
+               if Is_Unbounded_Type (Get_Info (Name_Type)) then
+                  Chap3.Check_Composite_Match
+                    (Name_Type, Targ_Node, Targ_Type, Val_Node, Targ);
+               end if;
+               --  Convert, and check the bounds.
+               E := Chap7.Translate_Implicit_Conv
+                 (M2E (Val_Node), Targ_Type, Name_Type, Mode_Value, Targ);
+               Val_Node := E2M (E, Get_Info (Name_Type), Mode_Value);
+               Chap3.Translate_Object_Copy (Targ_Node, Val_Node, Name_Type);
+            elsif Get_Kind (Name_Type)
+              in Iir_Kinds_Scalar_Type_And_Subtype_Definition
+              and then Name_Type /= Targ_Type
+              and then Chap3.Need_Range_Check (Null_Iir, Name_Type)
+            then
+               Stabilize (Targ_Node);
+               New_Assign_Stmt
+                 (M2Lv (Targ_Node),
+                  Chap3.Insert_Scalar_Check
+                    (M2E (Val), Null_Iir, Name_Type, Targ));
+            else
+               Chap3.Translate_Object_Copy (Targ_Node, Val, Targ_Type);
+            end if;
          end;
       end if;
    end Translate_Variable_Aggregate_Assignment;
@@ -1338,7 +1385,10 @@ package body Trans.Chap8 is
             --  TODO: Because the aggregate is composed only of locally static
             --  variable names, it is possible to compute the bounds and check
             --  matching constraints.
-            Chap3.Translate_Anonymous_Subtype_Definition (Targ_Type, True);
+            if Get_Info (Targ_Type) = null then
+               --  Anonymous subtype: also compute its bounds.
+               Chap3.Create_Composite_Subtype (Targ_Type);
+            end if;
             E := Chap7.Translate_Expression (Expr, Targ_Type);
 
             if Assignment_Overlap (Target, Expr) then
@@ -4579,8 +4629,21 @@ package body Trans.Chap8 is
       Prepare_Data_Record => Gen_Signal_Prepare_Data_Record,
       Update_Data_Record => Gen_Signal_Update_Data_Record);
 
+   --  Copy TARGET to AGGR.
+   --  AGGR is the whole object if TARGET is a record aggregate (as the bounds
+   --  are needed to access to the elements), and the base of the object for
+   --  the other composite types.
+   --  Return the translation of TARGET when it is a composite object.
    function Translate_Signal_Target_Aggr
      (Aggr : Mnode; Target : Iir; Target_Type : Iir) return Mnode;
+
+   --  Return True iff TARGET is an aggregate of a record type.
+   function Is_Record_Aggregate (Target : Iir) return Boolean is
+   begin
+      return Get_Kind (Target) = Iir_Kind_Aggregate
+        and then Get_Kind (Get_Type (Target))
+        not in Iir_Kinds_Array_Type_Definition;
+   end Is_Record_Aggregate;
 
    procedure Translate_Signal_Target_Array_Aggr
      (Aggr        : Mnode;
@@ -4653,10 +4716,13 @@ package body Trans.Chap8 is
      (Aggr : Mnode; Target : Iir; Target_Type : Iir)
    is
       El_List : constant Iir_Flist :=
-        Get_Elements_Declaration_List (Get_Base_Type (Target_Type));
+        Get_Elements_Declaration_List (Target_Type);
       Aggr_El  : Iir;
       El_Index : Natural;
-      Element  : Iir_Element_Declaration;
+      Element  : Iir;
+      Expr     : Iir;
+      El_Type  : Iir;
+      Sub_Aggr : Mnode;
       E : Mnode;
       pragma Unreferenced (E);
    begin
@@ -4668,20 +4734,27 @@ package body Trans.Chap8 is
                Element := Get_Nth_Element (El_List, El_Index);
                El_Index := El_Index + 1;
             when Iir_Kind_Choice_By_Name =>
+               --  Use the element of the subtype, which may be constrained.
                Element := Get_Named_Entity (Get_Choice_Name (Aggr_El));
+               Element := Get_Nth_Element
+                 (El_List, Natural (Get_Element_Position (Element)));
                El_Index := Natural'Last;
             when others =>
                Error_Kind ("translate_signal_target_record_aggr", Aggr_El);
          end case;
-         E := Translate_Signal_Target_Aggr
-           (Chap6.Translate_Selected_Element (Aggr, Element),
-            Get_Associated_Expr (Aggr_El), Get_Type (Element));
+         Expr := Get_Associated_Expr (Aggr_El);
+         El_Type := Get_Type (Element);
+         Sub_Aggr := Chap6.Translate_Selected_Element (Aggr, Element);
+         if Is_Composite (Get_Info (El_Type))
+           and then not Is_Record_Aggregate (Expr)
+         then
+            Sub_Aggr := Chap3.Get_Composite_Base (Sub_Aggr);
+         end if;
+         E := Translate_Signal_Target_Aggr (Sub_Aggr, Expr, El_Type);
          Aggr_El := Get_Chain (Aggr_El);
       end loop;
    end Translate_Signal_Target_Record_Aggr;
 
-   --  Copy TARGET to AGGR.
-   --  Return the translation of TARGET when it is a composite object.
    function Translate_Signal_Target_Aggr
      (Aggr : Mnode; Target : Iir; Target_Type : Iir) return Mnode
    is
@@ -4714,7 +4787,7 @@ package body Trans.Chap8 is
          Src := Chap6.Translate_Name (Target, Mode_Signal);
          declare
             Tinfo : constant Type_Info_Acc := Get_Info (Target_Type);
-            S : Mnode;
+            S, Conv : Mnode;
          begin
             case Tinfo.Type_Mode is
                when Type_Mode_Scalar
@@ -4730,10 +4803,17 @@ package body Trans.Chap8 is
                  | Type_Mode_Bounded_Records =>
                   --  Composite objects.
                   S := Stabilize (Src);
+                  --  Convert, and check the bounds: the bounds of the element
+                  --  of the aggregate may be different from those of the name.
+                  Conv := Stabilize
+                    (E2M (Chap7.Translate_Implicit_Conv
+                            (M2E (S), Get_Type (Target), Target_Type,
+                             Mode_Signal, Target),
+                          Tinfo, Mode_Signal));
                   Gen_Memcpy (M2Addr (Aggr),
-                              M2Addr (Chap3.Get_Composite_Base (S)),
-                              Chap3.Get_Object_Size (S, Target_Type));
-                  return S;
+                              M2Addr (Chap3.Get_Composite_Base (Conv)),
+                              Chap3.Get_Object_Size (Conv, Target_Type));
+                  return Conv;
                when Type_Mode_Unknown
                  | Type_Mode_Protected =>
                   raise Internal_Error;
@@ -4959,8 +5039,13 @@ package body Trans.Chap8 is
       if Get_Kind (Target) = Iir_Kind_Aggregate then
          --  The target is an aggregate.
          Constrained := Get_Constraint_State (Target_Type) = Fully_Constrained;
-         Chap3.Translate_Anonymous_Subtype_Definition
-           (Target_Type, Constrained);
+         if Constrained and then Get_Info (Target_Type) = null then
+            --  Anonymous subtype: also compute its bounds.
+            Chap3.Create_Composite_Subtype (Target_Type);
+         else
+            Chap3.Translate_Anonymous_Subtype_Definition
+              (Target_Type, Constrained);
+         end if;
          Target_Tinfo := Get_Info (Target_Type);
          Targ := Create_Temp (Target_Tinfo, Mode_Signal);
          if Target_Tinfo.Type_Mode in Type_Mode_Unbounded then
@@ -4987,8 +5072,12 @@ package body Trans.Chap8 is
             Chap7.Translate_Aggregate_Bounds (Bounds, Target, Mode_Signal);
             Chap3.Allocate_Unbounded_Composite_Base
               (Alloc_Stack, Targ, Target_Type);
-            E := Translate_Signal_Target_Aggr
-              (Chap3.Get_Composite_Base (Targ), Target, Target_Type);
+            if Is_Record_Aggregate (Target) then
+               E := Translate_Signal_Target_Aggr (Targ, Target, Target_Type);
+            else
+               E := Translate_Signal_Target_Aggr
+                 (Chap3.Get_Composite_Base (Targ), Target, Target_Type);
+            end if;
          else
             pragma Assert (Constrained);
             Chap4.Allocate_Complex_Object (Target_Type, Alloc_Stack, Targ);
