@@ -1143,9 +1143,16 @@ package body Netlists.Disp_Verilog is
             Disp_Template
               ("  assign \o0 = \si0 * \a0\si1; // smul" & NL, Inst);
          when Id_Smod =>
-            Disp_Template ("  assign \o0 = \i0 % \a0\i1; // smod" & NL, Inst);
+            --  The sign of the result is the sign of the right operand, but
+            --  in verilog this is the sign of the left operand.
+            Disp_Template
+              ("  assign \o0 = (\si0 % \a0\si1 != 0" & NL &
+               "                && (\si0 < 0) != (\si1 < 0))" & NL &
+               "    ? \si0 % \a0\si1 + \si1 : \si0 % \a0\si1; // smod" & NL,
+               Inst);
          when Id_Srem =>
-            Disp_Template ("  assign \o0 = \i0 % \a0\i1; // srem" & NL, Inst);
+            Disp_Template
+              ("  assign \o0 = \si0 % \a0\si1; // srem" & NL, Inst);
          when Id_Umod =>
             Disp_Template ("  assign \o0 = \i0 % \a0\i1; // umod" & NL, Inst);
          when Id_Sdiv =>
@@ -1161,8 +1168,12 @@ package body Netlists.Disp_Verilog is
             Disp_Template ("  assign \o0 = \si0 >>> \a0\i1;" & NL, Inst);
          when Id_Rol =>
             Disp_Template
-              ("  \o0 <= std_logic_vector "
-                 & "(rotate_left (\ui0, to_integer (\ui1)));" & NL, Inst);
+              ("  assign \o0 = {\i0, \i0} >> \a0(\n0 - \i1 % \n0); // rol"
+                 & NL, Inst, (0 => Get_Width (Get_Output (Inst, 0))));
+         when Id_Ror =>
+            Disp_Template
+              ("  assign \o0 = {\i0, \i0} >> \a0(\i1 % \n0); // ror" & NL,
+               Inst, (0 => Get_Width (Get_Output (Inst, 0))));
 
          when Id_Ult =>
             Disp_Template ("  assign \o0 = \ui0 < \a0\ui1;" & NL, Inst);
@@ -1273,12 +1284,14 @@ package body Netlists.Disp_Verilog is
                "      $fatal(1, ""assertion failure \l0"");" & NL, Inst);
          when Id_Assume =>
             Disp_Template
-              ("  \l0: assert \i0 = '1' severity warning; --  assume" & NL,
-               Inst);
+              ("  \a0always @*" & NL &
+               "    if (!\i0)" & NL &
+               "      $warning(""assumption failure \l0"");" & NL, Inst);
          when Id_Cover =>
             Disp_Template
-              ("  \l0: assert \i0 = '1' severity note; --  cover" & NL,
-               Inst);
+              ("  \a0always @*" & NL &
+               "    if (\i0)" & NL &
+               "      $info(""cover \l0"");" & NL, Inst);
          when Id_Assert_Cover =>
             Disp_Template
               ("  \a0always @*" & NL &
