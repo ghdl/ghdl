@@ -1072,6 +1072,32 @@ package body Grt.Signals is
       Ghdl_Signal_Start_Assign (Sign, Rej, Trans, After);
    end Ghdl_Signal_Start_Assign_Null;
 
+   procedure Ghdl_Signal_Next_Assign_Null (Sign : Ghdl_Signal_Ptr;
+                                           After : Std_Time)
+   is
+      Drv_Ptr : constant Driver_Arr_Ptr := Sign.S.Drivers;
+      Driver : Driver_Type renames Drv_Ptr (Find_Driver (Sign));
+
+      Trans : Transaction_Acc;
+   begin
+      if not Is_Signal_Guarded (Sign) then
+         Error ("null transaction for a non-guarded target");
+      end if;
+      Trans := new Transaction'(Kind => Trans_Null,
+                                Line => 0,
+                                Time => Current_Time + After,
+                                Next => null);
+      if Trans.Time <= Driver.Last_Trans.Time then
+         Error ("transactions not in ascending order");
+      end if;
+
+      pragma Assert (After > 0);
+      Insert_Future_List (Sign);
+
+      Driver.Last_Trans.Next := Trans;
+      Driver.Last_Trans := Trans;
+   end Ghdl_Signal_Next_Assign_Null;
+
    procedure Ghdl_Signal_Disconnect (Sign : Ghdl_Signal_Ptr)
    is
       Trans : Transaction_Acc;
@@ -4121,7 +4147,7 @@ package body Grt.Signals is
               | Eff_One_Resolved =>
                --  Execute the resolution function.
                Sig := Propagation.Table (I).Sig;
-               if Sig.Nbr_Ports > 0 then
+               if Sig.S.Nbr_Drivers + Sig.Nbr_Ports > 0 then
                   Compute_Resolved_Signal (Sig.S.Resolv);
                end if;
             when Drv_One_Port

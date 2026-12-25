@@ -251,12 +251,14 @@ package body Simul.Vhdl_Simul is
            | Type_Float =>
             Sig := Read_Sig (Target.Mem);
             if Is_Start then
-               if Val = Null_Memtyp then
+               if Val.Mem = null then
                   Ghdl_Signal_Start_Assign_Null (Sig, Rej, After);
                else
                   Ghdl_Signal_Start_Assign_Any
                     (Sig, Rej, To_Ghdl_Value (Val), After);
                end if;
+            elsif Val.Mem = null then
+               Ghdl_Signal_Next_Assign_Null (Sig, After);
             else
                Ghdl_Signal_Next_Assign
                  (Sig, To_Ghdl_Value (Val), After);
@@ -266,18 +268,21 @@ package body Simul.Vhdl_Simul is
             declare
                Len : constant Uns32 := Target.Typ.Abound.Len;
                El : constant Type_Acc := Target.Typ.Arr_El;
-               Smem : Memory_Ptr;
+               Smem : Memtyp;
             begin
-               pragma Assert (Val.Typ.Abound.Len = Len);
+               pragma Assert (Val.Mem = null
+                                or else Val.Typ.Abound.Len = Len);
                for I in 1 .. Len loop
                   if Val.Mem = null then
-                     Smem := null;
+                     --  Null transaction.
+                     Smem := Null_Memtyp;
                   else
-                     Smem := Val.Mem + Size_Type (I - 1) * El.Sz;
+                     Smem := (Val.Typ.Arr_El,
+                              Val.Mem + Size_Type (I - 1) * El.Sz);
                   end if;
                   Assign_Value_To_Signal
                     ((El, Sig_Index (Target.Mem, (I - 1) * El.W)),
-                     Is_Start, Rej, After, (Val.Typ.Arr_El, Smem));
+                     Is_Start, Rej, After, Smem);
                end loop;
             end;
          when Type_Record =>
