@@ -928,6 +928,7 @@ package body Trans.Chap9 is
             when Iir_Kind_Psl_Assert_Directive =>
                Chap8.Translate_Report
                  (Stmt, Ghdl_Psl_Assert_Failed, Severity_Level_Error);
+               Destroy_Types (Get_Report_Expression (Stmt));
                New_Assign_Stmt (
                   Get_Var (Info.Psl_State_Var),
                   New_Lit (Trans.Rtis.Ghdl_Rti_Psl_State_Failed));
@@ -1034,12 +1035,18 @@ package body Trans.Chap9 is
                        (ON_And, Cond,
                         Translate_Psl_Expr (Get_Edge_Expr (E), True));
                      Start_If_Stmt (E_Blk, Cond);
+                     --  The temporaries of the message must be created and
+                     --  released within the if statement.
+                     Open_Temp;
                      if Get_Kind (Stmt) = Iir_Kind_Psl_Assert_Directive then
                         Chap8.Translate_Report
                           (Stmt, Ghdl_Psl_Assert_Failed, Severity_Level_Error);
+                        --  The report is translated for each edge.
+                        Destroy_Types (Get_Report_Expression (Stmt));
                      else
                         Call_Psl_Fail (Stmt, Ghdl_Psl_Assume_Failed);
                      end if;
+                     Close_Temp;
                      New_Return_Stmt;
                      Finish_If_Stmt (E_Blk);
 
