@@ -906,6 +906,39 @@ package body Synth.Environment is
       Finalize_Assignment_Skip (Data, V_Wd);
    end Finalize_Assignment_Append;
 
+   --  If VAL is the value of the target gate TARG at offset OFF, then the
+   --  target is never modified and keeps its initial value (if any).
+   function Simplify_Self_Assignment (Ctxt : Builders.Context_Acc;
+                                      Targ : Net;
+                                      Val : Net;
+                                      Off : Uns32) return Net
+   is
+      Gate : constant Instance := Get_Net_Parent (Targ);
+      Val_Inst : Instance;
+      Res : Net;
+   begin
+      if Get_Id (Gate) not in Gates.Id_Isignal | Gates.Id_Ioutput then
+         return Val;
+      end if;
+
+      if Val /= Targ then
+         Val_Inst := Get_Net_Parent (Val);
+         if Get_Id (Val_Inst) /= Gates.Id_Extract
+           or else Get_Input_Net (Val_Inst, 0) /= Targ
+           or else Get_Param_Uns32 (Val_Inst, 0) /= Off
+         then
+            return Val;
+         end if;
+      elsif Off /= 0 then
+         return Val;
+      end if;
+
+      Res := Build2_Extract
+        (Ctxt, Get_Input_Net (Gate, 1), Off, Get_Width (Val),
+         Get_Location (Gate));
+      return Res;
+   end Simplify_Self_Assignment;
+
    --  Compute the VALUE to be assigned to WIRE_REC.  Handle partial
    --  assignment, multiple assignments and error cases.
    procedure Finalize_Complex_Assignment (Ctxt : Builders.Context_Acc;
@@ -1032,6 +1065,8 @@ package body Synth.Environment is
                begin
                   V := Build2_Extract
                     (Ctxt, Inp_Net, Inp_Src_Off, Inp_Wd, Loc);
+                  V := Simplify_Self_Assignment
+                    (Ctxt, Wire_Rec.Gate, V, Data.Res_Off);
                   Finalize_Assignment_Append (Data, V);
                end;
             else
@@ -1158,6 +1193,8 @@ package body Synth.Environment is
                   pragma Assert (Wire_Rec.Kind /= Wire_Enable);
                   pragma Assert (Conc_Asgn.Offset = 0);
                   Value := Inference.Infere_Tri (Ctxt, Value);
+                  Value := Simplify_Self_Assignment
+                    (Ctxt, Wire_Rec.Gate, Value, 0);
                else
                   --  Partial assignment.
                   Finalize_Complex_Assignment (Ctxt, Wire_Rec, Value);
