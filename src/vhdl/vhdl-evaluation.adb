@@ -392,6 +392,7 @@ package body Vhdl.Evaluation is
             Pos := Pos - Len + 1;
       end case;
       if Len > 0
+        and then Get_Type_Staticness (A_Type) = Locally
         and then not Eval_Int_In_Range (Pos, Get_Range_Constraint (A_Type))
       then
          Error_Msg_Sem (+A_Range, "range length is beyond subtype length");
@@ -463,6 +464,20 @@ package body Vhdl.Evaluation is
       end if;
    end Set_Enumeration_Null_Range_Limits;
 
+   --  Return True iff the left limit of discrete type A_TYPE is locally static
+   --  (the right one may not be static).
+   function Is_Left_Limit_Locally_Static (A_Type : Iir) return Boolean
+   is
+      Rng : Iir;
+   begin
+      if Get_Type_Staticness (A_Type) = Locally then
+         return True;
+      end if;
+      Rng := Get_Range_Constraint (A_Type);
+      return Get_Kind (Rng) = Iir_Kind_Range_Expression
+        and then Get_Expr_Staticness (Get_Left_Limit (Rng)) = Locally;
+   end Is_Left_Limit_Locally_Static;
+
    --  Create a range of type A_TYPE whose length is LEN.
    --  Note: only two nodes are created:
    --  * the range_expression (node returned)
@@ -477,7 +492,7 @@ package body Vhdl.Evaluation is
    begin
       --  The left limit must be locally static in order to compute the right
       --  limit.
-      pragma Assert (Get_Type_Staticness (A_Type) = Locally);
+      pragma Assert (Is_Left_Limit_Locally_Static (A_Type));
 
       Index_Constraint := Get_Range_Constraint (A_Type);
       Constraint := Create_Iir (Iir_Kind_Range_Expression);
@@ -502,8 +517,6 @@ package body Vhdl.Evaluation is
    is
       Res : Iir;
    begin
-      pragma Assert (Get_Type_Staticness (A_Type) = Locally);
-
       case Get_Kind (A_Type) is
          when Iir_Kind_Enumeration_Type_Definition =>
             Res := Create_Iir (Iir_Kind_Enumeration_Subtype_Definition);
@@ -556,6 +569,16 @@ package body Vhdl.Evaluation is
       Index_Type : constant Iir := Get_Index_Type (Base_Type, 0);
       N_Index_Type : Iir;
    begin
+      if Is_Error (Index_Type) then
+         return Base_Type;
+      end if;
+      if not Is_Left_Limit_Locally_Static (Index_Type) then
+         Error_Msg_Sem
+           (+Loc, "left bound of the index subtype %n is not static",
+            +Index_Type);
+         return Base_Type;
+      end if;
+
       N_Index_Type := Create_Range_Subtype_By_Length
         (Index_Type, Len, Get_Location (Loc));
       return Create_Unidim_Array_From_Index (Base_Type, N_Index_Type, Loc);
