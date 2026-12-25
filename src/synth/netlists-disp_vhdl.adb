@@ -54,6 +54,59 @@ package body Netlists.Disp_Vhdl is
       Disp_Common.Put_Name (N, Language_Vhdl);
    end Put_Name;
 
+   --  Display the VHDL type of a generic or of an attribute.
+   procedure Disp_Param_Type (Typ : Param_Type) is
+   begin
+      case Typ is
+         when Param_Invalid =>
+            Wr ("??");
+         when Param_Uns32
+           | Param_Pval_Signed
+           | Param_Pval_Unsigned =>
+            Wr ("integer");
+         when Param_Pval_String =>
+            Wr ("string");
+         when Param_Pval_Boolean =>
+            Wr ("boolean");
+         when Param_Pval_Real =>
+            Wr ("real");
+         when Param_Pval_Time_Ps =>
+            Wr ("time");
+         when Param_Pval_Vector =>
+            --  The original type isn't known.
+            Wr ("std_logic_vector");
+      end case;
+   end Disp_Param_Type;
+
+   --  Display PV according to Disp_Param_Type.
+   procedure Disp_Param_Pval (Typ : Param_Type; Pv : Pval) is
+   begin
+      case Typ is
+         when Param_Invalid
+           | Param_Uns32 =>
+            Wr ("??");
+         when Param_Pval_String =>
+            Disp_Pval_String (Pv);
+         when Param_Pval_Boolean =>
+            if Read_Pval (Pv, 0) /= (0, 0) then
+               Wr ("true");
+            else
+               Wr ("false");
+            end if;
+         when Param_Pval_Signed =>
+            Disp_Pval_Signed (Pv);
+         when Param_Pval_Unsigned =>
+            Disp_Pval_Unsigned (Pv);
+         when Param_Pval_Real =>
+            Disp_Pval_Fp64 (Pv);
+         when Param_Pval_Time_Ps =>
+            Disp_Pval_Signed (Pv);
+            Wr (" fs");
+         when Param_Pval_Vector =>
+            Disp_Pval_Binary (Pv);
+      end case;
+   end Disp_Param_Pval;
+
    procedure Disp_Generics (M : Module)
    is
       Nbr : constant Param_Nbr := Get_Nbr_Params (M);
@@ -72,7 +125,7 @@ package body Netlists.Disp_Vhdl is
          Wr ("    ");
          Put_Name (Desc.Name);
          Wr (" : ");
-         Wr ("std_logic_vector");
+         Disp_Param_Type (Desc.Typ);
       end loop;
       Wr_Line (");");
    end Disp_Generics;
@@ -482,18 +535,8 @@ package body Netlists.Disp_Vhdl is
             case Param.Typ is
                when Param_Uns32 =>
                   Wr_Uns32 (Get_Param_Uns32 (Inst, P - 1));
-               when Param_Pval_String =>
-                  Disp_Pval_String (Get_Param_Pval (Inst, P - 1));
-               when Param_Pval_Vector
-                 | Param_Pval_Time_Ps
-                 | Param_Pval_Boolean =>
-                  Disp_Pval_Binary (Get_Param_Pval (Inst, P - 1));
-               when Param_Pval_Real =>
-                  Disp_Pval_Fp64 (Get_Param_Pval (Inst, P - 1));
-               when Param_Pval_Signed =>
-                  Disp_Pval_Signed (Get_Param_Pval (Inst, P - 1));
-               when Param_Pval_Unsigned =>
-                  Disp_Pval_Unsigned (Get_Param_Pval (Inst, P - 1));
+               when Param_Types_Pval =>
+                  Disp_Param_Pval (Param.Typ, Get_Param_Pval (Inst, P - 1));
                when Param_Invalid =>
                   Wr ("*invalid*");
             end case;
@@ -866,21 +909,7 @@ package body Netlists.Disp_Vhdl is
       Put_Id (Get_Attribute_Name (Attr));
       Wr (" : ");
       Kind := Get_Attribute_Type (Attr);
-      case Kind is
-         when Param_Invalid
-           | Param_Uns32 =>
-            Wr ("??");
-         when Param_Pval_String =>
-            Wr ("string");
-         when Param_Pval_Boolean =>
-            Wr ("boolean");
-         when Param_Pval_Vector
-           | Param_Pval_Signed
-           | Param_Pval_Unsigned
-           | Param_Pval_Real
-           | Param_Pval_Time_Ps =>
-            Wr ("integer");
-      end case;
+      Disp_Param_Type (Kind);
       Wr_Line (";");
    end Disp_Attribute_Decl;
 
@@ -898,25 +927,7 @@ package body Netlists.Disp_Vhdl is
       Wr (" is ");
       Kind := Get_Attribute_Type (Attr);
       Val := Get_Attribute_Pval (Attr);
-      case Kind is
-         when Param_Invalid
-           | Param_Uns32 =>
-            Wr ("??");
-         when Param_Pval_String =>
-            Disp_Pval_String (Val);
-         when Param_Pval_Boolean =>
-            if Read_Pval (Val, 0) /= (0, 0) then
-               Wr ("true");
-            else
-               Wr ("false");
-            end if;
-         when Param_Pval_Vector
-           | Param_Pval_Signed
-           | Param_Pval_Unsigned
-           | Param_Pval_Real
-           | Param_Pval_Time_Ps =>
-            Disp_Pval_Binary (Val);
-      end case;
+      Disp_Param_Pval (Kind, Val);
       Wr_Line (";");
    end Disp_Attribute;
 
