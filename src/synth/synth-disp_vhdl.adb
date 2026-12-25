@@ -966,10 +966,11 @@ package body Synth.Disp_Vhdl is
             case Get_Mode (Port) is
                when Iir_In_Mode =>
                   Disp_Port_Converter (Inst, Port, False);
-               when Iir_Out_Mode =>
+               when Iir_Out_Mode
+                 | Iir_Buffer_Mode =>
                   Disp_Port_Converter (Inst, Port, True);
                when others =>
-                  --  TODO ?
+                  --  Inout ports are handled by Disp_Inout_Port.
                   null;
             end case;
          end if;
