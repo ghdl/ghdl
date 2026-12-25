@@ -745,6 +745,11 @@ package body Vhdl.Sem_Inst is
                when Field_Associated_Type =>
                   null;
 
+               when Field_Default_Binding_Indication =>
+                  --  Configurations apply to the original architecture, so
+                  --  the default binding of the original statement is used.
+                  null;
+
                when Field_Generate_Block_Configuration =>
                   pragma Assert
                     (Get_Generate_Block_Configuration (Res) = Null_Iir);
