@@ -183,43 +183,53 @@ package body Vhdl.Parse_Psl is
    function Parse_Parenthesis_Boolean return Node;
    function Parse_Boolean (Parent_Prio : Priority) return Node;
 
+   --  Parse logical operators after LEFT, *except* and/or that could be at
+   --  upper layers (FL).
+   function Parse_Logical_Expression (Left : Vhdl_Node) return Vhdl_Node
+   is
+      use Parse;
+      use Vhdl.Nodes;
+      Res, Expr : Iir;
+      Op : Iir_Kind;
+   begin
+      Res := Left;
+      loop
+         case Current_Token is
+            when Tok_Xor =>
+               Op := Iir_Kind_Xor_Operator;
+            when Tok_Nand =>
+               Op := Iir_Kind_Nand_Operator;
+            when Tok_Nor =>
+               Op := Iir_Kind_Nor_Operator;
+            when Tok_Xnor =>
+               Op := Iir_Kind_Xnor_Operator;
+            when others =>
+               return Res;
+         end case;
+
+         Expr := Create_Iir (Op);
+         Set_Location (Expr, Get_Token_Location);
+         Set_Left (Expr, Res);
+
+         --  Skip operator.
+         Scan;
+
+         Set_Right (Expr, Parse_Expression (Prio_Relation));
+         Res := Expr;
+      end loop;
+   end Parse_Logical_Expression;
+
    function Parse_Unary_Boolean (Full_Hdl_Expr : Boolean) return Node
    is
       use Parse;
       use Vhdl.Nodes;
-      Left, Expr : Iir;
-      Op : Iir_Kind;
+      Expr : Iir;
    begin
       if Full_Hdl_Expr then
          Expr := Parse_Expression;
       else
-         --  Boolean operators must be parse, *except* and/or that could be at
-         --  upper layers (FL).
          Expr := Parse_Expression (Prio_Relation);
-         loop
-            case Current_Token is
-               when Tok_Xor =>
-                  Op := Iir_Kind_Xor_Operator;
-               when Tok_Nand =>
-                  Op := Iir_Kind_Nand_Operator;
-               when Tok_Nor =>
-                  Op := Iir_Kind_Nor_Operator;
-               when Tok_Xnor =>
-                  Op := Iir_Kind_Xnor_Operator;
-               when others =>
-                  exit;
-            end case;
-
-            Left := Expr;
-            Expr := Create_Iir (Op);
-            Set_Location (Expr, Get_Token_Location);
-            Set_Left (Expr, Left);
-
-            --  Skip operator.
-            Scan;
-
-            Set_Right (Expr, Parse_Expression (Prio_Relation));
-         end loop;
+         Expr := Parse_Logical_Expression (Expr);
       end if;
 
       return Vhdl_To_Psl (Expr);
@@ -646,7 +656,9 @@ package body Vhdl.Parse_Psl is
                N : Vhdl_Node;
             begin
                N := Psl_To_Vhdl (Prop);
-               N := Parse.Parse_Binary_Expression (N, Parse.Prio_Expression);
+               --  The logical operators and/or can be followed by a property.
+               N := Parse.Parse_Binary_Expression (N, Parse.Prio_Relation);
+               N := Parse_Logical_Expression (N);
                Prop := Vhdl_To_Psl (N);
             end;
          end if;
@@ -741,6 +753,16 @@ package body Vhdl.Parse_Psl is
             Res := Parse_Boolean_Range_Property (N_Next_Event_E, True);
          when Tok_Left_Paren =>
             Res := Parse_Parenthesis_FL_Property;
+            case Current_Token is
+               when Tok_Brack_Star
+                 | Tok_Brack_Plus_Brack
+                 | Tok_Brack_Equal
+                 | Tok_Brack_Arrow =>
+                  --  Only a boolean can be repeated.
+                  Res := Vhdl_To_Psl (Psl_To_Vhdl (Res));
+               when others =>
+                  null;
+            end case;
             if Get_Kind (Res) = N_HDL_Expr then
                --  Might be a boolean expression followed by a SERE repeatition
                Res := Parse_Boolean_Repeated_Sequence (Res);
