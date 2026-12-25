@@ -2237,7 +2237,9 @@ package body Trans.Chap7 is
      (Is_Min : Boolean; Left : Iir; Res_Type : Iir) return O_Enode
    is
       Res_Otype    : constant O_Tnode := Get_Ortho_Type (Res_Type, Mode_Value);
-      Left_Type    : constant Iir := Get_Type (Left);
+      --  Use the base type: the subtype of LEFT may not be translated (this
+      --  is the case for a qualified aggregate).
+      Left_Type    : constant Iir := Get_Base_Type (Get_Type (Left));
       Res, El, Len : O_Dnode;
       Arr          : Mnode;
       If_Blk       : O_If_Block;
@@ -2258,7 +2260,7 @@ package body Trans.Chap7 is
          Chap14.Translate_High_Low_Type_Attribute (Res_Type, Is_Min));
 
       El := Create_Temp (Res_Otype);
-      Arr := Stabilize (E2M (Translate_Expression (Left),
+      Arr := Stabilize (E2M (Translate_Expression (Left, Left_Type),
                              Get_Info (Left_Type), Mode_Value));
       Len := Create_Temp_Init
         (Ghdl_Index_Type,
