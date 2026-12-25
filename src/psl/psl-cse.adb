@@ -85,6 +85,17 @@ package body PSL.CSE is
       Put_Line ("Total:" & Natural'Image (Total));
    end Dump_Hash_Table;
 
+   --  Set the location of RES, whose operands are L and R.
+   --  The predefined nodes are shared, they aren't located in the sources.
+   procedure Copy_Expr_Location (Res : Node; L, R : Node) is
+   begin
+      if L in False_Node .. EOS_Node then
+         Copy_Location (Res, R);
+      else
+         Copy_Location (Res, L);
+      end if;
+   end Copy_Expr_Location;
+
    function Build_Bool_And (L, R : Node) return Node
    is
       R1 : Node;
@@ -131,7 +142,7 @@ package body PSL.CSE is
       Res := Create_Node (N_And_Bool);
       Set_Left (Res, L);
       Set_Right (Res, R);
-      Copy_Location (Res, L);
+      Copy_Expr_Location (Res, L, R);
       Set_Hash_Link (Res, Head);
       Set_Hash (Res, Hash);
       Hash_Table (Hash mod Hash_Table'Length) := Res;
@@ -175,7 +186,7 @@ package body PSL.CSE is
       Res := Create_Node (N_Or_Bool);
       Set_Left (Res, L);
       Set_Right (Res, R);
-      Copy_Location (Res, L);
+      Copy_Expr_Location (Res, L, R);
       Set_Hash_Link (Res, Head);
       Set_Hash (Res, Hash);
       Hash_Table (Hash mod Hash_Table'Length) := Res;

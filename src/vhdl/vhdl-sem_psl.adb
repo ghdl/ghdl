@@ -300,11 +300,18 @@ package body Vhdl.Sem_Psl is
                Name : Iir;
                Hnode : PSL_Node;
                N : PSL_Node;
+               Loc : Location_Type;
             begin
                Name := Get_Named_Entity (Expr);
                if Name /= Null_Iir then
-                  Hnode := PSL.Hash.Get_PSL_Node
-                    (HDL_Node (Name), Get_Location (Name));
+                  if Get_Kind (Name) = Iir_Kind_Enumeration_Literal then
+                     --  The literals true and false are declared in package
+                     --  standard, which has no source file.
+                     Loc := Get_Location (Expr);
+                  else
+                     Loc := Get_Location (Name);
+                  end if;
+                  Hnode := PSL.Hash.Get_PSL_Node (HDL_Node (Name), Loc);
                   N := Create_Node (N_HDL_Expr);
                   Set_Location (N, Get_Location (Expr));
                   Set_HDL_Node (N, HDL_Node (Expr));
