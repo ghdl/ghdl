@@ -743,7 +743,10 @@ package body Vhdl.Sem_Inst is
                   null;
 
                when Field_Associated_Type =>
-                  null;
+                  --  Set for the interface types of an instantiated component
+                  --  (when the enclosing architecture is instantiated).
+                  Set_Associated_Type
+                    (Res, Instantiate_Iir (Get_Associated_Type (N), True));
 
                when Field_Default_Binding_Indication =>
                   --  Configurations apply to the original architecture, so
@@ -878,6 +881,47 @@ package body Vhdl.Sem_Inst is
 
       return First;
    end Instantiate_Generic_Chain;
+
+   --  If SUBPRG is an interface subprogram which is already associated (like
+   --  a generic of an instantiated component), return the associated
+   --  subprogram.  Otherwise return SUBPRG.
+   function Strip_Associated_Subprogram (Subprg : Iir) return Iir
+   is
+      Res : Iir;
+      Assoc : Iir;
+   begin
+      Res := Subprg;
+      if Res = Null_Iir then
+         --  In case of error.
+         return Null_Iir;
+      end if;
+      while Get_Kind (Res) in Iir_Kinds_Interface_Subprogram_Declaration loop
+         Assoc := Get_Associated_Subprogram (Res);
+         exit when Assoc = Null_Iir;
+         Res := Assoc;
+      end loop;
+      return Res;
+   end Strip_Associated_Subprogram;
+
+   --  Likewise for types: return the associated type if ATYPE is an interface
+   --  type which is already associated.
+   function Strip_Associated_Type (Atype : Iir) return Iir
+   is
+      Res : Iir;
+      Assoc : Iir;
+   begin
+      Res := Atype;
+      if Res = Null_Iir then
+         --  In case of error.
+         return Null_Iir;
+      end if;
+      while Get_Kind (Res) = Iir_Kind_Interface_Type_Definition loop
+         Assoc := Get_Associated_Type (Res);
+         exit when Assoc = Null_Iir;
+         Res := Assoc;
+      end loop;
+      return Res;
+   end Strip_Associated_Type;
 
    procedure Set_Instance_On_Chain (Chain : Iir; Inst_Chain : Iir);
    procedure Set_Instance_On_Iir_List (N : Iir_List; Inst : Iir_List);
@@ -1203,7 +1247,8 @@ package body Vhdl.Sem_Inst is
                Orig_Inter_Def : constant Iir := Get_Type (Orig_Inter);
                Inter_Def : constant Iir :=
                  Get_Interface_Type_Definition (Inter);
-               Actual_Type : constant Iir := Get_Actual_Type (Assoc);
+               Actual_Type : constant Iir :=
+                 Strip_Associated_Type (Get_Actual_Type (Assoc));
                Assoc_Subprg_Chain : Iir;
                Inter_Subprg_Chain : Iir;
             begin
@@ -1224,7 +1269,8 @@ package body Vhdl.Sem_Inst is
                while Assoc_Subprg_Chain /= Null_Node loop
                   Set_Associated_Subprogram
                     (Inter_Subprg_Chain,
-                     Get_Named_Entity (Get_Actual (Assoc_Subprg_Chain)));
+                     Strip_Associated_Subprogram
+                       (Get_Named_Entity (Get_Actual (Assoc_Subprg_Chain))));
                   Assoc_Subprg_Chain := Get_Chain (Assoc_Subprg_Chain);
                   Inter_Subprg_Chain := Get_Chain (Inter_Subprg_Chain);
                end loop;
@@ -1242,6 +1288,7 @@ package body Vhdl.Sem_Inst is
                   --  Replace the interface subprogram by the subprogram.
                   Actual_Subprg := Get_Named_Entity (Get_Actual (Assoc));
                end if;
+               Actual_Subprg := Strip_Associated_Subprogram (Actual_Subprg);
                Set_Instance_On_Interface_Subprogram
                  (Orig_Inter, Actual_Subprg);
                --  Also set the associated subprogram to the interface
@@ -1502,7 +1549,8 @@ package body Vhdl.Sem_Inst is
                Set_Instance (Orig_El, Inter_El);
                --  Redirect the interface type definition.
                Set_Instance (Get_Interface_Type_Definition (Orig_El),
-                             Get_Actual_Type (Assoc_El));
+                             Strip_Associated_Type
+                               (Get_Actual_Type (Assoc_El)));
                --  Implicit operators.
                declare
                   Imp_Inter : Iir;
@@ -1513,7 +1561,8 @@ package body Vhdl.Sem_Inst is
                   while Is_Valid (Imp_Inter) and Is_Valid (Imp_Assoc) loop
                      Set_Instance
                        (Imp_Inter,
-                        Get_Named_Entity (Get_Actual (Imp_Assoc)));
+                        Strip_Associated_Subprogram
+                          (Get_Named_Entity (Get_Actual (Imp_Assoc))));
                      Imp_Inter := Get_Chain (Imp_Inter);
                      Imp_Assoc := Get_Chain (Imp_Assoc);
                   end loop;
@@ -1522,10 +1571,14 @@ package body Vhdl.Sem_Inst is
             when Iir_Kinds_Interface_Subprogram_Declaration =>
                if Get_Kind (Assoc_El) = Iir_Kind_Association_Element_Open then
                   Set_Instance_On_Interface_Subprogram
-                    (Orig_El, Get_Open_Actual (Assoc_El));
+                    (Orig_El,
+                     Strip_Associated_Subprogram
+                       (Get_Open_Actual (Assoc_El)));
                else
                   Set_Instance_On_Interface_Subprogram
-                    (Orig_El, Get_Named_Entity (Get_Actual (Assoc_El)));
+                    (Orig_El,
+                     Strip_Associated_Subprogram
+                       (Get_Named_Entity (Get_Actual (Assoc_El))));
                end if;
 
             when Iir_Kind_Interface_Constant_Declaration =>
@@ -1980,6 +2033,7 @@ package body Vhdl.Sem_Inst is
             loop
                case Get_Kind (Formal) is
                   when Iir_Kind_Simple_Name
+                    | Iir_Kind_Operator_Symbol
                     | Iir_Kind_Reference_Name =>
                      Ent := Get_Named_Entity (Formal);
                      if Ent /= Null_Iir then

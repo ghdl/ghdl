@@ -337,6 +337,29 @@ package body Trans.Chap1 is
       end loop;
    end Push_Pop_Instantiated_Architecture_Scope;
 
+   procedure Translate_Component_Expanded_Entity
+     (Entity : Iir_Entity_Declaration; Stmt : Iir)
+   is
+      Origin : Iir;
+      Info : Block_Info_Acc;
+   begin
+      --  Blocks are part of the instance of the architecture or of the
+      --  generate statement body.
+      Origin := Get_Parent (Stmt);
+      while Get_Kind (Origin) /= Iir_Kind_Architecture_Body
+        and then Get_Kind (Origin) /= Iir_Kind_Generate_Statement_Body
+      loop
+         Origin := Get_Parent (Origin);
+      end loop;
+
+      Translate_Entity_Declaration (Entity, Origin);
+
+      Info := Get_Info (Entity);
+      Push_Pop_Instantiated_Architecture_Scope (Entity, Info, True);
+      Translate_Entity_Subprograms (Entity);
+      Push_Pop_Instantiated_Architecture_Scope (Entity, Info, False);
+   end Translate_Component_Expanded_Entity;
+
    procedure Translate_Architecture_Body (Arch : Iir)
    is
       Entity               : constant Iir := Get_Entity (Arch);

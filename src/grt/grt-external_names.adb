@@ -380,6 +380,8 @@ package body Grt.External_Names is
                         St.Block := Child;
                      when Ghdl_Rtik_Instance =>
                         declare
+                           Inst_Rti : constant Ghdl_Rti_Access :=
+                             To_Ghdl_Rtin_Instance_Acc (Child).Instance;
                            Sub : Rti_Context;
                         begin
                            Get_Instance_Context
@@ -387,9 +389,10 @@ package body Grt.External_Names is
                            if Sub.Base = Null_Address
                              or else Sub.Block = null
                            then
+                              --  Note: no RTI for a macro-expanded component.
                               if Soft_Fail
-                                (St, To_Ghdl_Rtin_Instance_Acc
-                                   (Child).Instance.Kind = Ghdl_Rtik_Component)
+                                (St, Inst_Rti = null
+                                   or else Inst_Rti.Kind = Ghdl_Rtik_Component)
                               then
                                  --  Retry at the end of the elaboration.
                                  return;

@@ -309,7 +309,9 @@ package body Grt.Disp_Tree is
                   Inst := To_Ghdl_Rtin_Instance_Acc (Child);
                   Get_Instance_Context (Inst, Ctxt, Sub_Ctxt);
                   Sub_Blk := To_Ghdl_Rtin_Block_Acc (Sub_Ctxt.Block);
-                  if Inst.Instance.Kind = Ghdl_Rtik_Component
+                  --  Note: there is no RTI for a macro-expanded component.
+                  if Inst.Instance /= null
+                    and then Inst.Instance.Kind = Ghdl_Rtik_Component
                     and then Disp_Tree_Flag >= Disp_Tree_Port
                   then
                      --  Disp generics and ports of the component.
