@@ -122,6 +122,10 @@ package Ghdllocal is
    --  Set Exec_Prefix from program name.  Called by Setup_Libraries.
    procedure Set_Exec_Prefix_From_Program_Name;
 
+   --  Return Exec_Prefix (after having set it if needed), or the configured
+   --  prefix if it cannot be deduced from the program name.
+   function Get_Exec_Prefix return String;
+
    --  Setup library, analyze FILES, and if SAVE_LIBRARY is set save the
    --  work library only
    procedure Analyze_Files

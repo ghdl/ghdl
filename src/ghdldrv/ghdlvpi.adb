@@ -36,10 +36,7 @@ package body Ghdlvpi is
    --  Return the include directory.
    function Get_Vpi_Include_Dir return String is
    begin
-      --  Compute install path
-      Ghdllocal.Set_Exec_Prefix_From_Program_Name;
-
-      return Ghdllocal.Exec_Prefix.all & Get_Directory_Separator
+      return Ghdllocal.Get_Exec_Prefix & Get_Directory_Separator
         & Default_Paths.IncDir_Suffix & Get_Directory_Separator
         & "ghdl";
    end Get_Vpi_Include_Dir;
@@ -47,12 +44,7 @@ package body Ghdlvpi is
    --  Return the lib directory.
    function Get_Vpi_Lib_Dir return String is
    begin
-      if Ghdllocal.Exec_Prefix = null then
-         --  Compute install path (only once).
-         Ghdllocal.Set_Exec_Prefix_From_Program_Name;
-      end if;
-
-      return Ghdllocal.Exec_Prefix.all
+      return Ghdllocal.Get_Exec_Prefix
         & Get_Directory_Separator & LibDir_Suffix;
    end Get_Vpi_Lib_Dir;
 

@@ -17,6 +17,7 @@
 with Ada.Command_Line;
 with Ada.Directories; use Ada.Directories;
 with GNAT.Directory_Operations;
+with GNAT.OS_Lib;
 
 with Simple_IO; use Simple_IO;
 with Filesystem; use Filesystem;
@@ -360,6 +361,17 @@ package body Ghdllocal is
       end;
    end Set_Prefix_From_Program_Path;
 
+   --  Extract Exec_Prefix from the path of the executable.  If there is no
+   --  installation around PATH, it may be a symbolic link to the executable.
+   procedure Set_Prefix_From_Executable (Path : String) is
+   begin
+      Set_Prefix_From_Program_Path (Path);
+      if Exec_Prefix = null then
+         Set_Prefix_From_Program_Path
+           (GNAT.OS_Lib.Normalize_Pathname (Path, Resolve_Links => True));
+      end if;
+   end Set_Prefix_From_Executable;
+
    --  Extract Exec_Prefix from executable name.
    procedure Set_Exec_Prefix_From_Program_Name
    is
@@ -369,7 +381,7 @@ package body Ghdllocal is
    begin
       --  If the command name is an absolute path, deduce prefix from it.
       if Is_Absolute_Path (Prog_Path) then
-         Set_Prefix_From_Program_Path (Prog_Path);
+         Set_Prefix_From_Executable (Prog_Path);
          return;
       end if;
 
@@ -377,7 +389,7 @@ package body Ghdllocal is
       --  and current path.
       if not Is_Basename (Prog_Path) then
          if Is_Executable_File (Prog_Path) then
-            Set_Prefix_From_Program_Path
+            Set_Prefix_From_Executable
               (Get_Current_Dir & Get_Directory_Separator & Prog_Path);
          end if;
          return;
@@ -386,10 +398,24 @@ package body Ghdllocal is
       --  Look for program name on the path.
       Exec_Path := Locate_Executable_On_Path (Prog_Path);
       if Exec_Path /= null then
-         Set_Prefix_From_Program_Path (Exec_Path.all);
+         Set_Prefix_From_Executable (Exec_Path.all);
          Free (Exec_Path);
       end if;
    end Set_Exec_Prefix_From_Program_Name;
+
+   function Get_Exec_Prefix return String is
+   begin
+      if Exec_Prefix = null then
+         --  Compute install path (only once).
+         Set_Exec_Prefix_From_Program_Name;
+      end if;
+
+      if Exec_Prefix = null then
+         return Default_Paths.Install_Prefix;
+      else
+         return Exec_Prefix.all;
+      end if;
+   end Get_Exec_Prefix;
 
    function Get_Version_Path return String
    is
