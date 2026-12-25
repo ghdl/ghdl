@@ -4211,7 +4211,13 @@ package body Synth.Vhdl_Stmts is
             Release_Expr_Pool (Marker);
             return;
          end if;
-         Rep_Str := new String'(Value_To_String (Rep));
+         if Is_Static (Rep.Val) then
+            Strip_Const (Rep);
+            Rep_Str := new String'(Value_To_String (Rep));
+         else
+            --  The value of a signal is not known: use the default message.
+            Rep_Str := null;
+         end if;
       else
          Rep_Str := null;
       end if;
@@ -4226,7 +4232,12 @@ package body Synth.Vhdl_Stmts is
                Release_Expr_Pool (Marker);
                return;
             end if;
-            Strip_Const (Sev);
+            if Is_Static (Sev.Val) then
+               Strip_Const (Sev);
+            else
+               --  Not known, use the default severity.
+               Sev := No_Valtyp;
+            end if;
          end if;
 
          if Sev = No_Valtyp then
