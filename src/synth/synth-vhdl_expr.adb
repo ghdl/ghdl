@@ -853,7 +853,16 @@ package body Synth.Vhdl_Expr is
       Wbounds : Width;
    begin
       Wbounds := Clog2 (Bnd.Len);
-      Idx2 := Synth_Resize_Index (Ctxt, Idx_Val, Wbounds, Loc);
+      if Idx_Val.Typ.Kind = Type_Logic and then Wbounds > 1 then
+         --  The index is the position in std_ulogic.  A net is either '0' or
+         --  '1', whose positions are 2 and 3.
+         Idx2 := Build_Concat2
+           (Ctxt, Build_Const_UB32 (Ctxt, 1, 1), Get_Net (Ctxt, Idx_Val));
+         Set_Location (Idx2, Loc);
+         Idx2 := Build2_Uresize (Ctxt, Idx2, Wbounds, Get_Location (Loc));
+      else
+         Idx2 := Synth_Resize_Index (Ctxt, Idx_Val, Wbounds, Loc);
+      end if;
 
       if Bnd.Right = 0 and then Bnd.Dir = Dir_Downto then
          --  Simple case without adjustments.
