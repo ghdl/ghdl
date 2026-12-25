@@ -5105,13 +5105,14 @@ package body Trans.Chap7 is
       --  Create a dummy value, for type checking.  But never
       --  executed.
       Tinfo := Get_Info (Expr_Type);
-      Otype := Tinfo.Ortho_Type (Mode_Value);
-      L := Create_Temp (Otype);
-      if Tinfo.Type_Mode in Type_Mode_Fat then
-         --  For fat pointers or arrays.
-         return New_Address (New_Obj (L),
-                             Tinfo.Ortho_Ptr_Type (Mode_Value));
+      if Tinfo.Type_Mode in Type_Mode_Composite then
+         --  Composite values are designated by a pointer.  Do not create an
+         --  object, as the size may not be known.
+         return New_Lit
+           (New_Null_Access (Tinfo.Ortho_Ptr_Type (Mode_Value)));
       else
+         Otype := Tinfo.Ortho_Type (Mode_Value);
+         L := Create_Temp (Otype);
          return New_Obj_Value (L);
       end if;
    end Translate_Overflow_Literal;
