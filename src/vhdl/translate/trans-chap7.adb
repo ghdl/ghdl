@@ -3584,17 +3584,80 @@ package body Trans.Chap7 is
       Final      : Boolean;
       Is_Flat    : Boolean;
 
+      --  True if the length of an element (which is a vector) of a positional
+      --  aggregate isn't known, so the number of elements must be checked.
+      Check_Len  : Boolean := False;
+
+      function Get_Targ_Range return Mnode is
+      begin
+         return Chap3.Bounds_To_Range
+           (Chap3.Get_Composite_Bounds (Targ), Aggr_Type, Dim);
+      end Get_Targ_Range;
+
+      --  Check there are at least LEN elements in the target from VAR_INDEX.
+      procedure Check_Room (Len : O_Enode) is
+      begin
+         Chap6.Check_Bound_Error
+           (New_Compare_Op
+              (ON_Gt,
+               New_Dyadic_Op (ON_Add_Ov, New_Obj_Value (Var_Index), Len),
+               M2E (Chap3.Range_To_Length (Get_Targ_Range)),
+               Ghdl_Bool_Type),
+            Aggr);
+      end Check_Room;
+
+      --  Return True iff the length of vector EXPR is locally static.
+      function Has_Static_Length (Expr : Iir) return Boolean
+      is
+         Expr_Type : constant Iir := Get_Type (Expr);
+      begin
+         return Get_Index_Constraint_Flag (Expr_Type)
+           and then (Get_Type_Staticness (Get_Index_Type (Expr_Type, 0))
+                       = Locally);
+      end Has_Static_Length;
+
       --  Assign EXPR to current position (defined by index VAR_INDEX), and
       --  update VAR_INDEX.  Handles sub-aggregates.
       procedure Do_Assign_El (Expr : Iir)
       is
          Dest : Mnode;
       begin
+         if Check_Len then
+            Check_Room (New_Lit (Ghdl_Index_1));
+         end if;
          Dest := Chap6.Translate_Indexed_Name_By_Offset
            (Targ, Aggr_Type, Var_Index);
          Translate_Assign (Dest, Expr, Aggr_El_Type);
          Inc_Var (Var_Index);
       end Do_Assign_El;
+
+      --  If the expression of a choice is a vector, the direction DIR of the
+      --  choice must be the direction of the target.
+      procedure Check_Choice_Direction (Dir : Direction_Type)
+      is
+         Index_Type : constant Iir := Get_Index_Type (Aggr_Type, Dim - 1);
+         Dir_Node : O_Cnode;
+      begin
+         if Get_Index_Constraint_Flag (Aggr_Type)
+           and then Get_Type_Staticness (Index_Type) = Locally
+           and then Get_Direction (Get_Range_Constraint (Index_Type)) = Dir
+         then
+            return;
+         end if;
+         case Dir is
+            when Dir_To =>
+               Dir_Node := Ghdl_Dir_To_Node;
+            when Dir_Downto =>
+               Dir_Node := Ghdl_Dir_Downto_Node;
+         end case;
+         Chap6.Check_Bound_Error
+           (New_Compare_Op
+              (ON_Neq,
+               M2E (Chap3.Range_To_Dir (Get_Targ_Range)),
+               New_Lit (Dir_Node),
+               Ghdl_Bool_Type),
+            Aggr);
+      end Check_Choice_Direction;
 
       procedure Do_Assign_Vec (Assoc : Iir; Expr : Iir; Assoc_Len : out Uns64)
       is
@@ -3603,7 +3666,14 @@ package body Trans.Chap7 is
          Expr_Type : Iir;
          Idx_Type : Iir;
          El_Len : O_Enode;
-         Bnd : Mnode;
+
+         function Get_Expr_Length return O_Enode is
+         begin
+            return M2E
+              (Chap3.Range_To_Length
+                 (Chap3.Bounds_To_Range
+                    (Chap3.Get_Composite_Bounds (Src), Expr_Type, 1)));
+         end Get_Expr_Length;
       begin
          Expr_Type := Get_Type (Expr);
          Dest := Chap3.Slice_Base
@@ -3611,25 +3681,45 @@ package body Trans.Chap7 is
             New_Obj_Value (Var_Index), O_Enode_Null);
          Src := Translate_Expression (Expr, Expr_Type);
          Stabilize (Src);
-         --  FIXME: check bounds ?
+
+         if Get_Kind (Assoc) = Iir_Kind_Choice_By_Range then
+            Idx_Type := Get_Range_From_Discrete_Range
+              (Get_Choice_Range (Assoc));
+            if Get_Kind (Idx_Type) = Iir_Kind_Range_Expression then
+               Check_Choice_Direction (Get_Direction (Idx_Type));
+            end if;
+            if Get_Choice_Staticness (Assoc) /= Locally then
+               --  A single choice, whose length has already been checked with
+               --  the length of the target.
+               Chap3.Check_Length_Match
+                 (M2E (Chap3.Range_To_Length (Get_Targ_Range)),
+                  Get_Expr_Length, Expr);
+            elsif not Has_Static_Length (Expr) then
+               --  The length of the expression must match the choice.
+               Chap3.Check_Length_Match
+                 (New_Lit (New_Index_Lit
+                             (Unsigned_64
+                                (Eval_Discrete_Range_Length (Idx_Type)))),
+                  Get_Expr_Length, Expr);
+            end if;
+         elsif Check_Len then
+            Check_Room (Get_Expr_Length);
+         end if;
+
          Gen_Memcpy (M2Addr (Dest),
                      M2Addr (Chap3.Get_Composite_Base (Src)),
                      Chap3.Get_Object_Size (Src, Expr_Type));
-         --  FIXME: handle non-static expression type (at least for
-         --  choice by range).
          if Get_Kind (Assoc) = Iir_Kind_Choice_By_Range then
-            --  If there is a choice by range, then the range is static
-            --  (dynamic aggregate are not handled here).
-            pragma Assert (Get_Choice_Staticness (Assoc) = Locally);
-            Idx_Type := Get_Choice_Range (Assoc);
+            if Get_Choice_Staticness (Assoc) = Locally then
+               Idx_Type := Get_Choice_Range (Assoc);
+            else
+               Idx_Type := Null_Iir;
+            end if;
          else
             --  Try to get the range from the expression (if it is static).
             pragma Assert (Get_Kind (Assoc) = Iir_Kind_Choice_By_None);
-            if Get_Index_Constraint_Flag (Expr_Type) then
+            if Has_Static_Length (Expr) then
                Idx_Type := Get_Index_Type (Expr_Type, 0);
-               if Get_Type_Staticness (Idx_Type) /= Locally then
-                  Idx_Type := Null_Iir;
-               end if;
             else
                Idx_Type := Null_Iir;
             end if;
@@ -3639,10 +3729,7 @@ package body Trans.Chap7 is
             Assoc_Len := Eval_Discrete_Range_Length (Idx_Type);
             El_Len := New_Lit (New_Index_Lit (Unsigned_64 (Assoc_Len)));
          else
-            Bnd := Chap3.Get_Composite_Bounds (Src);
-            El_Len := M2E
-              (Chap3.Range_To_Length
-                 (Chap3.Bounds_To_Range (Bnd, Expr_Type, 1)));
+            El_Len := Get_Expr_Length;
             Assoc_Len := 0;
          end if;
          New_Assign_Stmt
@@ -3678,6 +3765,18 @@ package body Trans.Chap7 is
          --   an error if there is more positionnal association than elements
          --   in the array.
          El := Get_Association_Choices_Chain (Aggr);
+         while Final and then El /= Null_Iir loop
+            if Get_Kind (El) = Iir_Kind_Choice_By_None
+              and then not Get_Element_Type_Flag (El)
+              and then not Has_Static_Length (Get_Associated_Expr (El))
+            then
+               Check_Len := True;
+               exit;
+            end if;
+            El := Get_Chain (El);
+         end loop;
+
+         El := Get_Association_Choices_Chain (Aggr);
          P := 0;
          loop
             exit when El = Null_Iir;
@@ -3689,8 +3788,21 @@ package body Trans.Chap7 is
 
          --  End of chain.
          if El = Null_Iir then
+            if Check_Len then
+               --  All the elements of the target must have been assigned.
+               Chap6.Check_Bound_Error
+                 (New_Compare_Op
+                    (ON_Neq,
+                     New_Obj_Value (Var_Index),
+                     M2E (Chap3.Range_To_Length (Get_Targ_Range)),
+                     Ghdl_Bool_Type),
+                  Aggr);
+            end if;
             return;
          end if;
+
+         --  Not needed for the choice others.
+         Check_Len := False;
 
          pragma Assert (Get_Kind (El) = Iir_Kind_Choice_By_Others);
 
