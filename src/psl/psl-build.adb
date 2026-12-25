@@ -985,8 +985,38 @@ package body PSL.Build is
    function Build_Initial_Rep (N : NFA) return NFA
    is
       S : constant NFA_State := Get_Start_State (N);
+      New_S : NFA_State;
+      E : NFA_Edge;
+      Pending : Boolean;
    begin
-      Add_Edge (S, S, True_Node);
+      --  If N is strong, the start state is also pending (it can fail at the
+      --  end of the trace).  But nothing is pending while waiting for the next
+      --  repetition: use a new start state.
+      Pending := False;
+      E := Get_First_Src_Edge (S);
+      while E /= No_Edge loop
+         if PSL.NFAs.Utils.Has_EOS (Get_Edge_Expr (E)) then
+            Pending := True;
+            exit;
+         end if;
+         E := Get_Next_Src_Edge (E);
+      end loop;
+
+      if Pending then
+         New_S := Add_State (N);
+         E := Get_First_Src_Edge (S);
+         while E /= No_Edge loop
+            if not PSL.NFAs.Utils.Has_EOS (Get_Edge_Expr (E)) then
+               Add_Edge (New_S, Get_Edge_Dest (E), Get_Edge_Expr (E));
+            end if;
+            E := Get_Next_Src_Edge (E);
+         end loop;
+         Set_Start_State (N, New_S);
+      else
+         New_S := S;
+      end if;
+
+      Add_Edge (New_S, New_S, True_Node);
       return N;
    end Build_Initial_Rep;
 
