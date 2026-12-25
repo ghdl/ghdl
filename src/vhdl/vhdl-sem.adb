@@ -2256,6 +2256,9 @@ package body Vhdl.Sem is
             Sem_Interface_Chain
               (Interface_Chain, Procedure_Parameter_Interface_List);
 
+            --  The associated procedure may have wait statements.
+            Set_Suspend_Flag (Subprg, True);
+
          when Iir_Kind_Procedure_Declaration =>
             Sem_Interface_Chain
               (Interface_Chain, Procedure_Parameter_Interface_List);
@@ -2455,6 +2458,91 @@ package body Vhdl.Sem is
       end case;
    end Clear_Suspend_Flag;
 
+   function Get_Subprogram_Body_Or_Generic (Spec : Iir) return Iir;
+
+   --  Return True if a statement of chain N (from the body of SPEC) may be
+   --  suspended by a call to an interface procedure, directly or not.  The
+   --  wait state of SPEC doesn't tell that, as the actual is not known.
+   function Has_Interface_Suspend (N : Iir; Spec : Iir) return Boolean
+   is
+      function Is_Interface_Call (Stmt : Iir) return Boolean
+      is
+         Imp : Iir;
+         Bod : Iir;
+      begin
+         Imp := Get_Implementation (Get_Procedure_Call (Stmt));
+         if Get_Kind (Imp) = Iir_Kind_Procedure_Instantiation_Declaration then
+            Imp := Get_Named_Entity
+              (Get_Uninstantiated_Subprogram_Name (Imp));
+         end if;
+         case Get_Kind (Imp) is
+            when Iir_Kind_Interface_Procedure_Declaration =>
+               return True;
+            when Iir_Kind_Procedure_Declaration =>
+               if Imp = Spec then
+                  --  Recursion.
+                  return False;
+               end if;
+               --  The flag of the body was cleared if it cannot suspend.
+               Bod := Get_Subprogram_Body_Or_Generic (Imp);
+               return Bod = Null_Iir or else Get_Suspend_Flag (Bod);
+            when others =>
+               return False;
+         end case;
+      end Is_Interface_Call;
+
+      Stmt : Iir;
+      El : Iir;
+   begin
+      Stmt := N;
+      while Stmt /= Null_Iir loop
+         case Iir_Kinds_Sequential_Statement (Get_Kind (Stmt)) is
+            when Iir_Kind_Procedure_Call_Statement =>
+               if Get_Suspend_Flag (Stmt)
+                 and then Is_Interface_Call (Stmt)
+               then
+                  return True;
+               end if;
+            when Iir_Kind_For_Loop_Statement
+              | Iir_Kind_While_Loop_Statement =>
+               if Get_Suspend_Flag (Stmt)
+                 and then Has_Interface_Suspend
+                 (Get_Sequential_Statement_Chain (Stmt), Spec)
+               then
+                  return True;
+               end if;
+            when Iir_Kind_Case_Statement =>
+               if Get_Suspend_Flag (Stmt) then
+                  El := Get_Case_Statement_Alternative_Chain (Stmt);
+                  while El /= Null_Iir loop
+                     if Has_Interface_Suspend
+                       (Get_Associated_Chain (El), Spec)
+                     then
+                        return True;
+                     end if;
+                     El := Get_Chain (El);
+                  end loop;
+               end if;
+            when Iir_Kind_If_Statement =>
+               if Get_Suspend_Flag (Stmt) then
+                  El := Stmt;
+                  while El /= Null_Iir loop
+                     if Has_Interface_Suspend
+                       (Get_Sequential_Statement_Chain (El), Spec)
+                     then
+                        return True;
+                     end if;
+                     El := Get_Else_Clause (El);
+                  end loop;
+               end if;
+            when others =>
+               null;
+         end case;
+         Stmt := Get_Chain (Stmt);
+      end loop;
+      return False;
+   end Has_Interface_Suspend;
+
    procedure Sem_Subprogram_Body (Subprg : Iir)
    is
       Spec : constant Iir := Get_Subprogram_Specification (Subprg);
@@ -2587,6 +2675,8 @@ package body Vhdl.Sem is
             --  indirectly).  So can clear the suspend flag.
             if Get_Suspend_Flag (Subprg)
               and then Get_Wait_State (Spec) = False
+              and then not Has_Interface_Suspend
+              (Get_Sequential_Statement_Chain (Subprg), Spec)
             then
                --  Clear spec only if it has never been used.
                if Get_Chain (Spec) = Subprg then
