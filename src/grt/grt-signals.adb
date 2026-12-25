@@ -4076,8 +4076,10 @@ package body Grt.Signals is
                --  LRM 14.1
                --  Assuming that the initial value of R is the same as the
                --  initial value of S, [...]
+               --  Note: use the effective value, as S can be an IN port.
                Sig := Propagation.Table (I).Sig;
-               Sig.Driving_Value := Sig.Ports (0).Driving_Value;
+               Sig.Driving_Value :=
+                 Read_Value (Sig.Ports (0).Value_Ptr, Sig.Mode);
             when In_Conversion =>
                null;
             when Out_Conversion =>
@@ -4188,6 +4190,14 @@ package body Grt.Signals is
          end case;
       end loop;
 
+      --  LRM08 16.2 Predefined attributes
+      --  S'LAST_VALUE: [...] otherwise, returns the current value of S.
+      for I in Sig_Table.First .. Sig_Table.Last loop
+         Sig := Sig_Table.Table (I);
+         if Sig.Value_Ptr /= null then
+            Sig.Last_Value := Read_Value (Sig.Value_Ptr, Sig.Mode);
+         end if;
+      end loop;
    end Init_Signals;
 
    procedure Init is
