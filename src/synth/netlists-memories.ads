@@ -20,9 +20,11 @@ with Netlists.Builders; use Netlists.Builders;
 
 package Netlists.Memories is
    --  True iff a RAM can be infered from VAL (the input of an assignment).
+   --  EN is the enable of the assignment (if any).
    --  TODO: handle partial write (offset)
    --  TODO: directly check with assignment target.
-   function Can_Infere_RAM (Val : Net; Prev_Val : Net) return Boolean;
+   function Can_Infere_RAM (Val : Net; Prev_Val : Net; En : Net)
+                           return Boolean;
 
    --  Pre-transform VAL to a RAM: try to merge Mux2 into the dyn_insert.
    function Infere_RAM (Ctxt : Context_Acc; Val : Net; Tail : Net; En : Net)

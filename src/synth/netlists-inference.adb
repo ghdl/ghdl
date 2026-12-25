@@ -154,7 +154,7 @@ package body Netlists.Inference is
       if Off = 0
         and then Rst = No_Net
         and then not Synth.Flags.Flag_Debug_Nomemory1
-        and then Can_Infere_RAM (Data, Prev_Val)
+        and then Can_Infere_RAM (Data, Prev_Val, Clk_Enable)
       then
          --  Maybe it is a RAM.
          Ndata := Infere_RAM (Ctxt, Data, Els_Net, Clk_Enable);
