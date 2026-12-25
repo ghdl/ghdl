@@ -525,8 +525,12 @@ package body Trans.Chap7 is
             when others =>
                raise Internal_Error;
          end case;
-         Is_Static := not Is_Array
-           or else Are_Array_Indexes_Locally_Static (Res_Type);
+         if Is_Array then
+            Is_Static := Are_Array_Indexes_Locally_Static (Res_Type);
+         else
+            --  A record can be converted to an unbounded record.
+            Is_Static := Get_Constraint_State (Res_Type) = Fully_Constrained;
+         end if;
 
          if Is_Static then
             Res := Translate_Static_Implicit_Conv (Res, Str_Type, Res_Type);
