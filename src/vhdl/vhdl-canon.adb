@@ -89,6 +89,11 @@ package body Vhdl.Canon is
    is
       Assoc : Iir;
    begin
+      if Get_Kind (Aggr) = Iir_Kind_String_Literal8 then
+         --  A sub-aggregate can be a string.
+         return;
+      end if;
+
       Assoc := Get_Association_Choices_Chain (Aggr);
       if Get_Nbr_Elements (Get_Index_Subtype_List (Aggr_Type)) = Dim then
          while Assoc /= Null_Iir loop

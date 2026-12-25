@@ -4084,11 +4084,14 @@ package body Vhdl.Sem_Expr is
                   case Get_Kind (Sub_Aggr) is
                      when Iir_Kind_Aggregate =>
                         Set_Determined_Aggregate_Flag (Sub_Aggr, Constrained);
+                        Set_Expr_Staticness (Sub_Aggr, Locally);
                         Sem_Array_Aggregate_1
                           (Sub_Aggr, A_Type, Infos, Constrained, Dim + 1);
                         if not Get_Aggregate_Expand_Flag (Sub_Aggr) then
                            Set_Aggregate_Expand_Flag (Aggr, False);
                         end if;
+                        Expr_Staticness := Min
+                          (Expr_Staticness, Get_Expr_Staticness (Sub_Aggr));
                      when Iir_Kind_String_Literal8 =>
                         if Dim + 1 = Get_Nbr_Elements (Index_List) then
                            Sem_Array_Aggregate_1
@@ -4386,7 +4389,7 @@ package body Vhdl.Sem_Expr is
                Get_Low_High_Limit
                  (Get_Range_Constraint (Info.Index_Subtype), L, H);
                if Eval_Pos (L) /= Eval_Pos (Low)
-                 or else Eval_Pos (H) /= Eval_Pos (H)
+                 or else Eval_Pos (H) /= Eval_Pos (High)
                then
                   Error_Msg_Sem (+Aggr, "subaggregate bounds mismatch");
                end if;
