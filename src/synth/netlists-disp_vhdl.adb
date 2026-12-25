@@ -1256,10 +1256,18 @@ package body Netlists.Disp_Vhdl is
             Disp_Template ("  \o0 <= \i0; -- (enable)" & NL, Inst);
          when Id_Not =>
             Disp_Template ("  \o0 <= not \i0;" & NL, Inst);
-         when Id_Neg =>
-            Disp_Template ("  \o0 <= std_logic_vector(-\si0);" & NL, Inst);
-         when Id_Abs=>
-            Disp_Template ("  \o0 <= std_logic_vector(abs \si0);" & NL, Inst);
+         when Id_Neg
+            | Id_Abs =>
+            if Get_Width (Get_Output (Inst, 0)) = 1 then
+               --  The output is not a vector, and the result is the operand.
+               Disp_Template ("  \o0 <= \i0;" & NL, Inst);
+            elsif Id = Id_Neg then
+               Disp_Template
+                 ("  \o0 <= std_logic_vector(-\si0);" & NL, Inst);
+            else
+               Disp_Template
+                 ("  \o0 <= std_logic_vector(abs \si0);" & NL, Inst);
+            end if;
          when Id_Extract =>
             Disp_Template ("  \o0 <= ", Inst);
             Disp_Extract (Inst);
