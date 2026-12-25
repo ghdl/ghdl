@@ -3,8 +3,10 @@
 . ../../testenv.sh
 
 GHDL_STD_FLAGS=--std=08
-analyze portdef01.vhdl
-elab_simulate portdef01
+for t in portdef01 portdef02; do
+  analyze $t.vhdl
+  elab_simulate $t
+done
 
 clean
 

@@ -4304,6 +4304,17 @@ package body Grt.Signals is
                Assign (Sig.Value_Ptr, Sig.Driving_Value'Access, Sig.Mode);
 
             when others =>
+               if Sig.S.Mode_Sig in Mode_Signal_User
+                 and then Sig.S.Nbr_Drivers = 0
+                 and then Sig.Nbr_Ports = 0
+                 and then Is_Eff_Drv (Sig)
+               then
+                  --  A signal without any source keeps its initial driving
+                  --  value.  It is not in the propagation table, even if it
+                  --  is itself a source of a signal of the net.
+                  Assign (Sig.Value_Ptr, Sig.Driving_Value'Access, Sig.Mode);
+               end if;
+
                if Propagation.Table (Sig.Net).Updated then
                   Propagation.Table (Sig.Net).Updated := False;
                   Run_Propagation_Init (Sig.Net + 1);
