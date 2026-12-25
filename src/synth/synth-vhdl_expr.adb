@@ -2758,6 +2758,35 @@ package body Synth.Vhdl_Expr is
                      return No_Valtyp;
                   end if;
                   return Create_Value_Discrete (Vi, Dtype);
+               elsif V.Typ.Kind = Type_Logic
+                 and then Dtype.Kind = Type_Discrete
+               then
+                  --  Position of a std_ulogic.  A net is either '0' or '1',
+                  --  whose positions are 2 and 3.
+                  declare
+                     Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
+                     N : Net;
+                  begin
+                     N := Build_Concat2
+                       (Ctxt, Build_Const_UB32 (Ctxt, 1, 1),
+                        Get_Net (Ctxt, V));
+                     Set_Location (N, Expr);
+                     N := Build2_Uresize
+                       (Ctxt, N, Dtype.W, Get_Location (Expr));
+                     return Create_Value_Net (N, Dtype);
+                  end;
+               elsif V.Typ.Kind = Type_Discrete
+                 and then Dtype.Kind in Type_Nets
+               then
+                  --  For std_ulogic, this is correct for '0', '1', 'L' and
+                  --  'H'; other values cannot be represented.
+                  declare
+                     Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
+                  begin
+                     return Create_Value_Net
+                       (Build2_Extract (Ctxt, Get_Net (Ctxt, V), 0, 1,
+                                        Get_Location (Expr)), Dtype);
+                  end;
                else
                   return Synth_Subtype_Conversion
                     (Syn_Inst, V, Dtype, False, Expr);
