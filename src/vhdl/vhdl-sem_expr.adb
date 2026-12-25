@@ -5572,7 +5572,11 @@ package body Vhdl.Sem_Expr is
       end if;
       Set_Expression (Expr, Sub_Expr);
       Set_Type (Expr, Get_Type (Sub_Expr));
-      Set_Expr_Staticness (Expr, Get_Expr_Staticness (Sub_Expr));
+      if not Is_Overloaded (Sub_Expr) then
+         --  The staticness is not known (and may not exist) until the
+         --  overload is resolved.
+         Set_Expr_Staticness (Expr, Get_Expr_Staticness (Sub_Expr));
+      end if;
       return Expr;
    end Sem_Parenthesis_Expression;
 
