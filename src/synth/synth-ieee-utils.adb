@@ -49,6 +49,38 @@ package body Synth.Ieee.Utils is
       return Create_Vec_Type_By_Length (Len, Otyp.Arr_El);
    end Create_Res_Type;
 
+   function Unsigned_Num_Bits (V : Uns64) return Uns32
+   is
+      Res : Uns32;
+      N : Uns64;
+   begin
+      Res := 1;
+      N := V;
+      while N > 1 loop
+         Res := Res + 1;
+         N := N / 2;
+      end loop;
+      return Res;
+   end Unsigned_Num_Bits;
+
+   function Signed_Num_Bits (V : Int64) return Uns32
+   is
+      Res : Uns32;
+      N : Int64;
+   begin
+      if V >= 0 then
+         N := V;
+      else
+         N := -(V + 1);
+      end if;
+      Res := 1;
+      while N > 0 loop
+         Res := Res + 1;
+         N := N / 2;
+      end loop;
+      return Res;
+   end Signed_Num_Bits;
+
    function Null_Res (Arr_Typ : Type_Acc) return Memtyp
    is
       Res : Memtyp;

@@ -63,6 +63,11 @@ package Synth.Ieee.Utils is
    --  operations.
    function Create_Res_Type (Otyp : Type_Acc; Len : Uns32) return Type_Acc;
 
+   --  Number of bits needed to represent V.  Same as the functions declared in
+   --  the body of numeric_std.
+   function Unsigned_Num_Bits (V : Uns64) return Uns32;
+   function Signed_Num_Bits (V : Int64) return Uns32;
+
    --  Function to create a null result.
    function Null_Res (Arr_Typ : Type_Acc) return Memtyp;
 
