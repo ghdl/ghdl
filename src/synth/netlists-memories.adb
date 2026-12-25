@@ -2630,6 +2630,314 @@ package body Netlists.Memories is
       Free_Instance_Array (Ports);
    end Convert_To_Memory;
 
+   --  Handling of reads after a write in the same clock cycle.
+   --
+   --  In a process, the memory can be read after having been written:
+   --    if rising_edge (clk) then
+   --      mem (waddr) := din;
+   --      dout <= not mem (raddr);
+   --    end if;
+   --  The dyn_extract gate is then connected to the dyn_insert gate.  If the
+   --  value read is directly registered, the synchronous read port gets the
+   --  new value because it is after the write port.  But an asynchronous read
+   --  port only gives the current content of the memory.  So read the content
+   --  of the memory before the writes, and add a mux to use the data written
+   --  if the addresses are the same.
+   package Bypass is
+      --  SIG is the signal/isignal of a valid RAM.
+      --  Return False if the RAM cannot be created.
+      function Bypass_Writes (Ctxt : Context_Acc; Sig : Instance)
+                             return Boolean;
+   end Bypass;
+
+   package body Bypass is
+      type Extract_Data is record
+         Extracts : Instance_Tables.Instance;
+      end record;
+
+      procedure Gather_Extract_Cb
+        (Inst : Instance; Data : in out Extract_Data; Fail : out Boolean) is
+      begin
+         Fail := False;
+         if Get_Id (Inst) = Id_Dyn_Extract
+           and then Get_Id (Get_Input_Instance (Inst, 0))
+           in Dyn_Insert_Module_Id
+         then
+            Instance_Tables.Append (Data.Extracts, Inst);
+         end if;
+      end Gather_Extract_Cb;
+
+      procedure Gather_Extracts is new Foreach_Port
+        (Data_Type => Extract_Data, Cb => Gather_Extract_Cb);
+
+      --  Return True if the output of EXTR is registered, so that it will be
+      --  a synchronous read port (see Extract_Extract_Dff).
+      function Is_Registered (Extr : Instance) return Boolean
+      is
+         Inp : constant Input := Get_First_Sink (Get_Output (Extr, 0));
+         Parent : Instance;
+         Res, Inv : Boolean;
+      begin
+         if Inp = No_Input then
+            --  Not used.
+            return True;
+         end if;
+         if Get_Next_Sink (Inp) /= No_Input then
+            return False;
+         end if;
+         Parent := Get_Input_Parent (Inp);
+         case Get_Id (Parent) is
+            when Id_Dff =>
+               return True;
+            when Id_Mux2 =>
+               if Inp = Get_Input (Parent, 0) then
+                  return False;
+               end if;
+               Is_Enable_Dff (Inp, Res, Inv);
+               return Res;
+            when others =>
+               return False;
+         end case;
+      end Is_Registered;
+
+      --  Extract the first memidx of ADDR, and set ADDR to the next one (or
+      --  to No_Net if this was the last one).
+      procedure Next_Memidx (Addr : in out Net; Idx : out Instance)
+      is
+         Inst : constant Instance := Get_Net_Parent (Addr);
+      begin
+         case Get_Id (Inst) is
+            when Id_Memidx =>
+               Idx := Inst;
+               Addr := No_Net;
+            when Id_Addidx =>
+               Idx := Get_Input_Instance (Inst, 0);
+               Addr := Get_Input_Net (Inst, 1);
+            when others =>
+               raise Internal_Error;
+         end case;
+      end Next_Memidx;
+
+      function Get_Data_Width (Ins : Instance) return Width is
+      begin
+         return Get_Width (Get_Input_Net (Ins, 1));
+      end Get_Data_Width;
+
+      --  Return True if INS doesn't write the bits read by EXTR.
+      function Is_Disjoint (Extr : Instance; Ins : Instance) return Boolean
+      is
+         E_Off : constant Uns32 := Get_Param_Uns32 (Extr, 0);
+         I_Off : constant Uns32 := Get_Param_Uns32 (Ins, 0);
+      begin
+         return E_Off + Get_Width (Get_Output (Extr, 0)) <= I_Off
+           or else I_Off + Get_Data_Width (Ins) <= E_Off;
+      end Is_Disjoint;
+
+      --  Return True if a mux can be created to get the value written by INS.
+      function Can_Bypass (Extr : Instance; Ins : Instance) return Boolean
+      is
+         E_Off : constant Uns32 := Get_Param_Uns32 (Extr, 0);
+         I_Off : constant Uns32 := Get_Param_Uns32 (Ins, 0);
+         E_Addr, I_Addr : Net;
+         E_Idx, I_Idx : Instance;
+      begin
+         --  The bits must be all written or all kept.
+         if not Is_Disjoint (Extr, Ins)
+           and then
+           (E_Off < I_Off
+              or else (E_Off + Get_Width (Get_Output (Extr, 0))
+                         > I_Off + Get_Data_Width (Ins)))
+         then
+            return False;
+         end if;
+
+         --  The addresses must have the same structure.
+         E_Addr := Get_Input_Net (Extr, 1);
+         I_Addr := Get_Input_Net (Ins, 2);
+         loop
+            Next_Memidx (E_Addr, E_Idx);
+            Next_Memidx (I_Addr, I_Idx);
+            if Get_Memidx_Step (E_Idx) /= Get_Memidx_Step (I_Idx)
+              or else Get_Memidx_Max (E_Idx) /= Get_Memidx_Max (I_Idx)
+              or else (E_Addr = No_Net) /= (I_Addr = No_Net)
+            then
+               return False;
+            end if;
+            exit when E_Addr = No_Net;
+         end loop;
+         return True;
+      end Can_Bypass;
+
+      --  Build the comparison of two indexes.
+      function Build_Same_Index (Ctxt : Context_Acc;
+                                 L_Idx, R_Idx : Instance;
+                                 Loc : Location_Type) return Net
+      is
+         L_Rev : constant Boolean := Is_Reverse_Range (L_Idx);
+         R_Rev : constant Boolean := Is_Reverse_Range (R_Idx);
+
+         --  Do not use the output of a sub gate that reverses the index, as
+         --  the gate is removed by Maybe_Remap_Address.
+         function Get_Index (Idx : Instance; Rev : Boolean) return Net
+         is
+            N : constant Net := Get_Input_Net (Idx, 0);
+            Raw, Max, Res : Net;
+         begin
+            if not Rev then
+               return N;
+            end if;
+            Raw := Get_Input_Net (Get_Net_Parent (N), 1);
+            if L_Rev and R_Rev then
+               return Raw;
+            end if;
+            Max := Build_Const_UB32
+              (Ctxt, Get_Memidx_Max (Idx), Get_Width (Raw));
+            Set_Location (Max, Loc);
+            Res := Build_Dyadic (Ctxt, Id_Sub, Max, Raw);
+            Set_Location (Res, Loc);
+            return Res;
+         end Get_Index;
+
+         L, R : Net;
+         W : Width;
+         Res : Net;
+      begin
+         L := Get_Index (L_Idx, L_Rev);
+         R := Get_Index (R_Idx, R_Rev);
+         W := Width'Max (Get_Width (L), Get_Width (R));
+         L := Build2_Uresize (Ctxt, L, W, Loc);
+         R := Build2_Uresize (Ctxt, R, W, Loc);
+         Res := Build_Compare (Ctxt, Id_Eq, L, R);
+         Set_Location (Res, Loc);
+         return Res;
+      end Build_Same_Index;
+
+      --  Return the value read by EXTR, given that it is VAL before INS.
+      function Build_Bypass (Ctxt : Context_Acc;
+                             Extr : Instance;
+                             Ins : Instance;
+                             Val : Net) return Net
+      is
+         Loc : constant Location_Type := Get_Location (Extr);
+         E_Addr, I_Addr : Net;
+         E_Idx, I_Idx : Instance;
+         Cond, N : Net;
+      begin
+         if Is_Disjoint (Extr, Ins) then
+            return Val;
+         end if;
+
+         if Get_Id (Ins) = Id_Dyn_Insert_En then
+            Cond := Get_Input_Net (Ins, 3);
+         else
+            Cond := No_Net;
+         end if;
+
+         E_Addr := Get_Input_Net (Extr, 1);
+         I_Addr := Get_Input_Net (Ins, 2);
+         while E_Addr /= No_Net loop
+            Next_Memidx (E_Addr, E_Idx);
+            Next_Memidx (I_Addr, I_Idx);
+            N := Build_Same_Index (Ctxt, E_Idx, I_Idx, Loc);
+            if Cond = No_Net then
+               Cond := N;
+            else
+               Cond := Build_Dyadic (Ctxt, Id_And, Cond, N);
+               Set_Location (Cond, Loc);
+            end if;
+         end loop;
+
+         N := Build2_Extract
+           (Ctxt, Get_Input_Net (Ins, 1),
+            Get_Param_Uns32 (Extr, 0) - Get_Param_Uns32 (Ins, 0),
+            Get_Width (Val), Loc);
+         N := Build_Mux2 (Ctxt, Cond, Val, N);
+         Set_Location (N, Loc);
+         return N;
+      end Build_Bypass;
+
+      procedure Bypass_Extract (Ctxt : Context_Acc; Extr : Instance)
+      is
+         Mem_Inp : constant Input := Get_Input (Extr, 0);
+         Extr_Out : constant Net := Get_Output (Extr, 0);
+
+         --  Walk the dyn_insert, starting from the first one.
+         function Walk (N : Net) return Net
+         is
+            Ins : constant Instance := Get_Net_Parent (N);
+         begin
+            if Get_Id (Ins) not in Dyn_Insert_Module_Id then
+               --  The memory.
+               Connect (Mem_Inp, N);
+               return Extr_Out;
+            end if;
+            return Build_Bypass
+              (Ctxt, Extr, Ins, Walk (Get_Input_Net (Ins, 0)));
+         end Walk;
+
+         Nop, Res : Net;
+      begin
+         --  Move the users to a temporary gate, as the muxes will also be
+         --  connected to the output of EXTR.
+         Nop := Build_Nop (Ctxt, Build_Const_X (Ctxt, Get_Width (Extr_Out)));
+         Redirect_Inputs (Extr_Out, Nop);
+         Res := Walk (Disconnect_And_Get (Mem_Inp));
+         Redirect_Inputs (Nop, Res);
+      end Bypass_Extract;
+
+      function Bypass_Writes (Ctxt : Context_Acc; Sig : Instance)
+                             return Boolean
+      is
+         Data : Extract_Data;
+         Extr, Ins : Instance;
+         Res : Boolean;
+      begin
+         Instance_Tables.Init (Data.Extracts, 16);
+         Gather_Extracts (Sig, Data);
+
+         --  Check.
+         Res := True;
+         for I in Instance_Tables.First .. Instance_Tables.Last (Data.Extracts)
+         loop
+            Extr := Data.Extracts.Table (I);
+
+            --  Try to have a synchronous read port.
+            if Is_Connected (Get_Output (Extr, 0)) then
+               Maybe_Swap_Concat_Mux_Dff (Ctxt, Extr);
+               Maybe_Swap_Mux_Concat_Dff (Ctxt, Extr);
+            end if;
+
+            if not Is_Registered (Extr) then
+               Ins := Get_Input_Instance (Extr, 0);
+               while Get_Id (Ins) in Dyn_Insert_Module_Id loop
+                  if not Can_Bypass (Extr, Ins) then
+                     Info_Msg_Synth
+                       (+Extr, "memory %n is read after a write with a "
+                          & "different size", (1 => +Sig));
+                     Res := False;
+                     exit;
+                  end if;
+                  Ins := Get_Input_Instance (Ins, 0);
+               end loop;
+            end if;
+         end loop;
+
+         if Res then
+            for I in
+              Instance_Tables.First .. Instance_Tables.Last (Data.Extracts)
+            loop
+               Extr := Data.Extracts.Table (I);
+               if not Is_Registered (Extr) then
+                  Bypass_Extract (Ctxt, Extr);
+               end if;
+            end loop;
+         end if;
+
+         Instance_Tables.Free (Data.Extracts);
+         return Res;
+      end Bypass_Writes;
+   end Bypass;
+
    function Is_Const_Input (Inst : Instance) return Boolean is
    begin
       case Get_Id (Inst) is
@@ -2743,7 +3051,9 @@ package body Netlists.Memories is
                end if;
             else
                Reduce_Extract_Muxes (Inst);
-               if Validate_RAM_Multiple (Inst) then
+               if Validate_RAM_Multiple (Inst)
+                 and then Bypass.Bypass_Writes (Ctxt, Inst)
+               then
                   Convert_To_Memory (Ctxt, Inst);
                end if;
             end if;

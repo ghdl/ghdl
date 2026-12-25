@@ -3,7 +3,7 @@
 . ../../testenv.sh
 
 GHDL_STD_FLAGS=--std=08
-for t in mem01 mem02; do
+for t in mem01 mem02 mem03; do
     synth_tb $t
 done
 
