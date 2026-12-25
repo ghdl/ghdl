@@ -491,6 +491,16 @@ package body Simul.Vhdl_Elab is
 
          when Iir_Kinds_External_Name =>
             Synth.Vhdl_Decls.Synth_Concurrent_External_Name (Inst, Decl, Decl);
+            if Get_Kind (Decl) = Iir_Kind_External_Signal_Name then
+               --  The type is the one of the name (and not of the signal).
+               declare
+                  Val : constant Valtyp := Get_Value (Inst, Decl);
+               begin
+                  if Val.Typ /= null then
+                     Convert_Type_Width (Val.Typ);
+                  end if;
+               end;
+            end if;
 
          when others =>
             Error_Kind ("gather_processes_decl", Decl);

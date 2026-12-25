@@ -5077,30 +5077,39 @@ package body Trans.Chap7 is
       end case;
    end Translate_Type_Conversion;
 
-   function Sig2val_Prepare_Composite
-     (Targ : Mnode; Targ_Type : Iir; Data : Mnode) return Mnode
+   function Sig2val_Prepare_Array
+     (Targ : Mnode; Targ_Type : Iir; Data : Mnode)
+     return Chap3.Composite_With_El
+   is
+      pragma Unreferenced (Targ);
+   begin
+      return Chap3.Prepare_Array_With_El (Data, Targ_Type);
+   end Sig2val_Prepare_Array;
+
+   function Sig2val_Prepare_Record
+     (Targ : Mnode; Targ_Type : Iir; Data : Mnode)
+     return Chap3.Composite_With_El
    is
       pragma Unreferenced (Targ, Targ_Type);
    begin
-      if Get_Type_Info (Data).Type_Mode in Type_Mode_Unbounded then
-         return Stabilize (Chap3.Get_Composite_Base (Data));
-      else
-         return Stabilize (Data);
-      end if;
-   end Sig2val_Prepare_Composite;
+      return (Obj => Stabilize (Data), El => Mnode_Null);
+   end Sig2val_Prepare_Record;
 
    function Sig2val_Update_Data_Array
-     (Val : Mnode; Targ_Type : Iir; Index : O_Dnode) return Mnode is
+     (Val : Chap3.Composite_With_El; Targ_Type : Iir; Index : O_Dnode)
+     return Mnode is
    begin
-      return Chap3.Index_Base (Val, Targ_Type, New_Obj_Value (Index));
+      return Chap3.Index_Array_With_El (Val, Targ_Type, Index);
    end Sig2val_Update_Data_Array;
 
    function Sig2val_Update_Data_Record
-     (Val : Mnode; Targ_Type : Iir; El : Iir_Element_Declaration) return Mnode
+     (Val : Chap3.Composite_With_El;
+      Targ_Type : Iir;
+      El : Iir_Element_Declaration) return Mnode
    is
       pragma Unreferenced (Targ_Type);
    begin
-      return Chap6.Translate_Selected_Element (Val, El);
+      return Chap6.Translate_Selected_Element (Val.Obj, El);
    end Sig2val_Update_Data_Record;
 
    procedure Translate_Signal_Assign_Driving_Non_Composite
@@ -5114,11 +5123,11 @@ package body Trans.Chap7 is
 
    procedure Translate_Signal_Assign_Driving is new Foreach_Non_Composite
      (Data_Type => Mnode,
-      Composite_Data_Type => Mnode,
+      Composite_Data_Type => Chap3.Composite_With_El,
       Do_Non_Composite => Translate_Signal_Assign_Driving_Non_Composite,
-      Prepare_Data_Array => Sig2val_Prepare_Composite,
+      Prepare_Data_Array => Sig2val_Prepare_Array,
       Update_Data_Array => Sig2val_Update_Data_Array,
-      Prepare_Data_Record => Sig2val_Prepare_Composite,
+      Prepare_Data_Record => Sig2val_Prepare_Record,
       Update_Data_Record => Sig2val_Update_Data_Record);
 
    function Allocate_Value_From_Signal (Sig : Mnode; Sig_Type : Iir)
@@ -5160,11 +5169,11 @@ package body Trans.Chap7 is
 
       procedure Translate_Signal_Target is new Foreach_Non_Composite
         (Data_Type => Mnode,
-         Composite_Data_Type => Mnode,
+         Composite_Data_Type => Chap3.Composite_With_El,
          Do_Non_Composite => Translate_Signal_Non_Composite,
-         Prepare_Data_Array => Sig2val_Prepare_Composite,
+         Prepare_Data_Array => Sig2val_Prepare_Array,
          Update_Data_Array => Sig2val_Update_Data_Array,
-         Prepare_Data_Record => Sig2val_Prepare_Composite,
+         Prepare_Data_Record => Sig2val_Prepare_Record,
          Update_Data_Record => Sig2val_Update_Data_Record);
 
       Tinfo : constant Type_Info_Acc := Get_Info (Sig_Type);
