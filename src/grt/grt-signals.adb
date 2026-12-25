@@ -3131,6 +3131,29 @@ package body Grt.Signals is
          end loop;
       end;
 
+      --  If the activity of a signal is needed, the activity of its sources
+      --  is also needed: an assignment of the same value to a connected port
+      --  makes the signal active.
+      declare
+         type Bool_Array is array (Signal_Net_Type range <>) of Boolean;
+         pragma Pack (Bool_Array);
+         Has_Active : Bool_Array (Propagation.First .. Propagation.Last) :=
+           (others => False);
+      begin
+         for I in Sig_Table.First .. Sig_Table.Last loop
+            Sig := Sig_Table.Table (I);
+            if Sig.Net in Signal_Net_Defined and then Sig.Has_Active then
+               Has_Active (Sig.Net) := True;
+            end if;
+         end loop;
+         for I in Sig_Table.First .. Sig_Table.Last loop
+            Sig := Sig_Table.Table (I);
+            if Sig.Net in Signal_Net_Defined and then Has_Active (Sig.Net) then
+               Sig.Has_Active := True;
+            end if;
+         end loop;
+      end;
+
       Compute_Net_Levels;
    end Create_Nets;
 
