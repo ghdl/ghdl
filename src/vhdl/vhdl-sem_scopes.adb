@@ -1185,6 +1185,10 @@ package body Vhdl.Sem_Scopes is
             --  within a package body) ?
             null;
 
+         when Iir_Kind_Psl_Default_Clock =>
+            --  Set by the analysis of the declaration.
+            null;
+
          when others =>
             Error_Kind ("iterator_decl", Decl);
       end case;
