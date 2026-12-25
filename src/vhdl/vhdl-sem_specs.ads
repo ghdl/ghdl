@@ -73,6 +73,8 @@ package Vhdl.Sem_Specs is
    --  If FORCE is True, a binding indication will be created even if the
    --   component is not bound (this is an open binding indication).
    --  If CREATE_MAP_ASPECT is true, port and generic map aspect are created.
+   --   If the component doesn't match the entity, the map aspect is not
+   --   created and no error is reported.
    --  PARENT is used to report error.
    function Sem_Create_Default_Binding_Indication
      (Comp : Iir_Component_Declaration;
@@ -88,9 +90,15 @@ package Vhdl.Sem_Specs is
    --  If KIND is GENERIC_MAP, apply this on generics, if KIND is PORT_MAP,
    --  apply this on ports.
    --  PARENT is used to report errors.
+   --  If the elements do not match, return NULL_IIR.  Errors are reported only
+   --  if REPORT is True.
    type Map_Kind_Type is (Map_Generic, Map_Port);
    function Create_Default_Map_Aspect
-     (Comp : Iir; Entity : Iir; Kind : Map_Kind_Type; Parent : Iir)
+     (Comp : Iir;
+      Entity : Iir;
+      Kind : Map_Kind_Type;
+      Parent : Iir;
+      Report : Boolean := True)
      return Iir;
 
    --  Explain why there is no default binding for COMP.
