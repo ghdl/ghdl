@@ -58,6 +58,11 @@ package Grt.Processes is
    --  4: stop-time reached
    --  5: stop-delta reached
 
+   --  Return True (and display a message) if the first event is after the stop
+   --  time.  Has_Simulation_Timeout is called only after a cycle, so this has
+   --  to be checked between the initialization and the first cycle.
+   function Is_Stopped_Before_First_Cycle return Boolean;
+
    --  True if simulation has reached a user timeout (--stop-time or
    --  --stop-delta).  Emit an info message as a side effect.
    function Has_Simulation_Timeout return Boolean;

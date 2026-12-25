@@ -108,7 +108,9 @@ package body Simul.Main is
       Status := Grt.Main.Run_Through_Longjump
         (Grt.Processes.Simulation_Init'Access);
 
-      if Status = 0 then
+      if Status = 0
+        and then not Grt.Processes.Is_Stopped_Before_First_Cycle
+      then
          pragma Assert (Areapools.Is_Empty (Expr_Pool));
          pragma Assert (Areapools.Is_Empty (Process_Pool));
 
