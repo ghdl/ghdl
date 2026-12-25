@@ -980,10 +980,6 @@ package body Synth.Vhdl_Oper is
             --  Should not happen.
             raise Internal_Error;
 
-         when Iir_Predefined_Boolean_Rising_Edge
-           | Iir_Predefined_Boolean_Falling_Edge =>
-            raise Internal_Error;
-
          when Iir_Predefined_Bit_And
            | Iir_Predefined_Boolean_And =>
             --  Short circuit.
@@ -1018,13 +1014,15 @@ package body Synth.Vhdl_Oper is
             return No_Valtyp;
          --  GCOV_EXCL_STOP
 
-         when Iir_Predefined_Bit_Rising_Edge =>
+         when Iir_Predefined_Bit_Rising_Edge
+           | Iir_Predefined_Boolean_Rising_Edge =>
             if Hook_Bit_Rising_Edge /= null then
                return Create_Value_Memtyp
                  (Hook_Bit_Rising_Edge.all (L, Res_Typ));
             end if;
             return Synth_Posedge;
-         when Iir_Predefined_Bit_Falling_Edge =>
+         when Iir_Predefined_Bit_Falling_Edge
+           | Iir_Predefined_Boolean_Falling_Edge =>
             if Hook_Bit_Falling_Edge /= null then
                return Create_Value_Memtyp
                  (Hook_Bit_Falling_Edge.all (L, Res_Typ));
