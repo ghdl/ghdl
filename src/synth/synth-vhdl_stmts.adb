@@ -237,7 +237,8 @@ package body Synth.Vhdl_Stmts is
               (Get_Build (Syn_Inst), Sl_Voff, Dest_Dyn.Voff);
             Set_Location (Dest_Dyn.Voff, Pfx);
          end if;
-         Arr_Typ := Create_Array_Type (Res_Bnd, False, True, El_Typ);
+         Arr_Typ := Create_Onedimensional_Array_Subtype
+           (Dest_Typ, Res_Bnd, El_Typ);
          Dest_Typ := Create_Slice_Type (Arr_Typ, Res_Bnd.Len, El_Typ);
       end if;
    end Synth_Object_Slice_Name;
@@ -273,6 +274,25 @@ package body Synth.Vhdl_Stmts is
             Dest_Off := No_Value_Offsets;
          end if;
       end Assign_Base;
+
+      --  Evaluate the prefix of PFX (an indexed or a slice name).
+      procedure Synth_Element_Prefix
+      is
+         Prefix : Node;
+      begin
+         Prefix := Get_Prefix (Pfx);
+         loop
+            Synth_Object_Name (Syn_Inst, Pfx_Inst, Prefix,
+                               Dest_Base, Dest_Typ, Dest_Off, Dest_Dyn);
+            exit when Dest_Base = No_Valtyp
+              or else Dest_Typ.Kind /= Type_Slice;
+            --  The bounds of a dynamic slice are not known.  But an element of
+            --  a slice is also an element of the prefix of the slice, with the
+            --  same index.
+            pragma Assert (Get_Kind (Prefix) = Iir_Kind_Slice_Name);
+            Prefix := Get_Prefix (Prefix);
+         end loop;
+      end Synth_Element_Prefix;
    begin
       case Get_Kind (Pfx) is
          when Iir_Kind_Simple_Name
@@ -310,9 +330,7 @@ package body Synth.Vhdl_Stmts is
             Dest_Off := No_Value_Offsets;
 
          when Iir_Kind_Indexed_Name =>
-            Synth_Object_Name
-              (Syn_Inst, Pfx_Inst, Get_Prefix (Pfx),
-               Dest_Base, Dest_Typ, Dest_Off, Dest_Dyn);
+            Synth_Element_Prefix;
             if Dest_Base = No_Valtyp then
                return;
             end if;
@@ -330,9 +348,7 @@ package body Synth.Vhdl_Stmts is
               (Syn_Inst, Pfx, Dest_Base, Dest_Typ, Dest_Off, Dest_Dyn);
 
          when Iir_Kind_Slice_Name =>
-            Synth_Object_Name
-              (Syn_Inst, Pfx_Inst, Get_Prefix (Pfx),
-               Dest_Base, Dest_Typ, Dest_Off, Dest_Dyn);
+            Synth_Element_Prefix;
             if Dest_Base = No_Valtyp then
                return;
             end if;
@@ -468,17 +484,25 @@ package body Synth.Vhdl_Stmts is
    function To_Target_Info (Base : Valtyp;
                             Typ : Type_Acc;
                             Off : Value_Offsets;
-                            Dyn : Dyn_Name) return Target_Info is
+                            Dyn : Dyn_Name) return Target_Info
+   is
+      Targ_Typ : Type_Acc;
    begin
+      Targ_Typ := Typ;
+      if Typ /= null and then Typ.Kind = Type_Slice then
+         --  Assign a dynamic slice like a normal array.
+         Targ_Typ := Typ.Slice_Base;
+      end if;
+
       if Dyn.Voff = No_Net then
          --  FIXME: check index.
          return Target_Info'(Kind => Target_Simple,
-                             Targ_Type => Typ,
+                             Targ_Type => Targ_Typ,
                              Obj => Base,
                              Off => Off);
       else
          return Target_Info'(Kind => Target_Memory,
-                             Targ_Type => Typ,
+                             Targ_Type => Targ_Typ,
                              Mem_Obj => Base,
                              Mem_Dyn => Dyn,
                              Mem_Doff => Off.Net_Off);
