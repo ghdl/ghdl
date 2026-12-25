@@ -928,13 +928,15 @@ package body Netlists.Disp_Vhdl is
       S : Net;
       Data_W : Width;
       Depth : Uns32;
+      Has_Sensitivity : Boolean;
    begin
       --  Display a process, with as sensitivity elements:
       --    * write clocks
       --    * read address
       --  As statements:
       Data_W := 0;
-      Wr ("  process (");
+      Has_Sensitivity := False;
+      Wr ("  process");
       Port := Ports;
       loop
          Port_Inst := Get_Input_Parent (Get_First_Sink (Port));
@@ -960,13 +962,24 @@ package body Netlists.Disp_Vhdl is
                exit;
             when others => raise Internal_Error;
          end case;
-         if Port /= Ports then
-            Wr (", ");
+         if not Flag_Merge_Lit
+           or else Get_Id (Get_Net_Parent (S)) not in Constant_Module_Id
+         then
+            --  Constants may not be declared.
+            if Has_Sensitivity then
+               Wr (", ");
+            else
+               Wr (" (");
+               Has_Sensitivity := True;
+            end if;
+            Disp_Net_Name (S);
          end if;
-         Disp_Net_Name (S);
          Port := Get_Output (Port_Inst, 0);
       end loop;
-      Wr_Line (") is");
+      if Has_Sensitivity then
+         Wr (")");
+      end if;
+      Wr_Line (" is");
 
       Depth := Get_Width (Ports) / Data_W;
 
@@ -1049,6 +1062,10 @@ package body Netlists.Disp_Vhdl is
          end case;
          Port := Get_Output (Port_Inst, 0);
       end loop;
+      if not Has_Sensitivity then
+         --  All the addresses are constant.
+         Wr_Line ("    wait;");
+      end if;
       Wr_Line ("  end process;");
    end Disp_Memory;
 
