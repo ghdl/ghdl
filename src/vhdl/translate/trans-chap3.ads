@@ -138,6 +138,21 @@ package Trans.Chap3 is
    function Create_Maybe_Fat_Array_Element (Arr : Mnode; Arr_Type : Iir)
                                            return Mnode;
 
+   --  Couple of an array and of a variable for its elements (created by
+   --  Create_Maybe_Fat_Array_Element).  Used to iterate on a value while
+   --  iterating on the corresponding signal.  The variable must be created
+   --  before the loop.
+   --  Can also be used for records, in that case EL is not used.
+   type Composite_With_El is record
+      Obj : Mnode;
+      El : Mnode;
+   end record;
+
+   function Prepare_Array_With_El (Arr : Mnode; Arr_Type : Iir)
+                                  return Composite_With_El;
+   function Index_Array_With_El
+     (Arr : Composite_With_El; Arr_Type : Iir; Index : O_Dnode) return Mnode;
+
    --  If the element subtype of the array is unbounded, set the base of VAR
    --  from EL, and return it.
    --  Otherwise directly return EL (VAR must be null).

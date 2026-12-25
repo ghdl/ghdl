@@ -3102,6 +3102,23 @@ package body Trans.Chap3 is
       end if;
    end Assign_Maybe_Fat_Array_Element;
 
+   function Prepare_Array_With_El (Arr : Mnode; Arr_Type : Iir)
+                                  return Composite_With_El
+   is
+      Res : Composite_With_El;
+   begin
+      Res.Obj := Stabilize (Arr);
+      Res.El := Create_Maybe_Fat_Array_Element (Res.Obj, Arr_Type);
+      return Res;
+   end Prepare_Array_With_El;
+
+   function Index_Array_With_El
+     (Arr : Composite_With_El; Arr_Type : Iir; Index : O_Dnode) return Mnode is
+   begin
+      return Assign_Maybe_Fat_Array_Element
+        (Arr.El, Index_Array (Arr.Obj, Arr_Type, New_Obj_Value (Index)));
+   end Index_Array_With_El;
+
    function Get_Bounds_Acc_Base
      (Acc : O_Enode; D_Type : Iir) return O_Enode
    is

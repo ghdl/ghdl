@@ -1321,6 +1321,15 @@ package body Vhdl.Sem_Names is
       --  since the prefix (a signal) is not a static expression.
       Set_Expr_Staticness (Attr, None);
 
+      --  The subtype of a slice is known only once the slice is finished.
+      case Get_Kind (Attr) is
+         when Iir_Kind_Last_Value_Attribute
+           | Iir_Kind_Driving_Value_Attribute =>
+            Set_Type (Attr, Get_Type (Prefix));
+         when others =>
+            null;
+      end case;
+
       --  For all signal attributes:
       --
       --  LRM93 14.1 Predefined attributes

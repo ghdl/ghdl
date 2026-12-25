@@ -1932,9 +1932,86 @@ package body Vhdl.Evaluation is
       end case;
    end Eval_Scalar_Compare;
 
-   function Eval_Array_Compare (Left, Right : Iir) return Compare_Type is
+   function Eval_Equality (Left, Right : Iir) return Boolean;
+
+   --  Return the elements of AGGR (which is either an aggregate or a string)
+   --  for dimension DIM (starting from 0) of ATYPE.  The elements are the
+   --  sub-aggregates unless DIM is the last dimension.
+   function Get_Multidim_Elements (Aggr : Iir; Atype : Iir; Dim : Natural)
+                                  return Iir_Array
+   is
+      Index_Range : constant Iir :=
+        Eval_Static_Range (Get_Index_Type (Atype, Dim));
+      Len : constant Uns64 := Eval_Discrete_Range_Length (Index_Range);
+      Is_Last : constant Boolean :=
+        Dim = Flist_Last (Get_Index_Subtype_List (Atype));
+      Res : Iir_Array (0 .. Integer (Len) - 1);
    begin
-      if Get_Kind (Left) = Iir_Kind_String_Literal8
+      if Get_Kind (Aggr) = Iir_Kind_String_Literal8 then
+         declare
+            Id : constant String8_Id := Get_String8_Id (Aggr);
+            Lits : constant Iir_Flist := Get_Enumeration_Literal_List
+              (Get_Base_Type (Get_Element_Subtype (Atype)));
+         begin
+            for I in Res'Range loop
+               Res (I) := Get_Nth_Element
+                 (Lits,
+                  Natural (Str_Table.Element_String8 (Id, Pos32 (I + 1))));
+            end loop;
+         end;
+      else
+         Build_Array_Choices_Vector
+           (Res, Index_Range, Get_Association_Choices_Chain (Aggr), Is_Last);
+         if not Is_Last then
+            for I in Res'Range loop
+               Res (I) := Get_Associated_Expr (Res (I));
+            end loop;
+         end if;
+      end if;
+      return Res;
+   end Get_Multidim_Elements;
+
+   --  Equality of multi-dimensional arrays.
+   function Eval_Multidim_Equality
+     (Left, Right : Iir; Ltype, Rtype : Iir; Dim : Natural) return Boolean
+   is
+      Lels : constant Iir_Array := Get_Multidim_Elements (Left, Ltype, Dim);
+      Rels : constant Iir_Array := Get_Multidim_Elements (Right, Rtype, Dim);
+      Is_Last : constant Boolean :=
+        Dim = Flist_Last (Get_Index_Subtype_List (Ltype));
+      Res : Boolean;
+   begin
+      if Lels'Length /= Rels'Length then
+         return False;
+      end if;
+      for I in Lels'Range loop
+         if Is_Last then
+            Res := Eval_Equality (Lels (I), Rels (I));
+         else
+            Res := Eval_Multidim_Equality
+              (Lels (I), Rels (I), Ltype, Rtype, Dim + 1);
+         end if;
+         if not Res then
+            return False;
+         end if;
+      end loop;
+      return True;
+   end Eval_Multidim_Equality;
+
+   --  Compare LEFT and RIGHT.  If the elements are not scalar (only possible
+   --  for the equality), the result is either COMPARE_EQ or not.
+   function Eval_Array_Compare (Left, Right : Iir) return Compare_Type
+   is
+      Ltype : constant Iir := Get_Type (Left);
+   begin
+      if Get_Nbr_Elements (Get_Index_Subtype_List (Ltype)) > 1 then
+         if Eval_Multidim_Equality (Left, Right, Ltype, Get_Type (Right), 0)
+         then
+            return Compare_Eq;
+         else
+            return Compare_Lt;
+         end if;
+      elsif Get_Kind (Left) = Iir_Kind_String_Literal8
         and then Get_Kind (Right) = Iir_Kind_String_Literal8
       then
          --  Common case: both parameters are strings.
@@ -1970,6 +2047,9 @@ package body Vhdl.Evaluation is
       else
          --  General case.
          declare
+            Is_Scalar : constant Boolean :=
+              (Get_Kind (Get_Element_Subtype (Ltype))
+                 in Iir_Kinds_Scalar_Type_And_Subtype_Definition);
             Left_Val, Right_Val : Iir;
             R_List, L_List : Iir_Flist;
             R_Len, L_Len : Natural;
@@ -1987,8 +2067,14 @@ package body Vhdl.Evaluation is
             Res := Compare_Eq;
             P := 0;
             while P < L_Len and P < R_Len loop
-               Res := Eval_Scalar_Compare (Get_Nth_Element (L_List, P),
-                                             Get_Nth_Element (R_List, P));
+               if Is_Scalar then
+                  Res := Eval_Scalar_Compare (Get_Nth_Element (L_List, P),
+                                              Get_Nth_Element (R_List, P));
+               elsif not Eval_Equality (Get_Nth_Element (L_List, P),
+                                        Get_Nth_Element (R_List, P))
+               then
+                  Res := Compare_Lt;
+               end if;
                exit when Res /= Compare_Eq;
                P := P + 1;
             end loop;
@@ -2163,8 +2249,6 @@ package body Vhdl.Evaluation is
       return Eval_Logic_Not (Less);
    end Eval_Logic_Match_Greater_Equal;
 
-   function Eval_Equality (Left, Right : Iir) return Boolean;
-
    --  CHOICES is a chain of choice from a record aggregate; FEL is an Flist
    --  whose length is the number of element of the record type.
    --  Fill FEL with the associated expressions from CHOICES, so that it is
@@ -2259,26 +2343,42 @@ package body Vhdl.Evaluation is
    function Eval_Equality (Left, Right : Iir) return Boolean
    is
       Ltype : constant Iir := Get_Base_Type (Get_Type (Left));
+      L, R : Iir;
+      Res : Boolean;
    begin
       pragma Assert
         (Get_Kind (Ltype) = Get_Kind (Get_Base_Type (Get_Type (Right))));
 
+      --  The operands may be the elements of an aggregate, which are not
+      --  always evaluated.
+      L := Eval_Static_Expr (Left);
+      R := Eval_Static_Expr (Right);
+
+      if Is_Overflow_Literal (L) or else Is_Overflow_Literal (R) then
+         --  An error or a warning was already emitted.
+         return False;
+      end if;
+
       case Get_Kind (Ltype) is
          when Iir_Kind_Enumeration_Type_Definition =>
-            return Get_Enum_Pos (Left) = Get_Enum_Pos (Right);
+            Res := Get_Enum_Pos (L) = Get_Enum_Pos (R);
          when Iir_Kind_Physical_Type_Definition =>
-            return Get_Physical_Value (Left) = Get_Physical_Value (Right);
+            Res := Get_Physical_Value (L) = Get_Physical_Value (R);
          when Iir_Kind_Integer_Type_Definition =>
-            return Get_Value (Left) = Get_Value (Right);
+            Res := Get_Value (L) = Get_Value (R);
          when Iir_Kind_Floating_Type_Definition =>
-            return Get_Fp_Value (Left) = Get_Fp_Value (Right);
+            Res := Get_Fp_Value (L) = Get_Fp_Value (R);
          when Iir_Kind_Array_Type_Definition =>
-            return Eval_Array_Compare (Left, Right) = Compare_Eq;
+            Res := Eval_Array_Compare (L, R) = Compare_Eq;
          when Iir_Kind_Record_Type_Definition =>
-            return Eval_Record_Equality (Left, Right);
+            Res := Eval_Record_Equality (L, R);
          when others =>
             Error_Kind ("eval_equality", Ltype);
       end case;
+
+      Free_Eval_Static_Expr (L, Left);
+      Free_Eval_Static_Expr (R, Right);
+      return Res;
    end Eval_Equality;
 
    --  ORIG is either a dyadic operator or a function call.
