@@ -76,8 +76,8 @@ package Netlists.Utils is
    function Disconnect_And_Get (Inst : Instance; I : Port_Idx) return Net;
 
    --  Return true IFF L and R is the same net.
-   --  Either because L = R (obvious case) or because both are the same
-   --  selection of the same net.
+   --  Either because L = R (obvious case) or because both are the result of
+   --  the same (small) combinational expression of the same nets.
    function Same_Net (L, R : Net) return Boolean;
 
    --  Like Same_Net but for a clock.  L and R must be both the output of
