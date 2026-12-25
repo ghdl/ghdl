@@ -332,6 +332,9 @@ package body Synth.Verilog_Exprs is
                Res := Build_Dyadic (Ctxt, Id_And, Ln, Rn);
             when Binop_Bit_Xor =>
                Res := Build_Dyadic (Ctxt, Id_Xor, Ln, Rn);
+            when Binop_Bit_Nxor
+               | Binop_Bit_Xnor =>
+               Res := Build_Dyadic (Ctxt, Id_Xnor, Ln, Rn);
 
             when Binop_Add =>
                Res := Build_Dyadic (Ctxt, Id_Add, Ln, Rn);
@@ -343,10 +346,21 @@ package body Synth.Verilog_Exprs is
                Res := Build_Dyadic (Ctxt, Id_Umul, Ln, Rn);
             when Binop_Udiv =>
                Res := Build_Dyadic (Ctxt, Id_Udiv, Ln, Rn);
+            when Binop_Sdiv =>
+               Res := Build_Dyadic (Ctxt, Id_Sdiv, Ln, Rn);
+            when Binop_Umod =>
+               Res := Build_Dyadic (Ctxt, Id_Umod, Ln, Rn);
+            when Binop_Smod =>
+               --  IEEE 1800-2017 11.4.3 Arithmetic operators
+               --  The result of a modulus operation shall take the sign of
+               --  the first operand.
+               Res := Build_Dyadic (Ctxt, Id_Srem, Ln, Rn);
 
-            when Binop_Log_Ne =>
+            when Binop_Log_Ne
+               | Binop_Case_Ne =>
                Res := Build_Compare (Ctxt, Id_Ne, Ln, Rn);
-            when Binop_Log_Eq =>
+            when Binop_Log_Eq
+               | Binop_Case_Eq =>
                --  Reduce 'N == 1'b0' to '!N'
                --  That's the canonical form for clocks.
                if Get_Width (Ln) = 1
@@ -359,6 +373,12 @@ package body Synth.Verilog_Exprs is
                end if;
             when Binop_Slt =>
                Res := Build_Compare (Ctxt, Id_Slt, Ln, Rn);
+            when Binop_Sle =>
+               Res := Build_Compare (Ctxt, Id_Sle, Ln, Rn);
+            when Binop_Sge =>
+               Res := Build_Compare (Ctxt, Id_Sge, Ln, Rn);
+            when Binop_Sgt =>
+               Res := Build_Compare (Ctxt, Id_Sgt, Ln, Rn);
             when Binop_Ult =>
                Res := Build_Compare (Ctxt, Id_Ult, Ln, Rn);
             when Binop_Ule =>
@@ -419,6 +439,8 @@ package body Synth.Verilog_Exprs is
          case Get_Unary_Op (N) is
             when Unop_Plus =>
                return V;
+            when Unop_Minus =>
+               Res := Build_Monadic (Ctxt, Id_Neg, Vn);
             when Unop_Bit_Neg =>
                Res := Build_Monadic (Ctxt, Id_Not, Vn);
             when Unop_Logic_Neg =>
@@ -437,14 +459,21 @@ package body Synth.Verilog_Exprs is
                Res := Build_Reduce (Ctxt, Id_Red_Or, Vn);
             when Unop_Red_Nor =>
                Res := Build_Reduce (Ctxt, Id_Red_Or, Vn);
+               Set_Location (Res, N);
                Res := Build_Monadic (Ctxt, Id_Not, Res);
             when Unop_Red_And =>
                Res := Build_Reduce (Ctxt, Id_Red_And, Vn);
+            when Unop_Red_Nand =>
+               Res := Build_Reduce (Ctxt, Id_Red_And, Vn);
+               Set_Location (Res, N);
+               Res := Build_Monadic (Ctxt, Id_Not, Res);
             when Unop_Red_Xor =>
                Res := Build_Reduce (Ctxt, Id_Red_Xor, Vn);
-            when others =>
-               Error_Kind ("synth_unary_op: "
-                             & Unary_Ops'Image (Get_Unary_Op (N)), N);
+            when Unop_Red_Nxor
+               | Unop_Red_Xnor =>
+               Res := Build_Reduce (Ctxt, Id_Red_Xor, Vn);
+               Set_Location (Res, N);
+               Res := Build_Monadic (Ctxt, Id_Not, Res);
          end case;
          Set_Location (Res, N);
 
