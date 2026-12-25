@@ -1044,9 +1044,8 @@ package body Netlists.Disp_Vhdl is
                Disp_Template ("to_integer (\ui1)) := \i4;" & NL, Port_Inst);
                Wr_Line ("    end if;");
             when Id_Mem_Rd =>
-               Disp_Template ("    \o1 <= ", Port_Inst);
-               Disp_Template ("\l0", Mem);
-               Disp_Template ("(to_integer (\ui1));" & NL, Port_Inst);
+               --  Displayed after the writes.
+               null;
             when Id_Mem_Rd_Sync =>
                Disp_Template
                  ("    if \ei2 and (\fi3 = '1') then" & NL,
@@ -1062,6 +1061,21 @@ package body Netlists.Disp_Vhdl is
          end case;
          Port := Get_Output (Port_Inst, 0);
       end loop;
+
+      --  An asynchronous read always returns the current value, so it must be
+      --  after all the writes.
+      Port := Ports;
+      loop
+         Port_Inst := Get_Input_Parent (Get_First_Sink (Port));
+         exit when Get_Id (Port_Inst) in Id_Memory | Id_Memory_Init;
+         if Get_Id (Port_Inst) = Id_Mem_Rd then
+            Disp_Template ("    \o1 <= ", Port_Inst);
+            Disp_Template ("\l0", Mem);
+            Disp_Template ("(to_integer (\ui1));" & NL, Port_Inst);
+         end if;
+         Port := Get_Output (Port_Inst, 0);
+      end loop;
+
       if not Has_Sensitivity then
          --  All the addresses are constant.
          Wr_Line ("    wait;");
