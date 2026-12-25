@@ -1497,7 +1497,18 @@ package body Trans.Chap9 is
                     and then Get_Parent (Hdr) /= Null_Iir
                   then
                      Ent := Hdr;
-                     Chap1.Translate_Entity_Subprograms (Hdr);
+                     --  The processes of the entity can call subprograms of
+                     --  the current block (associated with the generics), so
+                     --  give access to it through the origin field.
+                     declare
+                        Hdr_Info : constant Block_Info_Acc := Get_Info (Hdr);
+                     begin
+                        Set_Scope_Via_Field_Ptr (Base_Info.Block_Scope,
+                                                 Hdr_Info.Block_Origin_Field,
+                                                 Hdr_Info.Block_Scope'Access);
+                        Chap1.Translate_Entity_Subprograms (Hdr);
+                        Clear_Scope (Base_Info.Block_Scope);
+                     end;
                   else
                      Ent := Get_Entity_From_Entity_Aspect
                        (Get_Instantiated_Unit (Stmt));
