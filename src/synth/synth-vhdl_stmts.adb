@@ -4747,9 +4747,49 @@ package body Synth.Vhdl_Stmts is
       return Res;
    end Synth_Psl_NFA;
 
+   --  Extract from N the edge CLK and the condition EN (No_Net if there is no
+   --  condition).  N can be an edge or a conjunction with one edge.
+   --  CLK is No_Net if there is not exactly one edge.
+   procedure Extract_Psl_Clock (Ctxt : Context_Acc;
+                                N : Net;
+                                Stmt : Node;
+                                Clk : out Net;
+                                En : out Net)
+   is
+      Inst : constant Instance := Get_Net_Parent (N);
+      Clk1, En1 : Net;
+   begin
+      Clk := No_Net;
+      En := No_Net;
+
+      case Get_Id (Inst) is
+         when Edge_Module_Id =>
+            Clk := N;
+         when Id_And =>
+            Extract_Psl_Clock (Ctxt, Get_Input_Net (Inst, 0), Stmt, Clk, En);
+            Extract_Psl_Clock (Ctxt, Get_Input_Net (Inst, 1), Stmt, Clk1, En1);
+            if Clk = No_Net then
+               Clk := Clk1;
+            elsif Clk1 /= No_Net then
+               --  Two edges.
+               Clk := No_Net;
+               return;
+            end if;
+            if En = No_Net then
+               En := En1;
+            elsif En1 /= No_Net then
+               En := Build_Dyadic (Ctxt, Id_And, En, En1);
+               Set_Location (En, Stmt);
+            end if;
+         when others =>
+            En := N;
+      end case;
+   end Extract_Psl_Clock;
+
    procedure Synth_Psl_Dff (Syn_Inst : Synth_Instance_Acc;
                             Stmt : Node;
-                            Next_States : out Net)
+                            Next_States : out Net;
+                            En : out Net)
    is
       Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
       Nbr_States : constant Int32 := Get_PSL_Nbr_States (Stmt);
@@ -4758,18 +4798,20 @@ package body Synth.Vhdl_Stmts is
       States : Net;
       Init : Net;
       Rst  : Net;
+      Clk_Expr : Net;
       Clk : Net;
-      Clk_Inst : Instance;
    begin
+      En := No_Net;
+
       Mark_Expr_Pool (Marker);
       Instance_Pool := Proc_Pool'Access;
 
       --  create init net, clock net
       Init := Build_Const_UB32 (Ctxt, 1, Uns32 (Nbr_States));
       Set_Location (Init, Stmt);
-      Clk := Synth_PSL_Expression (Syn_Inst, Get_PSL_Clock (Stmt));
+      Clk_Expr := Synth_PSL_Expression (Syn_Inst, Get_PSL_Clock (Stmt));
 
-      if Clk = No_Net then
+      if Clk_Expr = No_Net then
          --  Error already reported.
          Next_States := No_Net;
          Instance_Pool := null;
@@ -4777,9 +4819,9 @@ package body Synth.Vhdl_Stmts is
          return;
       end if;
 
-      --  Check the clock is an edge and extract it.
-      Clk_Inst := Get_Net_Parent (Clk);
-      if Get_Id (Clk_Inst) not in Edge_Module_Id then
+      --  Check the clock is an edge (maybe gated) and extract it.
+      Extract_Psl_Clock (Ctxt, Clk_Expr, Stmt, Clk, En);
+      if Clk = No_Net then
          Error_Msg_Synth (Syn_Inst, Stmt, "clock is not an edge");
          Next_States := No_Net;
          Instance_Pool := null;
@@ -4824,6 +4866,12 @@ package body Synth.Vhdl_Stmts is
          Set_Location (Next_States, Stmt);
       end if;
 
+      --  Keep the states when the clock is not enabled.
+      if En /= No_Net then
+         Next_States := Build_Mux2 (Ctxt, En, States, Next_States);
+         Set_Location (Next_States, Stmt);
+      end if;
+
       Connect (Get_Input (Get_Net_Parent (States), 1), Next_States);
 
       Instance_Pool := null;
@@ -4831,7 +4879,8 @@ package body Synth.Vhdl_Stmts is
    end Synth_Psl_Dff;
 
    function Synth_Psl_Final
-     (Syn_Inst : Synth_Instance_Acc; Stmt : Node; Next_States : Net) return Net
+     (Syn_Inst : Synth_Instance_Acc; Stmt : Node; Next_States : Net; En : Net)
+     return Net
    is
       use PSL.Types;
       use PSL.NFAs;
@@ -4842,17 +4891,22 @@ package body Synth.Vhdl_Stmts is
         (Get_Build (Syn_Inst), Next_States,
          Uns32 (Get_State_Label (Get_Final_State (NFA))));
       Set_Location (Res, Stmt);
+      if En /= No_Net then
+         --  Not reached again while the states are kept.
+         Res := Build_Dyadic (Get_Build (Syn_Inst), Id_And, Res, En);
+         Set_Location (Res, Stmt);
+      end if;
       return Res;
    end Synth_Psl_Final;
 
    function Synth_Psl_Not_Final
-     (Syn_Inst : Synth_Instance_Acc; Stmt : Node; Next_States : Net)
+     (Syn_Inst : Synth_Instance_Acc; Stmt : Node; Next_States : Net; En : Net)
      return Net
    is
       Res : Net;
    begin
       Res := Build_Monadic (Get_Build (Syn_Inst), Id_Not,
-                            Synth_Psl_Final (Syn_Inst, Stmt, Next_States));
+                            Synth_Psl_Final (Syn_Inst, Stmt, Next_States, En));
       Set_Location (Res, Stmt);
       return Res;
    end Synth_Psl_Not_Final;
@@ -4862,6 +4916,7 @@ package body Synth.Vhdl_Stmts is
    is
       Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
       Next_States : Net;
+      En : Net;
       Res : Net;
       Inst : Instance;
    begin
@@ -4872,7 +4927,7 @@ package body Synth.Vhdl_Stmts is
       --  Build assume gate.
       --  Note: for synthesis, we assume the next state will be correct.
       --  (If we assume on States, then the first cycle is ignored).
-      Synth_Psl_Dff (Syn_Inst, Stmt, Next_States);
+      Synth_Psl_Dff (Syn_Inst, Stmt, Next_States, En);
       if Next_States /= No_Net then
          --  The restriction holds as long as there is a 1 in the NFA state.
          Res := Build_Reduce (Ctxt, Id_Red_Or, Next_States);
@@ -4886,6 +4941,7 @@ package body Synth.Vhdl_Stmts is
      (Syn_Inst : Synth_Instance_Acc; Stmt : Node)
    is
       Next_States : Net;
+      En : Net;
       Res : Net;
       Inst : Instance;
    begin
@@ -4896,10 +4952,10 @@ package body Synth.Vhdl_Stmts is
       --  Build cover gate.
       --  Note: for synthesis, we assume the next state will be correct.
       --  (If we assume on States, then the first cycle is ignored).
-      Synth_Psl_Dff (Syn_Inst, Stmt, Next_States);
+      Synth_Psl_Dff (Syn_Inst, Stmt, Next_States, En);
       if Next_States /= No_Net then
          --  The sequence is covered as soon as the final state is reached.
-         Res := Synth_Psl_Final (Syn_Inst, Stmt, Next_States);
+         Res := Synth_Psl_Final (Syn_Inst, Stmt, Next_States, En);
          Inst := Build_Cover
            (Get_Build (Syn_Inst), Synth_Label (Syn_Inst, Stmt), Res);
          Set_Location (Inst, Get_Location (Stmt));
@@ -4911,6 +4967,7 @@ package body Synth.Vhdl_Stmts is
    is
       Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
       Next_States : Net;
+      En : Net;
       Inst : Instance;
    begin
       if not Flags.Flag_Formal then
@@ -4920,11 +4977,11 @@ package body Synth.Vhdl_Stmts is
       --  Build assume gate.
       --  Note: for synthesis, we assume the next state will be correct.
       --  (If we assume on States, then the first cycle is ignored).
-      Synth_Psl_Dff (Syn_Inst, Stmt, Next_States);
+      Synth_Psl_Dff (Syn_Inst, Stmt, Next_States, En);
       if Next_States /= No_Net then
          Inst := Build_Assume
            (Ctxt, Synth_Label (Syn_Inst, Stmt),
-            Synth_Psl_Not_Final (Syn_Inst, Stmt, Next_States));
+            Synth_Psl_Not_Final (Syn_Inst, Stmt, Next_States, En));
          Set_Location (Inst, Get_Location (Stmt));
       end if;
    end Synth_Psl_Assume_Directive;
@@ -4939,6 +4996,7 @@ package body Synth.Vhdl_Stmts is
       Loc : constant Location_Type := Get_Location (Stmt);
       Active : NFA_State;
       Next_States : Net;
+      En : Net;
       Active_Bit : Net;
       Inst : Instance;
       Lab : Sname;
@@ -4950,14 +5008,14 @@ package body Synth.Vhdl_Stmts is
       --  Build assert gate.
       --  Note: for synthesis, we assume the next state will be correct.
       --  (If we assert on States, then the first cycle is ignored).
-      Synth_Psl_Dff (Syn_Inst, Stmt, Next_States);
+      Synth_Psl_Dff (Syn_Inst, Stmt, Next_States, En);
       if Next_States = No_Net then
          return;
       end if;
       Lab := Synth_Label (Syn_Inst, Stmt);
 
       Inst := Build_Assert
-        (Ctxt, Lab, Synth_Psl_Not_Final (Syn_Inst, Stmt, Next_States));
+        (Ctxt, Lab, Synth_Psl_Not_Final (Syn_Inst, Stmt, Next_States, En));
       Set_Location (Inst, Loc);
 
       --  Also add a cover gate to cover assertion activation.
