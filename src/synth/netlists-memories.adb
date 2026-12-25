@@ -3522,9 +3522,10 @@ package body Netlists.Memories is
       Res := Get_Net_Parent (Src);
    end Can_Infere_RAM_Mux2;
 
-   function Can_Infere_RAM (Val : Net; Prev_Val : Net; En : Net)
+   function Can_Infere_RAM (Val : Net; Prev_Val : Net; Tail : Net; En : Net)
                            return Boolean
    is
+      Has_Tail : Boolean := Tail = No_Net;
       Inst : Instance;
       --  The first dyn_insert of this register, ie the last one before a
       --  previous register (if any).
@@ -3543,6 +3544,10 @@ package body Netlists.Memories is
 
       --  Walk until the reaching Prev_Val.
       loop
+         if Get_Output (Inst, 0) = Tail then
+            Has_Tail := True;
+         end if;
+
          case Get_Id (Inst) is
             when Id_Mux2 =>
                --  Reduce the mux.
@@ -3571,6 +3576,7 @@ package body Netlists.Memories is
             when Id_Signal
               | Id_Isignal =>
                return Get_Output (Inst, 0) = Prev_Val
+                 and then Has_Tail
                  and then (En = No_Net
                              or else First = No_Instance
                              or else Can_Add_Enable (First, En, False));
