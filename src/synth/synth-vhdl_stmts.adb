@@ -4906,8 +4906,9 @@ package body Synth.Vhdl_Stmts is
       Next_States :=
         Synth_Psl_NFA (Syn_Inst, Get_PSL_NFA (Stmt), Nbr_States, States, Stmt);
 
-      --  Handle sync_abort.
-      if Rst /= No_Net and then not Has_Async_Abort then
+      --  Handle abort.  This is also needed for async_abort: the reset of the
+      --  registers doesn't affect NEXT_STATES, which is used by the checks.
+      if Rst /= No_Net then
          Next_States := Build_Mux2 (Ctxt, Rst, Next_States, Init);
          Set_Location (Next_States, Stmt);
       end if;
