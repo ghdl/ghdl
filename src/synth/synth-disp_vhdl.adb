@@ -342,6 +342,59 @@ package body Synth.Disp_Vhdl is
       Disp_Suffix (Off, W, Full);
    end Disp_Out_Rhs;
 
+   --  True if the architecture uses packages that also declare types signed
+   --  and unsigned, so that the declarations of numeric_std are not directly
+   --  visible.
+   Has_Numeric_Conflict : Boolean := False;
+
+   function Is_Conflicting_Package (Pkg : Node) return Boolean is
+   begin
+      return Get_Kind (Pkg) = Iir_Kind_Package_Declaration
+        and then (Get_Identifier (Pkg) = Std_Names.Name_Std_Logic_Arith
+                    or else Get_Identifier (Pkg) = Std_Names.Name_Numeric_Bit);
+   end Is_Conflicting_Package;
+
+   --  Return True if one of the context items of UNIT is a use clause for a
+   --  package that conflicts with numeric_std.
+   function Use_Conflicting_Package (Unit : Node) return Boolean
+   is
+      Item : Node;
+      Clause : Node;
+      Name : Node;
+   begin
+      Item := Get_Context_Items (Unit);
+      while Item /= Null_Node loop
+         if Get_Kind (Item) = Iir_Kind_Use_Clause then
+            Clause := Item;
+            while Clause /= Null_Node loop
+               Name := Get_Selected_Name (Clause);
+               if Name /= Null_Node
+                 and then Get_Kind (Name) in Iir_Kinds_Denoting_Name
+                 | Iir_Kind_Selected_By_All_Name
+               then
+                  Name := Get_Prefix (Name);
+                  if Get_Kind (Name) in Iir_Kinds_Denoting_Name
+                    and then Is_Conflicting_Package (Get_Named_Entity (Name))
+                  then
+                     return True;
+                  end if;
+               end if;
+               Clause := Get_Use_Clause_Chain (Clause);
+            end loop;
+         end if;
+         Item := Get_Chain (Item);
+      end loop;
+      return False;
+   end Use_Conflicting_Package;
+
+   --  Prefix for functions of numeric_std that cannot be overloaded.
+   procedure Wr_Numeric_Std_Prefix is
+   begin
+      if Has_Numeric_Conflict then
+         Wr ("ieee.numeric_std.");
+      end if;
+   end Wr_Numeric_Std_Prefix;
+
    --  Name of the first non-anonymous type or subtype of ATYPE.
    --  We could directly use the base type, but:
    --  * it is less intuitive
@@ -358,6 +411,12 @@ package body Synth.Disp_Vhdl is
          exit when Decl /= Null_Node;
          N := Get_Parent_Type (N);
       end loop;
+      if Has_Numeric_Conflict
+        and then Is_Conflicting_Package (Get_Parent (Decl))
+      then
+         return "ieee." & Name_Table.Image (Get_Identifier (Get_Parent (Decl)))
+           & '.' & Name_Table.Image (Get_Identifier (Decl));
+      end if;
       return Name_Table.Image (Get_Identifier (Decl));
    end Type_Name_Image;
 
@@ -447,7 +506,9 @@ package body Synth.Disp_Vhdl is
             if W = 1 then
                Wr ("'0' when ");
             else
-               Wr ("std_logic_vector(to_unsigned(");
+               Wr ("std_logic_vector(");
+               Wr_Numeric_Std_Prefix;
+               Wr ("to_unsigned(");
             end if;
             Wr (Type_Name_Image (Ptype));
             Wr ("'pos (" & Pfx & ")");
@@ -510,6 +571,7 @@ package body Synth.Disp_Vhdl is
          if W > 1 then
             Wr ("std_logic_vector(");
          end if;
+         Wr_Numeric_Std_Prefix;
          if Typ.Drange.Is_Signed then
             Wr ("to_signed(");
          else
@@ -1055,6 +1117,13 @@ package body Synth.Disp_Vhdl is
       Wr ("architecture rtl of ");
       Wr (Name_Table.Image (Get_Identifier (Ent)));
       Wr_Line (" is");
+
+      Has_Numeric_Conflict := Use_Conflicting_Package (Unit);
+      if Has_Numeric_Conflict then
+         --  Make the types of numeric_std directly visible.
+         Wr_Line ("  subtype unsigned is ieee.numeric_std.unsigned;");
+         Wr_Line ("  subtype signed is ieee.numeric_std.signed;");
+      end if;
 
       --  Declare nets for the ports.
       Disp_Ports_As_Signals (Main);
