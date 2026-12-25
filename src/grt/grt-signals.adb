@@ -2588,6 +2588,7 @@ package body Grt.Signals is
                Sig.Flags.Propag := Propag_Done;
                case Mode_Signal_Implicit (Sig.S.Mode_Sig) is
                   when Mode_Guard =>
+                     Add_Forward_Propagation (Sig);
                      Add_Propagation ((Kind => Imp_Guard, Sig => Sig));
                   when Mode_Stable =>
                      Add_Forward_Propagation (Sig);
@@ -2773,11 +2774,11 @@ package body Grt.Signals is
                   Set_Net (Sig_Table.Table (I), Net, Link);
                end loop;
             end if;
-         when Mode_Signal_Forward =>
+         when Mode_Signal_Forward
+           | Mode_Guard =>
             null;
          when Mode_Transaction
-           | Mode_Above
-           | Mode_Guard =>
+           | Mode_Above =>
             for I in 1 .. Sig.Nbr_Ports loop
                Set_Net (Sig.Ports (I - 1), Net, Link);
             end loop;
@@ -2857,6 +2858,46 @@ package body Grt.Signals is
       end if;
    end Merge_Net;
 
+   --  Maximum level of the nets.
+   Max_Net_Level : Net_Level := 0;
+
+   --  Set the level of nets.
+   procedure Compute_Net_Levels
+   is
+      Net : Signal_Net_Type;
+      Targ : Signal_Net_Type;
+      Level : Net_Level;
+      Changed : Boolean;
+   begin
+      Max_Net_Level := 0;
+      loop
+         Changed := False;
+         Net := Propagation.First;
+         for I in Propagation.First .. Propagation.Last loop
+            case Propagation.Table (I).Kind is
+               when Prop_End =>
+                  --  This is also the start of the next net.
+                  Net := I;
+               when Imp_Forward =>
+                  Targ := Propagation.Table (I).Sig.Net;
+                  Level := Propagation.Table (Net).Level;
+                  if Targ /= Net
+                    and then Propagation.Table (Targ).Level <= Level
+                    and then Level < Net_Level'Last
+                  then
+                     Level := Level + 1;
+                     Propagation.Table (Targ).Level := Level;
+                     Max_Net_Level := Net_Level'Max (Max_Net_Level, Level);
+                     Changed := True;
+                  end if;
+               when others =>
+                  null;
+            end case;
+         end loop;
+         exit when not Changed;
+      end loop;
+   end Compute_Net_Levels;
+
    --  Create nets.
    --  For all signals, set the net field.
    procedure Create_Nets
@@ -2883,7 +2924,6 @@ package body Grt.Signals is
                end if;
             when Drv_One_Port
               | Eff_One_Port
-              | Imp_Guard
               | Imp_Transaction
               | Imp_Above
               | Eff_Actual
@@ -2904,7 +2944,8 @@ package body Grt.Signals is
                end if;
             when Imp_Quiet
               | Imp_Stable
-              | Imp_Delayed =>
+              | Imp_Delayed
+              | Imp_Guard =>
                Sig := Propagation.Table (I).Sig;
                if Sig.Net = No_Signal_Net then
                   --  Create a new net with only sig.
@@ -3021,10 +3062,11 @@ package body Grt.Signals is
             --  Ignore holes.
             if Offs (I) /= 0 then
                Propagation.Table (Offs (I)) :=
-                 (Kind => Prop_End, Updated => True);
+                 (Kind => Prop_End, Updated => True, Level => 0);
             end if;
          end loop;
-         Propagation.Table (1) := (Kind => Prop_End, Updated => True);
+         Propagation.Table (1) :=
+           (Kind => Prop_End, Updated => True, Level => 0);
 
          --  4) Convert back from offset to start position (on the prop_end
          --     cell).
@@ -3060,6 +3102,8 @@ package body Grt.Signals is
             Sig.Link := null;
          end loop;
       end;
+
+      Compute_Net_Levels;
    end Create_Nets;
 
    function Get_Nbr_Future return Ghdl_I32
@@ -3297,6 +3341,7 @@ package body Grt.Signals is
          if Sig.S.Time = 0 then
             --  The signal will be active on the next cycle.
             Sig.Flags.Implicit_Active_Next := True;
+            Insert_Update_Clear_Chain (Sig);
          end if;
       end if;
    end Delayed_Implicit_Process;
@@ -3377,6 +3422,10 @@ package body Grt.Signals is
 
       if Propagation.Table (Net).Updated then
          --  Propagation was already run for this net.
+         if Sig_Net.Flags.Implicit_Active_Next then
+            --  Could not be done as the signal was on the active chain.
+            Insert_Update_Clear_Chain (Sig_Net);
+         end if;
          return;
       end if;
 
@@ -3599,6 +3648,7 @@ package body Grt.Signals is
                      --  Signal is active in the next cycle.  If Time > 0, it
                      --  has been put in Future_List during creation.
                      Sig.Flags.Implicit_Active_Next := True;
+                     Insert_Update_Clear_Chain (Sig);
                   end if;
                else
                   --  LRM02 12.6.3
@@ -3830,6 +3880,8 @@ package body Grt.Signals is
    is
       Sig : Ghdl_Signal_Ptr;
       Next_Sig : Ghdl_Signal_Ptr;
+      Deferred_Chain : Ghdl_Signal_Ptr;
+      Level : Net_Level;
    begin
       --  LRM93 12.6.2
       --  1) Reset active flag: all signals active in the previous cycle are
@@ -3968,21 +4020,39 @@ package body Grt.Signals is
       end if;
 
       --  For each active signal.
+      Level := 0;
+      Deferred_Chain := Signal_End;
       loop
-         --  Extract an active signal.
-         Sig := Signal_Active_Chain;
-         Next_Sig := Sig.Link;
+         loop
+            --  Extract an active signal.
+            Sig := Signal_Active_Chain;
+            Next_Sig := Sig.Link;
 
-         --  Leave Signal_End.
-         exit when Next_Sig = null;
+            --  Leave Signal_End.
+            exit when Next_Sig = null;
 
-         --  (Remove it from the chain).
-         Signal_Active_Chain := Next_Sig;
-         Sig.Link := null;
+            --  (Remove it from the chain).
+            Signal_Active_Chain := Next_Sig;
 
-         Update_A_Signal (Sig);
+            if Level < Max_Net_Level
+              and then Sig.Net in Signal_Net_Defined
+              and then Propagation.Table (Sig.Net).Level > Level
+            then
+               --  To be updated after its dependences.
+               Sig.Link := Deferred_Chain;
+               Deferred_Chain := Sig;
+            else
+               Sig.Link := null;
+               Update_A_Signal (Sig);
+            end if;
+         end loop;
 
-         Sig := Next_Sig;
+         exit when Deferred_Chain = Signal_End;
+
+         --  Now, the signals of the next level.
+         Signal_Active_Chain := Deferred_Chain;
+         Deferred_Chain := Signal_End;
+         Level := Level + 1;
       end loop;
 
       if Deposite_Chain.First /= null then
