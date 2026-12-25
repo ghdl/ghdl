@@ -804,11 +804,23 @@ package body Trans.Chap5 is
             Bounds := Get_Unconstrained_Port_Bounds (Assoc, Port);
          when Iir_Kind_Association_Element_Open =>
             declare
-               Actual_Type : constant Iir :=
-                 Get_Type (Get_Default_Value (Port));
+               Value : constant Iir := Get_Default_Value (Port);
+               Value_Type : constant Iir := Get_Type (Value);
+               Val : Mnode;
             begin
-               Chap3.Create_Composite_Subtype (Actual_Type);
-               Bounds := Chap3.Get_Composite_Type_Bounds (Actual_Type);
+               if Is_Fully_Constrained_Type (Value_Type) then
+                  Chap3.Create_Composite_Subtype (Value_Type);
+                  Bounds := Chap3.Get_Composite_Type_Bounds (Value_Type);
+               else
+                  --  The bounds are those of the value.  Copy them, as the
+                  --  value may be on the stack.
+                  Val := E2M (Chap7.Translate_Expression (Value),
+                              Get_Info (Value_Type), Mode_Value);
+                  Stabilize (Val);
+                  Bounds := Alloc_Bounds (Value_Type, Alloc_System);
+                  Chap3.Copy_Bounds
+                    (Bounds, Chap3.Get_Composite_Bounds (Val), Value_Type);
+               end if;
             end;
          when Iir_Kind_Association_Element_By_Individual =>
             declare
@@ -841,13 +853,31 @@ package body Trans.Chap5 is
       Close_Temp;
    end Elab_Unconstrained_Port_Bounds;
 
+   --  Save the default value of PORT (if any).  This is the initial value of
+   --  its drivers.
+   procedure Elab_Port_Default_Value (Port : Iir)
+   is
+      Value : Iir;
+   begin
+      if Get_Kind (Port) = Iir_Kind_Interface_View_Declaration then
+         return;
+      end if;
+      Value := Get_Default_Value (Port);
+      if Is_Valid (Value) then
+         Chap9.Destroy_Types (Value);
+         Chap4.Elab_Object_Init
+           (Get_Var (Get_Info (Port).Signal_Val,
+                     Get_Info (Get_Type (Port)), Mode_Value),
+            Port, Value, Alloc_System);
+      end if;
+   end Elab_Port_Default_Value;
+
    procedure Elab_Port_Map_Aspect
      (Header : Iir; Map : Iir; Block_Parent : Iir; Formal_Env : Map_Env)
    is
       Actual_Env : Map_Env;
       Assoc : Iir;
       Inter : Iir;
-      Value : Iir;
    begin
       Save_Map_Env (Actual_Env, Formal_Env.Scope_Ptr);
 
@@ -894,21 +924,7 @@ package body Trans.Chap5 is
                  | Iir_Kind_Association_Element_By_Name =>
                   if Get_Whole_Association_Flag (Assoc) then
                      if Get_Collapse_Signal_Flag (Assoc) then
-                        if Get_Kind (Formal_Base)
-                          /= Iir_Kind_Interface_View_Declaration
-                        then
-                           Value := Get_Default_Value (Formal_Base);
-                        else
-                           Value := Null_Iir;
-                        end if;
-                        if Is_Valid (Value) then
-                           --  Set default value.
-                           Chap9.Destroy_Types (Value);
-                           Chap4.Elab_Object_Init
-                             (Get_Var (Get_Info (Formal_Base).Signal_Val,
-                                       Fbt_Info, Mode_Value),
-                              Inter, Value, Alloc_System);
-                        end if;
+                        Elab_Port_Default_Value (Formal_Base);
                         --  For collapsed association, copy signals.
                         Elab_Port_Map_Aspect_Assoc
                           (Assoc, Formal, True, Formal_Env, Actual_Env);
@@ -916,6 +932,7 @@ package body Trans.Chap5 is
                         --  Create non-collapsed signals.
                         Chap4.Elab_Signal_Declaration_Object
                           (Formal, Block_Parent, False);
+                        Elab_Port_Default_Value (Formal_Base);
                         --  And associate
                         Elab_Port_Map_Aspect_Assoc_Or_Inertial
                              (Assoc, Formal, Formal_Env, Actual_Env);
@@ -934,6 +951,7 @@ package body Trans.Chap5 is
                   if Get_Whole_Association_Flag (Assoc) then
                      Chap4.Elab_Signal_Declaration_Object
                        (Formal, Block_Parent, False);
+                     Elab_Port_Default_Value (Formal_Base);
                   end if;
             end case;
             Close_Temp;
