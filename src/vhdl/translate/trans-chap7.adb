@@ -3773,7 +3773,7 @@ package body Trans.Chap7 is
             Case_Blk   : O_Case_Block;
             Label      : O_Snode;
             Len_Tmp    : O_Enode;
-            Expr       : Iir;
+            Assoc      : Iir;
          begin
             Open_Temp;
             --  Create a loop from left +- number of positionnals associations
@@ -3806,17 +3806,23 @@ package body Trans.Chap7 is
                --  No Expr_Eval.
                pragma Assert (Get_Info (El) = null);
 
+               --  Gather the choices of the alternative, so that the
+               --  expression is translated only once: a type created by the
+               --  expression is elaborated only by the first translation.
+               Assoc := El;
                Start_Choice (Case_Blk);
-               Chap8.Translate_Case_Choice (El, Range_Type, Case_Blk);
+               loop
+                  Chap8.Translate_Case_Choice (El, Range_Type, Case_Blk);
+                  El := Get_Chain (El);
+                  exit when El = Null_Iir
+                    or else not Get_Same_Alternative_Flag (El);
+                  pragma Assert (Get_Info (El) = null);
+               end loop;
                Finish_Choice (Case_Blk);
-               if not Get_Same_Alternative_Flag (El) then
-                  Expr := Get_Associated_Expr (El);
-               end if;
-               Do_Assign (El, Expr, Assoc_Len);
+               Do_Assign (Assoc, Get_Associated_Expr (Assoc), Assoc_Len);
                New_Assign_Stmt
                  (New_Obj (Var_Alen),
                   New_Lit (New_Index_Lit (Unsigned_64 (Assoc_Len))));
-               El := Get_Chain (El);
             end loop;
             Finish_Case_Stmt (Case_Blk);
             --  Update var_pos
