@@ -774,6 +774,41 @@ package body Elab.Vhdl_Insts is
       return Res;
    end Elab_Individual_Subtype;
 
+   --  Return the type given by the conversions of ASSOC for an unconstrained
+   --  port, or null if they do not define it.
+   --
+   --  LRM08 5.3.2.2 Index constraints and discrete ranges
+   --  [...] if the actual part includes a conversion function or a type
+   --  conversion, then the result type of that function or the type mark of
+   --  the type conversion shall define a constraint [...]
+   --  [...] if the formal part includes a conversion function or a type
+   --  conversion, then the parameter subtype of that function or the type
+   --  mark of the type conversion shall define a constraint [...]
+   function Elab_Conversion_Port_Type
+     (Syn_Inst : Synth_Instance_Acc; Assoc : Node) return Type_Acc
+   is
+      In_Conv : constant Node := Get_Actual_Conversion (Assoc);
+      Out_Conv : constant Node := Get_Formal_Conversion (Assoc);
+      Atype : Node;
+   begin
+      if In_Conv /= Null_Node then
+         Atype := Get_Type (In_Conv);
+         if Is_Fully_Constrained_Type (Atype) then
+            return Get_Subtype_Object (Syn_Inst, Atype);
+         end if;
+      end if;
+      if Out_Conv /= Null_Node
+        and then Get_Kind (Out_Conv) = Iir_Kind_Function_Call
+      then
+         Atype := Get_Type (Get_Interface_Declaration_Chain
+                              (Get_Implementation (Out_Conv)));
+         if Is_Fully_Constrained_Type (Atype) then
+            return Get_Subtype_Object (Syn_Inst, Atype);
+         end if;
+      end if;
+      return null;
+   end Elab_Conversion_Port_Type;
+
    procedure Elab_Port_Association_Type (Sub_Inst : Synth_Instance_Acc;
                                          Syn_Inst : Synth_Instance_Acc;
                                          Inter : Node;
@@ -812,7 +847,10 @@ package body Elab.Vhdl_Insts is
                   Res := Val.Typ;
                end if;
             when Iir_Kind_Association_Element_By_Name =>
-               Res := Exec_Name_Subtype (Syn_Inst, Get_Actual (Assoc));
+               Res := Elab_Conversion_Port_Type (Syn_Inst, Assoc);
+               if Res = null then
+                  Res := Exec_Name_Subtype (Syn_Inst, Get_Actual (Assoc));
+               end if;
             when Iir_Kind_Association_Element_By_Individual =>
                Res := Elab_Individual_Subtype (Syn_Inst, Assoc);
             when Iir_Kind_Association_Element_Open =>

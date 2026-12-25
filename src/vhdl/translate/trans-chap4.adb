@@ -4123,11 +4123,21 @@ package body Trans.Chap4 is
                        New_Lit (New_Sizeof (Out_Tinfo.B.Bounds_Type,
                                             Ghdl_Index_Type)),
                        Out_Tinfo.B.Bounds_Ptr_Type));
-         --  Convert bounds.
-         Chap7.Translate_Type_Conversion_Array_Bounds
-           (Chap3.Get_Composite_Bounds (Dest_Sig),
-            Chap3.Get_Composite_Bounds (Src_Sig),
-            Out_Type, In_Type, Conv);
+         if Get_Kind (Conv) = Iir_Kind_Function_Call
+           and then Is_Fully_Constrained_Type (Get_Type (Conv))
+         then
+            --  The bounds are those of the result of the function.
+            Chap3.Copy_Bounds
+              (Chap3.Get_Composite_Bounds (Dest_Sig),
+               Chap3.Get_Composite_Type_Bounds (Get_Type (Conv)),
+               Out_Type);
+         else
+            --  Convert bounds.
+            Chap7.Translate_Type_Conversion_Array_Bounds
+              (Chap3.Get_Composite_Bounds (Dest_Sig),
+               Chap3.Get_Composite_Bounds (Src_Sig),
+               Out_Type, In_Type, Conv);
+         end if;
          --  Allocate sig base
          Chap3.Allocate_Unbounded_Composite_Base
            (Alloc_System, Dest_Sig, Out_Type);
