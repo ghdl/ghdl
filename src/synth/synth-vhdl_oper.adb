@@ -418,6 +418,13 @@ package body Synth.Vhdl_Oper is
       return Create_Value_Net (Res, Create_Res_Bound (Vec));
    end Synth_Dyadic_Vec_Log;
 
+   function Is_Null_Vector (V : Valtyp) return Boolean is
+   begin
+      return V /= No_Valtyp
+        and then V.Typ.Kind = Type_Vector
+        and then V.Typ.Abound.Len = 0;
+   end Is_Null_Vector;
+
    function Synth_Compare_Xxx_Xxx (Ctxt : Context_Acc;
                                    Id : Compare_Module_Id;
                                    W : Width;
@@ -973,6 +980,18 @@ package body Synth.Vhdl_Oper is
          return Create_Value_Net (Edge, Res_Typ);
       end Synth_Negedge;
    begin
+      if Def in Iir_Predefined_Ieee_Numeric_Std_Gt_Uns_Uns
+        .. Iir_Predefined_Ieee_Numeric_Std_Ne_Int_Sgn
+        and then (Is_Null_Vector (L) or else Is_Null_Vector (R))
+      then
+         --  Like the package: the result is false if an operand is a null
+         --  array, except for "/=".
+         return Create_Value_Discrete
+           (Boolean'Pos (Def in Iir_Predefined_Ieee_Numeric_Std_Ne_Uns_Uns
+                           .. Iir_Predefined_Ieee_Numeric_Std_Ne_Int_Sgn),
+            Boolean_Type);
+      end if;
+
       case Def is
          --  GCOV_EXCL_START (not called)
          when Iir_Predefined_Error
