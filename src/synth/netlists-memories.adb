@@ -419,7 +419,10 @@ package body Netlists.Memories is
    --  Lower memidx/addidx to simpler gates (concat).
    --  ADDR is the address net with memidx/addidx gates.
    --  VAL_WD is the width of the data port.
-   procedure Convert_Memidx (Ctxt : Context_Acc; Addr : in out Net)
+   --  Convert ADDR (memidx and addidx) to the address of a memory of DEPTH
+   --  words.
+   procedure Convert_Memidx
+     (Ctxt : Context_Acc; Addr : in out Net; Depth : Uns32)
    is
       --  Number of memidx.
       Nbr_Idx : constant Nat32 := Nat32 (Count_Memidx (Addr));
@@ -484,6 +487,13 @@ package body Netlists.Memories is
       Remove_Memidx (Addr);
 
       Addr := Low_Addr;
+
+      --  The address can be too narrow when the index cannot reach the end of
+      --  the memory.
+      if Get_Width (Addr) < Clog2 (Depth) then
+         Addr := Build2_Uresize
+           (Ctxt, Addr, Clog2 (Depth), Get_Location (Get_Net_Parent (Addr)));
+      end if;
    end Convert_Memidx;
 
    procedure Convert_Memidx (Ctxt : Context_Acc;
@@ -497,7 +507,7 @@ package body Netlists.Memories is
       --  FIXME: doesn't work if only a part of the reg is a memory.
       pragma Assert (Mem_Size mod Val_Wd = 0);
 
-      Convert_Memidx (Ctxt, Addr);
+      Convert_Memidx (Ctxt, Addr, Mem_Size / Val_Wd);
    end Convert_Memidx;
 
    --  Return True iff MUX_INP is a mux2 input whose output is connected to a
@@ -2152,7 +2162,8 @@ package body Netlists.Memories is
       Disconnect (Inp2);
 
       --  Build the address net.
-      Convert_Memidx (Ctxt, Addr);
+      Convert_Memidx (Ctxt, Addr, Get_Width (Tails (Idx))
+                                    / (Offs (Idx + 1) - Offs (Idx)));
 
       --  Optimize the network.
       Maybe_Swap_Concat_Mux_Dff (Ctxt, In_Inst);
@@ -2252,7 +2263,9 @@ package body Netlists.Memories is
                      Inp2 := Get_Input (Inst, 2);
                      Addr := Get_Driver (Inp2);
                      Disconnect (Inp2);
-                     Convert_Memidx (Ctxt, Addr);
+                     Convert_Memidx
+                       (Ctxt, Addr, Get_Width (Tails (Idx))
+                                      / (Offs (Idx + 1) - Offs (Idx)));
                      if Get_Id (Inst) = Id_Dyn_Insert_En then
                         Inp2 := Get_Input (Inst, 3);
                         En := Get_Driver (Inp2);
