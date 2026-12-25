@@ -2813,9 +2813,11 @@ package body Trans.Chap8 is
                   when Iir_Kind_Function_Call =>
                      Imp := Get_Implementation (Expr);
                      Info := Get_Info (Imp);
-                     --  Note: Implicit functions don't have info.  A few of
-                     --  them (like to_string) return the result on stack2.
+                     --  Note: Implicit functions don't have info, or have an
+                     --  info for operators.  A few of them (like to_string)
+                     --  return the result on stack2.
                      return Info /= null
+                       and then Info.Kind = Kind_Subprg
                        and then Info.Use_Stack2;
                   when Iir_Kinds_Monadic_Operator
                     | Iir_Kinds_Dyadic_Operator =>

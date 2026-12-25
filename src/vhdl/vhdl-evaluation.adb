@@ -2700,8 +2700,23 @@ package body Vhdl.Evaluation is
             raise Internal_Error;
 
          when Iir_Predefined_Array_Minimum
-           | Iir_Predefined_Array_Maximum
-           | Iir_Predefined_Vector_Minimum
+           | Iir_Predefined_Array_Maximum =>
+            declare
+               Is_Lt : constant Boolean :=
+                 Eval_Array_Compare (Left, Right) = Compare_Lt;
+               Res : Iir;
+            begin
+               if Is_Lt = (Func = Iir_Predefined_Array_Minimum) then
+                  Res := Left;
+               else
+                  Res := Right;
+               end if;
+               return Build_Simple_Aggregate
+                 (Get_Simple_Aggregate_List (Eval_String_Literal (Res)),
+                  Orig, Get_Type (Res));
+            end;
+
+         when Iir_Predefined_Vector_Minimum
            | Iir_Predefined_Vector_Maximum =>
             raise Internal_Error;
 
