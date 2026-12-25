@@ -4673,8 +4673,8 @@ package body Synth.Vhdl_Stmts is
    begin
       D_Arr := new Net_Array'(0 .. Nbr_States - 1 => No_Net);
 
-      --  First state
-      S := Get_First_State (NFA);
+      --  Start state.  This is not always the first one of the list.
+      S := Get_Start_State (NFA);
 
       --  Check if there is a loop-back with TRUE.
       --  If so, keep the state to optimize the expression.
@@ -4692,6 +4692,7 @@ package body Synth.Vhdl_Stmts is
       end loop;
 
       --  For each state:
+      S := Get_First_State (NFA);
       while S /= No_State loop
          S_Num := Get_State_Label (S);
          I := Build_Extract_Bit (Ctxt, States, Uns32 (S_Num));
