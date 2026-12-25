@@ -1936,13 +1936,35 @@ package body Synth.Vhdl_Expr is
                                       Call : Node) return Net
    is
       use PSL.Types;
+      Clock : constant Node := Get_Clock_Expression (Call);
       Iclock  : PSL_Node;
+      Val : Valtyp;
+      Res : Net;
    begin
-      pragma Assert (Get_Clock_Expression (Call) = Null_Node);
+      if Clock /= Null_Node then
+         Val := Synth_Expression_With_Basetype (Syn_Inst, Clock);
+         if Val = No_Valtyp then
+            return No_Net;
+         end if;
+         Res := Get_Net (Get_Build (Syn_Inst), Val);
+      else
+         Iclock := Get_Default_Clock (Call);
+         if Iclock = Null_PSL_Node then
+            Error_Msg_Synth (Syn_Inst, Call, "no clock for the PSL function");
+            return No_Net;
+         end if;
+         Res := Synth_PSL_Expression (Syn_Inst, Iclock);
+         if Res = No_Net then
+            return No_Net;
+         end if;
+      end if;
 
-      Iclock := Get_Default_Clock (Call);
-      pragma Assert (Iclock /= Null_PSL_Node);
-      return Synth_PSL_Expression (Syn_Inst, Iclock);
+      if Get_Id (Get_Net_Parent (Res)) not in Edge_Module_Id then
+         Error_Msg_Synth
+           (Syn_Inst, Call, "clock of the PSL function is not an edge");
+         return No_Net;
+      end if;
+      return Res;
    end Synth_Psl_Function_Clock;
 
    function Synth_Psl_Prev (Syn_Inst : Synth_Instance_Acc; Call : Node)
@@ -1959,6 +1981,9 @@ package body Synth.Vhdl_Expr is
       Expr := Synth_Expression_With_Basetype (Syn_Inst, Get_Expression (Call));
 
       Clk_Net := Synth_Psl_Function_Clock (Syn_Inst, Call);
+      if Clk_Net = No_Net or else Expr = No_Valtyp then
+         return No_Valtyp;
+      end if;
 
       if Count /= Null_Node then
          Count_Val := Synth_Expression (Syn_Inst, Count);
@@ -1990,6 +2015,9 @@ package body Synth.Vhdl_Expr is
       Expr := Synth_Expression_With_Basetype (Syn_Inst, Get_Expression (Call));
 
       Clk_Net := Synth_Psl_Function_Clock (Syn_Inst, Call);
+      if Clk_Net = No_Net or else Expr = No_Valtyp then
+         return No_Valtyp;
+      end if;
 
       if Expr.Typ.W = 0 then
          --  A null vector never changes.
@@ -2021,6 +2049,9 @@ package body Synth.Vhdl_Expr is
       Expr := Synth_Expression (Syn_Inst, Get_Expression (Call));
 
       Clk_Net := Synth_Psl_Function_Clock (Syn_Inst, Call);
+      if Clk_Net = No_Net or else Expr = No_Valtyp then
+         return No_Valtyp;
+      end if;
 
       DffCurr := Get_Net (Ctxt, Expr);
       Set_Location (DffCurr, Call);
@@ -2050,7 +2081,10 @@ package body Synth.Vhdl_Expr is
    begin
       Expr := Synth_Expression (Syn_Inst, Get_Expression (Call));
 
-      Clk_Net := Synth_Psl_Function_Clock(Syn_Inst, Call);
+      Clk_Net := Synth_Psl_Function_Clock (Syn_Inst, Call);
+      if Clk_Net = No_Net or else Expr = No_Valtyp then
+         return No_Valtyp;
+      end if;
 
       DffCurr := Get_Net (Ctxt, Expr);
       Set_Location (DffCurr, Call);
