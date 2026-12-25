@@ -824,11 +824,20 @@ package body Trans.Chap5 is
          when Iir_Kind_Association_Element_By_Individual =>
             declare
                Actual_Type : constant Iir := Get_Actual_Type (Assoc);
+               Type_Bounds : Mnode;
             begin
                Chap3.Translate_Anonymous_Subtype_Definition
                  (Actual_Type, False);
                Chap3.Create_Composite_Subtype (Actual_Type);
                Bounds := Chap3.Get_Composite_Type_Bounds (Actual_Type);
+               if not Is_Static_Type (Get_Info (Actual_Type)) then
+                  --  The bounds are in a local variable of the elaboration
+                  --  subprogram.  Copy them, as they are referenced by the
+                  --  port.
+                  Type_Bounds := Stabilize (Bounds);
+                  Bounds := Chap3.Alloc_Bounds (Actual_Type, Alloc_System);
+                  Chap3.Copy_Bounds (Bounds, Type_Bounds, Actual_Type);
+               end if;
                Stabilize (Bounds);
             end;
       end case;
