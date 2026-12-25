@@ -296,6 +296,66 @@ package body Vhdl.Sem is
       end if;
    end Get_Resolver;
 
+   --  Return True if ATYPE has a resolution function (at any level) which is
+   --  not the one of ieee.std_logic_1164.
+   function Has_User_Resolution (Atype : Iir) return Boolean
+   is
+      function Is_User_Resolution (Ind : Iir) return Boolean
+      is
+         El : Iir;
+      begin
+         if Ind = Null_Iir then
+            return False;
+         end if;
+         case Get_Kind (Ind) is
+            when Iir_Kinds_Denoting_Name =>
+               return Get_Named_Entity (Ind)
+                 /= Vhdl.Ieee.Std_Logic_1164.Resolved;
+            when Iir_Kind_Array_Element_Resolution =>
+               return Is_User_Resolution (Get_Resolution_Indication (Ind));
+            when Iir_Kind_Record_Resolution =>
+               El := Get_Record_Element_Resolution_Chain (Ind);
+               while El /= Null_Iir loop
+                  if Is_User_Resolution (Get_Resolution_Indication (El)) then
+                     return True;
+                  end if;
+                  El := Get_Chain (El);
+               end loop;
+               return False;
+            when others =>
+               return True;
+         end case;
+      end Is_User_Resolution;
+   begin
+      if Get_Kind (Atype) in Iir_Kinds_Subtype_Definition
+        and then Is_User_Resolution (Get_Resolution_Indication (Atype))
+      then
+         return True;
+      end if;
+
+      case Get_Kind (Atype) is
+         when Iir_Kinds_Array_Type_Definition =>
+            return Has_User_Resolution (Get_Element_Subtype (Atype));
+         when Iir_Kind_Record_Type_Definition
+           | Iir_Kind_Record_Subtype_Definition =>
+            declare
+               List : constant Iir_Flist := Get_Elements_Declaration_List
+                 (Atype);
+            begin
+               for I in Flist_First .. Flist_Last (List) loop
+                  if Has_User_Resolution
+                    (Get_Type (Get_Nth_Element (List, I)))
+                  then
+                     return True;
+                  end if;
+               end loop;
+               return False;
+            end;
+         when others =>
+            return False;
+      end case;
+   end Has_User_Resolution;
+
    --  Return TRUE iff the actual of ASSOC can be the formal.
    --  ASSOC must be an association_element_by_expression.
    function Can_Collapse_Signals (Assoc : Iir; Formal : Iir) return Boolean
@@ -374,6 +434,15 @@ package body Vhdl.Sem is
 
       --  If the resolutions are not the same, signals cannot be collapsed.
       if Actual_Res /= Formal_Res then
+         return False;
+      end if;
+
+      --  The driving value of the formal is computed by its resolution
+      --  function, and is then a source for the actual.  Using a single signal
+      --  (and calling the resolution function only once with all the sources)
+      --  is not always equivalent.  It is for the resolution function of
+      --  std_logic_1164.
+      if Has_User_Resolution (Get_Type (Formal_Base)) then
          return False;
       end if;
 
