@@ -597,6 +597,39 @@ package body Synth.Vhdl_Oper is
       return Create_Value_Net (N, Res_Typ);
    end Synth_Minmax;
 
+   --  Minimum/maximum of the elements of a vector.
+   function Synth_Vec_Minmax (Ctxt : Context_Acc;
+                              Is_Max : Boolean;
+                              Operand : Valtyp;
+                              Expr : Node) return Valtyp
+   is
+      El_Typ : constant Type_Acc := Operand.Typ.Arr_El;
+      Len : constant Uns32 := Operand.Typ.Abound.Len;
+      Op : constant Net := Get_Net (Ctxt, Operand);
+      Id : Compare_Module_Id;
+      Res : Valtyp;
+      El : Net;
+   begin
+      if El_Typ.Kind = Type_Discrete and then El_Typ.Drange.Is_Signed then
+         Id := (if Is_Max then Id_Sgt else Id_Slt);
+      else
+         Id := (if Is_Max then Id_Ugt else Id_Ult);
+      end if;
+
+      Res := No_Valtyp;
+      for I in 0 .. Len - 1 loop
+         El := Build_Extract (Ctxt, Op, I * El_Typ.W, El_Typ.W);
+         Set_Location (El, Expr);
+         if I = 0 then
+            Res := Create_Value_Net (El, El_Typ);
+         else
+            Res := Synth_Minmax
+              (Ctxt, Create_Value_Net (El, El_Typ), Res, El_Typ, Id, Expr);
+         end if;
+      end loop;
+      return Res;
+   end Synth_Vec_Minmax;
+
    function Synth_Vec_Reduce_Monadic (Ctxt : Context_Acc;
                                       Id : Reduce_Module_Id;
                                       Neg : Boolean;
@@ -1159,6 +1192,20 @@ package body Synth.Vhdl_Oper is
             | Iir_Predefined_Ieee_Std_Logic_Arith_Abs_Sgn_Slv
             | Iir_Predefined_Ieee_Std_Logic_Signed_Abs_Slv =>
             return Synth_Vec_Monadic (Id_Abs);
+
+         when Iir_Predefined_Vector_Maximum
+           | Iir_Predefined_Vector_Minimum =>
+            if L.Typ.Abound.Len = 0
+              or else (L.Typ.Arr_El.Kind
+                         not in Type_Bit | Type_Logic | Type_Discrete)
+            then
+               Error_Msg_Synth
+                 (Get_Caller_Instance (Syn_Inst), Expr,
+                  "unhandled minimum or maximum of a vector");
+               return No_Valtyp;
+            end if;
+            return Synth_Vec_Minmax
+              (Ctxt, Def = Iir_Predefined_Vector_Maximum, L, Expr);
 
          when Iir_Predefined_TF_Reduction_And
             | Iir_Predefined_Ieee_1164_And_Suv
