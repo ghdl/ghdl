@@ -415,6 +415,9 @@ package body Vhdl.Sem_Assocs is
          when Iir_Kind_Signal_Declaration
            | Iir_Kind_Variable_Declaration =>
             Set_Use_Flag (Prefix, True);
+         when Iir_Kind_Interface_Signal_Declaration =>
+            --  The port may be read by the subprogram.
+            Set_Use_Flag (Prefix, True);
          when others =>
             null;
       end case;

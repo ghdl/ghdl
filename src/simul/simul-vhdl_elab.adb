@@ -919,7 +919,7 @@ package body Simul.Vhdl_Elab is
       Actual_Ep := (Actual_Sig, Off, Typ);
 
       --  TODO: partial collapse.
-      Is_Collapsed := Get_Collapse_Signal_Flag (Assoc)
+      Is_Collapsed := Is_Collapsed_Association (Assoc, Formal)
         and then Formal_Ep.Offs.Mem_Off = 0
         and then Formal_Ep.Typ.W = Formal_Base.Typ.W;
       pragma Assert
