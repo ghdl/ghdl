@@ -683,6 +683,23 @@ package body Vhdl.Sem is
       N_Assoc : Iir;
       Prefix : Iir;
       Object : Iir;
+
+      --  LRM08 6.5.6.3 Port clauses
+      --  If the actual part of a given association element for a formal signal
+      --  port of a block is [...] an expression that is not globally static,
+      --  then the given association element is equivalent to association of
+      --  the port with an anonymous signal implicitly declared [...]
+      --
+      --  This is the case of an indexed name whose index isn't static.
+      function Is_Inertial_Name (Name : Iir) return Boolean is
+      begin
+         return Flags.Vhdl_Std >= Vhdl_08
+           and then Get_Name_Staticness (Name) < Globally
+           and then (Get_Kind (Formal_Base)
+                       = Iir_Kind_Interface_Signal_Declaration)
+           and then Get_Mode (Formal_Base) = Iir_In_Mode
+           and then Get_Actual_Conversion (Assoc) = Null_Iir;
+      end Is_Inertial_Name;
    begin
       Actual := Get_Actual (Assoc);
       --  There has been an error, return now.
@@ -691,7 +708,10 @@ package body Vhdl.Sem is
       end if;
       Object := Name_To_Object (Actual);
 
-      if Is_Valid (Object) and then Is_Signal_Object (Object, True) then
+      if Is_Valid (Object)
+        and then Is_Signal_Object (Object, True)
+        and then not Is_Inertial_Name (Object)
+      then
          --  Port or signal or view.
 
          --  Mutate to By_Name.
