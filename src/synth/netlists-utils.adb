@@ -229,7 +229,8 @@ package body Netlists.Utils is
       return Disconnect_And_Get (Get_Input (Inst, I));
    end Disconnect_And_Get;
 
-   function Same_Net (L, R : Net) return Boolean is
+   --  DEPTH is the maximum number of gates to cross.
+   function Same_Net_Depth (L, R : Net; Depth : Natural) return Boolean is
    begin
       if L = R then
          --  Obvious case.
@@ -241,6 +242,11 @@ package body Netlists.Utils is
          return False;
       end if;
 
+      if Depth = 0 then
+         --  Too complex.
+         return False;
+      end if;
+
       declare
          Linst : constant Instance := Get_Net_Parent (L);
          Rinst : constant Instance := Get_Net_Parent (R);
@@ -249,21 +255,52 @@ package body Netlists.Utils is
             return False;
          end if;
          case Get_Id (Linst) is
-            when Id_Uextend =>
-               --  When index is extended from a subtype.
-               return Same_Net (Get_Input_Net (Linst, 0),
-                                Get_Input_Net (Rinst, 0));
-            when Id_Extract =>
-               --  When index is extracted from a record.
-               if Get_Param_Uns32 (Linst, 0) /= Get_Param_Uns32 (Rinst, 0) then
-                  return False;
-               end if;
-               return Same_Net (Get_Input_Net (Linst, 0),
-                                Get_Input_Net (Rinst, 0));
+            when Dyadic_Module_Id
+              | Monadic_Module_Id
+              | Shift_Rotate_Module_Id
+              | Compare_Module_Id
+              | Reduce_Module_Id
+              | Concat_Module_Id
+              | Mux_Module_Id
+              | Truncate_Module_Id
+              | Extend_Module_Id
+              | Id_Extract
+              | Id_Dyn_Extract
+              | Id_Memidx
+              | Id_Const_UB32
+              | Id_Const_SB32 =>
+               --  Combinational gates (which are not shared).
+               --  When index is extended from a subtype, extracted from a
+               --  record or is the result of an expression.
+               null;
             when others =>
                return False;
          end case;
+
+         if Get_Nbr_Inputs (Linst) /= Get_Nbr_Inputs (Rinst) then
+            return False;
+         end if;
+         for I in 1 .. Get_Nbr_Params (Linst) loop
+            if Get_Param_Uns32 (Linst, I - 1) /= Get_Param_Uns32 (Rinst, I - 1)
+            then
+               return False;
+            end if;
+         end loop;
+         for I in 1 .. Get_Nbr_Inputs (Linst) loop
+            if not Same_Net_Depth (Get_Input_Net (Linst, I - 1),
+                                   Get_Input_Net (Rinst, I - 1),
+                                   Depth - 1)
+            then
+               return False;
+            end if;
+         end loop;
+         return True;
       end;
+   end Same_Net_Depth;
+
+   function Same_Net (L, R : Net) return Boolean is
+   begin
+      return Same_Net_Depth (L, R, 8);
    end Same_Net;
 
    function Same_Clock (L, R : Net) return Boolean
