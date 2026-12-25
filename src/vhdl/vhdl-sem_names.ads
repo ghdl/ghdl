@@ -103,6 +103,10 @@ package Vhdl.Sem_Names is
    --  method_object of CALL.
    procedure Name_To_Method_Object (Call : Iir; Name : Iir);
 
+   --  If CALL is a call to method IMP through the name of an alias, set
+   --  method_object of CALL from the name in the alias declaration.
+   procedure Alias_To_Method_Object (Call : Iir; Imp : Iir);
+
    --  Convert name NAME to an expression (ie, can create function call).
    --  A_TYPE is the expected type of the expression.
    --  FIXME: it is unclear whether the result must be an expression or not
