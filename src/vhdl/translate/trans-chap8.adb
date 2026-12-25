@@ -4127,6 +4127,15 @@ package body Trans.Chap8 is
                   Param := Lp2M (Get_Var (Assoc_Info.Call_Assoc_Ref),
                                  Get_Info (Actual_Type), Mode_Value);
                end if;
+               if Out_Conv /= Null_Iir
+                 and then (Get_Kind (Actual_Type)
+                             in Iir_Kinds_Composite_Type_Definition)
+               then
+                  --  The result of the conversion may be unbounded.
+                  Val := Chap7.Translate_Implicit_Conv
+                    (Val, Get_Type (Out_Conv), Actual_Type,
+                     Mode_Value, Out_Conv);
+               end if;
                --  FIXME: scalar check ?
                Chap7.Translate_Assign (Param, Val, Out_Expr, Actual_Type, El);
             end;
