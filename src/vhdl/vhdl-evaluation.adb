@@ -3616,7 +3616,9 @@ package body Vhdl.Evaluation is
 
    function Eval_Slice_Name (Expr : Iir) return Iir
    is
-      Suffix : constant Iir := Get_Suffix (Expr);
+      --  The suffix can be a subtype indication.
+      Suffix : constant Iir :=
+        Get_Range_From_Discrete_Range (Get_Suffix (Expr));
       Len : constant Uns64 := Eval_Discrete_Range_Length (Suffix);
       Idx_Type, Idx_Rng : Iir;
       Prefix : Iir;
