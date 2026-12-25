@@ -4973,6 +4973,132 @@ package body Trans.Chap8 is
       Prepare_Data_Record => Gen_Signal_Direct_Prepare_Data_Stabilize,
       Update_Data_Record => Gen_Signal_Direct_Update_Data_Record);
 
+   --  Return True iff TARGET is or contains a scalar name with a range.
+   function Need_Target_Aggr_Check (Target : Iir) return Boolean
+   is
+      Name_Type : Iir;
+      Choice    : Iir;
+   begin
+      if Get_Kind (Target) /= Iir_Kind_Aggregate then
+         Name_Type := Get_Type (Target);
+         return Get_Kind (Name_Type)
+           in Iir_Kinds_Scalar_Type_And_Subtype_Definition
+           and then Chap3.Need_Range_Check (Null_Iir, Name_Type);
+      end if;
+
+      Choice := Get_Association_Choices_Chain (Target);
+      while Choice /= Null_Iir loop
+         if Need_Target_Aggr_Check (Get_Associated_Expr (Choice)) then
+            return True;
+         end if;
+         Choice := Get_Chain (Choice);
+      end loop;
+      return False;
+   end Need_Target_Aggr_Check;
+
+   --  Check that the elements of VAL (whose type is TARGET_TYPE) are in the
+   --  range of the scalar names of TARGET.
+   procedure Check_Target_Aggr
+     (Target : Iir; Target_Type : Iir; Val : Mnode);
+
+   procedure Check_Target_Array_Aggr (Target      : Iir;
+                                      Target_Type : Iir;
+                                      Val         : Mnode;
+                                      Idx         : O_Dnode;
+                                      Dim         : Natural)
+   is
+      Nbr_Dim  : constant Natural :=
+        Get_Nbr_Elements (Get_Index_Subtype_List (Target_Type));
+      Base     : O_Dnode;
+      Choice   : Iir;
+      Expr     : Iir;
+      Expr_Len : O_Enode;
+   begin
+      Base := Target_Array_Aggr_Start (Target, Idx);
+      Choice := Get_Association_Choices_Chain (Target);
+      while Choice /= Null_Iir loop
+         Expr := Get_Associated_Expr (Choice);
+         if Get_Kind (Choice) = Iir_Kind_Choice_By_Expression then
+            Target_Array_Aggr_Choice
+              (Target, Choice, Target_Type, Dim, Base, Idx);
+         end if;
+         if Dim /= Nbr_Dim then
+            Check_Target_Array_Aggr (Expr, Target_Type, Val, Idx, Dim + 1);
+         elsif Get_Element_Type_Flag (Choice) then
+            Check_Target_Aggr
+              (Expr, Get_Element_Subtype (Target_Type),
+               Chap3.Index_Base (Chap3.Get_Composite_Base (Val),
+                                 Target_Type, New_Obj_Value (Idx)));
+            Inc_Var (Idx);
+         else
+            --  An array, whose elements have the same type.
+            Open_Temp;
+            Expr_Len := Chap3.Get_Array_Length
+              (Chap6.Translate_Name (Expr, Mode_Signal), Get_Type (Expr));
+            New_Assign_Stmt
+              (New_Obj (Idx),
+               New_Dyadic_Op (ON_Add_Ov, New_Obj_Value (Idx), Expr_Len));
+            Close_Temp;
+         end if;
+         Choice := Get_Chain (Choice);
+      end loop;
+      Target_Array_Aggr_Finish (Target_Type, Dim, Base, Idx);
+   end Check_Target_Array_Aggr;
+
+   procedure Check_Target_Aggr
+     (Target : Iir; Target_Type : Iir; Val : Mnode)
+   is
+      Stable_Val : Mnode;
+      Var        : O_Dnode;
+   begin
+      if not Need_Target_Aggr_Check (Target) then
+         return;
+      end if;
+      if Get_Kind (Target) /= Iir_Kind_Aggregate
+        and then Get_Type (Target) = Target_Type
+      then
+         --  Same subtype, so already checked.
+         return;
+      end if;
+
+      Open_Temp;
+      if Get_Kind (Target) /= Iir_Kind_Aggregate then
+         Var := Create_Temp_Init
+           (Get_Ortho_Type (Target_Type, Mode_Value), M2E (Val));
+         Chap3.Check_Range (Var, Null_Iir, Get_Type (Target), Target);
+      elsif Get_Kind (Target_Type) in Iir_Kinds_Array_Type_Definition then
+         Stable_Val := Stabilize (Val);
+         Var := Create_Temp (Ghdl_Index_Type);
+         Init_Var (Var);
+         Check_Target_Array_Aggr (Target, Target_Type, Stable_Val, Var, 1);
+      else
+         Stable_Val := Stabilize (Val);
+         declare
+            El_List  : constant Iir_Flist :=
+              Get_Elements_Declaration_List (Target_Type);
+            Choice   : Iir;
+            El_Index : Natural;
+            Element  : Iir;
+         begin
+            El_Index := 0;
+            Choice := Get_Association_Choices_Chain (Target);
+            while Choice /= Null_Iir loop
+               if Get_Kind (Choice) = Iir_Kind_Choice_By_Name then
+                  Element := Get_Named_Entity (Get_Choice_Name (Choice));
+                  El_Index := Natural (Get_Element_Position (Element));
+               end if;
+               Element := Get_Nth_Element (El_List, El_Index);
+               El_Index := El_Index + 1;
+               Check_Target_Aggr
+                 (Get_Associated_Expr (Choice), Get_Type (Element),
+                  Chap6.Translate_Selected_Element (Stable_Val, Element));
+               Choice := Get_Chain (Choice);
+            end loop;
+         end;
+      end if;
+      Close_Temp;
+   end Check_Target_Aggr;
+
    procedure Translate_Waveform_Expression
      (Expr : Iir; Target_Type : Iir; Targ : in out Mnode; Res : out Mnode) is
    begin
@@ -5167,6 +5293,12 @@ package body Trans.Chap8 is
                Chap3.Check_Composite_Match
                  (Target_Type, Targ2, Get_Type (Value), Val, Wf_Chain);
             end if;
+            if Get_Kind (Target) = Iir_Kind_Aggregate
+              and then Need_Target_Aggr_Check (Target)
+            then
+               Stabilize (Val);
+               Check_Target_Aggr (Target, Target_Type, Val);
+            end if;
             Gen_Simple_Signal_Assign (Targ2, Target_Type, M2E (Val));
             Close_Temp;
          end;
@@ -5228,6 +5360,9 @@ package body Trans.Chap8 is
                Val := Stabilize (Val, True);
                Chap3.Check_Composite_Match
                  (Target_Type, Var_Targ, Get_Type (Value), Val, We);
+               if Get_Kind (Target) = Iir_Kind_Aggregate then
+                  Check_Target_Aggr (Target, Target_Type, Val);
+               end if;
             end if;
             Data := Signal_Assign_Data'(Expr => Val,
                                         Reject => Reject_Time,
@@ -5260,6 +5395,9 @@ package body Trans.Chap8 is
                      Stabilize (Val);
                      Chap3.Check_Composite_Match
                        (Target_Type, Var_Targ, Get_Type (Value), Val, We);
+                  end if;
+                  if Get_Kind (Target) = Iir_Kind_Aggregate then
+                     Check_Target_Aggr (Target, Target_Type, Val);
                   end if;
                end if;
                Data := Signal_Assign_Data'(Expr => Val,
