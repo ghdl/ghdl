@@ -1304,6 +1304,20 @@ package body Grt.Processes is
       return 0;
    end Simulation_Init;
 
+   function Is_Stopped_Before_First_Cycle return Boolean
+   is
+      use Options;
+   begin
+      if Next_Time > Stop_Time and then Next_Time /= Std_Time'Last then
+         Info_S ("simulation stopped by --stop-time @");
+         Diag_C_Now;
+         Info_E;
+         return True;
+      else
+         return False;
+      end if;
+   end Is_Stopped_Before_First_Cycle;
+
    function Has_Simulation_Timeout return Boolean
    is
       use Options;
@@ -1336,6 +1350,10 @@ package body Grt.Processes is
       use Options;
       Status : Integer;
    begin
+      if Is_Stopped_Before_First_Cycle then
+         return 4;
+      end if;
+
       Status := Simulation_Cycle;
 
       --  Simulation has been stopped/finished by vpi.
@@ -1374,6 +1392,10 @@ package body Grt.Processes is
       use Options;
       Status : Integer;
    begin
+      if Is_Stopped_Before_First_Cycle then
+         return Run_Limit;
+      end if;
+
       loop
          Status := Simulation_Cycle;
 
