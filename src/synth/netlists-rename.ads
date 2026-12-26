@@ -16,9 +16,13 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <gnu.org/licenses>.
 
+with Types; use Types;
 with Netlists.Builders; use Netlists.Builders;
 
 package Netlists.Rename is
+   --  Return True if ID cannot be used as a simple identifier in verilog.
+   function Is_Verilog_Keyword (Id : Name_Id) return Boolean;
+
    procedure Rename_Module
      (Ctxt : Context_Acc; M : Module; Lang : Language_Type);
 end Netlists.Rename;

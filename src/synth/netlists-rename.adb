@@ -200,7 +200,7 @@ package body Netlists.Rename is
          Set_Output_Desc (M, I - 1, Port);
       end loop;
 
-      --  rename module name ?
+      --  The module name is escaped when written (verilog).
       --  rename parameters ?
    end Rename_User_Module;
 
@@ -226,6 +226,9 @@ package body Netlists.Rename is
                   Sm : Module;
                begin
                   Set_Parent (Ctxt, M);
+                  --  The label of the instance.
+                  Set_Instance_Name
+                    (Inst, Rename_Sname (Get_Instance_Name (Inst), Lang));
                   Sm := Get_Module (Inst);
                   for I in 1 .. Get_Nbr_Outputs (Sm) loop
                      --  If an output is a keyword, it cannot be used to
