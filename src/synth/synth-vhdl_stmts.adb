@@ -4490,6 +4490,10 @@ package body Synth.Vhdl_Stmts is
          if Has_Phi then
             declare
                Ctxt : constant Context_Acc := Get_Build (C.Inst);
+               --  The statement was executed only if W_En.  If it always
+               --  clears W_En, W_En is now constant 0: this must be known,
+               --  or else recursive calls after a return never stop.
+               Stopped : constant Boolean := Is_Static_Bit0 (C.W_En);
                Phi_T, Phi_F : Phi_Type;
             begin
                Pop_Phi (Phi_T);
@@ -4497,6 +4501,9 @@ package body Synth.Vhdl_Stmts is
                Pop_Phi (Phi_F);
                Merge_Phis (Ctxt, Get_Current_Value (Ctxt, C.W_En),
                            Phi_T, Phi_F, Get_Location (Stmt));
+               if Stopped then
+                  Phi_Assign_Static (C.W_En, Bit0);
+               end if;
             end;
          end if;
          --  Not more execution.
