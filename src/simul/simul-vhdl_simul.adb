@@ -3311,13 +3311,16 @@ package body Simul.Vhdl_Simul is
       while Is_Valid (Dep_It) loop
          declare
             El : constant Node := Get_Element (Dep_It);
+            Marker : Mark_Type;
             Sig_Mem : Memory_Ptr;
             Info : Target_Info;
          begin
+            Mark_Expr_Pool (Marker);
             Info := Synth_Target (E.Inst, El);
             Sig_Mem := Signals_Table.Table (Info.Obj.Val.S).Sig;
             Add_Guard_Sensitivity
               (Info.Targ_Type, Sig_Index (Sig_Mem, Info.Off.Net_Off));
+            Release_Expr_Pool (Marker);
          end;
          Next (Dep_It);
       end loop;
