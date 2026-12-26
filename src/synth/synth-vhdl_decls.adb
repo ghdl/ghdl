@@ -1206,6 +1206,8 @@ package body Synth.Vhdl_Decls is
          when Iir_Kind_Package_Instantiation_Declaration =>
             --  TODO: also finalize ?
             null;
+         when Iir_Kind_Disconnection_Specification =>
+            null;
          when Iir_Kind_Use_Clause =>
             null;
          when Iir_Kind_Suspend_State_Declaration =>
@@ -1267,6 +1269,10 @@ package body Synth.Vhdl_Decls is
             Synth_Concurrent_Package_Instantiation (Syn_Inst, Decl, Top_Level);
          when Iir_Kind_Attribute_Implicit_Declaration =>
             --  Error will be printed when the attribute is used.
+            null;
+         when Iir_Kind_Disconnection_Specification =>
+            --  Only for guarded assignments and null transactions, which are
+            --  not supported.
             null;
          when others => Vhdl.Errors.Error_Kind ("synth_concurrent_declaration",
                                                 Decl);

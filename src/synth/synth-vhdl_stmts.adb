@@ -95,6 +95,11 @@ package body Synth.Vhdl_Stmts is
          --  TODO: warning for a time value.
          null;
       end if;
+      if Get_Kind (Get_We_Value (Wf)) = Iir_Kind_Null_Literal then
+         Error_Msg_Synth
+           (Syn_Inst, Wf, "null transactions are not supported by synthesis");
+         return No_Valtyp;
+      end if;
       if Targ_Type = null then
          return Synth_Expression (Syn_Inst, Get_We_Value (Wf));
       else
@@ -4885,6 +4890,28 @@ package body Synth.Vhdl_Stmts is
       Release_Expr_Pool (Marker);
    end Synth_Concurrent_Assertion_Statement;
 
+   --  The value of implicit signal GUARD is the guard expression.
+   procedure Synth_Guard_Signal (Blk_Inst : Synth_Instance_Acc; Guard : Node)
+   is
+      Marker : Mark_Type;
+      Val : Valtyp;
+      N : Net;
+   begin
+      Mark_Expr_Pool (Marker);
+      Val := Synth_Expression_With_Type
+        (Blk_Inst, Get_Guard_Expression (Guard), Boolean_Type);
+      if Val = No_Valtyp then
+         Release_Expr_Pool (Marker);
+         Set_Error (Blk_Inst);
+         return;
+      end if;
+      N := Get_Net (Get_Build (Blk_Inst), Val);
+      Release_Expr_Pool (Marker);
+
+      Replace_Signal
+        (Blk_Inst, Guard, Create_Value_Net (N, Boolean_Type, Instance_Pool));
+   end Synth_Guard_Signal;
+
    procedure Synth_Block_Statement (Syn_Inst : Synth_Instance_Acc; Blk : Node)
    is
       use Areapools;
@@ -4892,6 +4919,7 @@ package body Synth.Vhdl_Stmts is
       Blk_Inst : constant Synth_Instance_Acc :=
         Get_Sub_Instance (Syn_Inst, Blk);
       Decls_Chain : constant Node := Get_Declaration_Chain (Blk);
+      Guard : constant Node := Get_Guard_Decl (Blk);
       Blk_Sname : Sname;
       M : Areapools.Mark_Type;
    begin
@@ -4899,6 +4927,10 @@ package body Synth.Vhdl_Stmts is
       Set_Extra (Blk_Inst, Syn_Inst, Blk_Sname);
       Mark (M, Proc_Pool);
       Instance_Pool := Proc_Pool'Access;
+
+      if Guard /= Null_Node then
+         Synth_Guard_Signal (Blk_Inst, Guard);
+      end if;
 
       Synth_Concurrent_Declarations (Blk_Inst, Decls_Chain, False);
       Synth_Concurrent_Statements
@@ -5400,6 +5432,15 @@ package body Synth.Vhdl_Stmts is
       Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
    begin
       Instance_Pool := Process_Pool'Access;
+
+      if Get_Kind (Stmt) in Iir_Kinds_Concurrent_Signal_Assignment
+        and then Get_Guard (Stmt) /= Null_Node
+      then
+         --  Do not ignore the guard.
+         Error_Msg_Synth
+           (Syn_Inst, Stmt,
+            "guarded assignments are not supported by synthesis");
+      end if;
 
       case Get_Kind (Stmt) is
          when Iir_Kind_Concurrent_Simple_Signal_Assignment =>
