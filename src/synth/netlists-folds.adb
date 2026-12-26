@@ -208,8 +208,8 @@ package body Netlists.Folds is
                   null;
                else
                   --  Truncate
-                  V := Shift_Left (V, Natural (64 - Wn));
-                  V := Shift_Right (V, Natural (64 - Wn));
+                  V := Shift_Left (V, Natural (64 - W));
+                  V := Shift_Right (V, Natural (64 - W));
                end if;
                Res := Build2_Const_Uns (Ctxt, V, W);
             end;
