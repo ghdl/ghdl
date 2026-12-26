@@ -1386,6 +1386,7 @@ package body Vhdl.Canon is
       Set_Label (Res, Get_Label (Stmt));
       Set_Suspend_Flag (Res, False);
       Set_Expression (Res, Get_Expression (Stmt));
+      Set_Matching_Flag (Res, Get_Matching_Flag (Stmt));
       Set_Label (Res, Get_Label (Res));
 
       Choice := Get_Selected_Expressions_Chain (Stmt);
