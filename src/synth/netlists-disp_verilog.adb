@@ -26,6 +26,7 @@ with Netlists.Iterators; use Netlists.Iterators;
 with Netlists.Gates; use Netlists.Gates;
 with Netlists.Locations;
 with Netlists.Disp_Common; use Netlists.Disp_Common;
+with Netlists.Rename;
 
 package body Netlists.Disp_Verilog is
    Flag_Merge_Lit : constant Boolean := True;
@@ -53,6 +54,21 @@ package body Netlists.Disp_Verilog is
    begin
       Disp_Common.Put_Name (N, Language_Verilog);
    end Put_Name;
+
+   --  Write the name of a user module, which may be a verilog keyword.
+   procedure Put_Module_Name (Name : Sname) is
+   begin
+      if Get_Sname_Kind (Name) = Sname_User
+        and then Get_Sname_Prefix (Name) = No_Sname
+        and then Netlists.Rename.Is_Verilog_Keyword (Get_Sname_Suffix (Name))
+      then
+         Wr ("\");
+         Put_Name (Name);
+         Wr (" ");
+      else
+         Put_Name (Name);
+      end if;
+   end Put_Module_Name;
 
    procedure Disp_Net_Name (N : Net) is
    begin
@@ -297,7 +313,7 @@ package body Netlists.Disp_Verilog is
          pragma Assert (Get_Sname_Kind (Name) = Sname_System);
          Put_Id (Get_Sname_Suffix (Name));
       else
-         Put_Name (Name);
+         Put_Module_Name (Name);
       end if;
 
       if Get_Nbr_Params (Imod) /= 0 then
@@ -1643,7 +1659,7 @@ package body Netlists.Disp_Verilog is
 
       --  Module id and name.
       Wr ("module ");
-      Put_Name (Get_Module_Name (M));
+      Put_Module_Name (Get_Module_Name (M));
       Wr_Line;
 
       Disp_Module_Parameters (M);
