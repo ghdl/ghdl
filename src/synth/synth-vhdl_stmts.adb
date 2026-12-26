@@ -982,6 +982,24 @@ package body Synth.Vhdl_Stmts is
       Release_Expr_Pool (Marker);
    end Synth_Simple_Signal_Assignment;
 
+   --  Return True iff VAL is the static value V of type boolean.
+   function Is_Static_Boolean (Val : Valtyp; V : Int64) return Boolean is
+   begin
+      return Val /= No_Valtyp
+        and then Is_Static_Val (Val.Val)
+        and then Read_Discrete (Get_Value_Memtyp (Val)) = V;
+   end Is_Static_Boolean;
+
+   function Is_Static_False (Val : Valtyp) return Boolean is
+   begin
+      return Is_Static_Boolean (Val, 0);
+   end Is_Static_False;
+
+   function Is_Static_True (Val : Valtyp) return Boolean is
+   begin
+      return Is_Static_Boolean (Val, 1);
+   end Is_Static_True;
+
    procedure Synth_Conditional_Signal_Assignment
      (Syn_Inst : Synth_Instance_Acc; Stmt : Node)
    is
@@ -995,6 +1013,7 @@ package body Synth.Vhdl_Stmts is
       Cond_Net : Net;
       First, Last : Net;
       V : Net;
+      Is_Last : Boolean;
    begin
       Mark_Expr_Pool (Marker);
       Targ := Synth_Target (Syn_Inst, Get_Target (Stmt));
@@ -1022,6 +1041,11 @@ package body Synth.Vhdl_Stmts is
             Phi_False : Phi_Type;
          begin
             Cond_Val := Synth_Expression (Syn_Inst, Cond);
+            if Is_Static_False (Cond_Val) then
+               --  Never assigned, do not evaluate the value.
+               Release_Expr_Pool (Marker);
+               return;
+            end if;
 
             Push_Phi;
             Wf := Get_Waveform_Chain (Cwf);
@@ -1040,6 +1064,18 @@ package body Synth.Vhdl_Stmts is
          Last := No_Net;
          Cond := Null_Node;
          while Cwf /= Null_Node loop
+            --  First evaluate the condition: if it is static, either this
+            --  value or the next ones are never used, and evaluating them
+            --  could be an error.
+            Is_Last := False;
+            if Get_Condition (Cwf) /= Null_Node then
+               Cond_Val := Synth_Expression (Syn_Inst, Get_Condition (Cwf));
+               if Is_Static_False (Cond_Val) then
+                  goto Continue;
+               end if;
+               Is_Last := Is_Static_True (Cond_Val);
+            end if;
+
             Wf := Get_Waveform_Chain (Cwf);
             if Get_Kind (Wf) = Iir_Kind_Unaffected_Waveform then
                --  For unaffected, read the current value.
@@ -1052,10 +1088,13 @@ package body Synth.Vhdl_Stmts is
                Set_Error (Syn_Inst);
             else
                V := Get_Net (Ctxt, Val);
-               Cond := Get_Condition (Cwf);
+               if Is_Last then
+                  Cond := Null_Node;
+               else
+                  Cond := Get_Condition (Cwf);
+               end if;
                if Cond /= Null_Node then
                   --  Add a mux to make it conditional.
-                  Cond_Val := Synth_Expression (Syn_Inst, Cond);
                   if Cond_Val = No_Valtyp then
                      Cond_Net := Build_Const_UB32 (Ctxt, 0, 1);
                   else
@@ -1075,6 +1114,9 @@ package body Synth.Vhdl_Stmts is
                end if;
                Last := V;
             end if;
+            exit when Is_Last;
+
+            <<Continue>> null;
             Cwf := Get_Chain (Cwf);
          end loop;
          if Cond /= Null_Node then
