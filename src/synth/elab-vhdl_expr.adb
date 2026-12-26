@@ -715,7 +715,10 @@ package body Elab.Vhdl_Expr is
                   begin
                      for I in S'Range loop
                         C := Read_Char (M + First + Size_Type (I - 1));
-                        C := Grt.Strings.To_Lower (C);
+                        if I = 1 or else S (1) /= '\' then
+                           --  Extended identifiers are case sensitive.
+                           C := Grt.Strings.To_Lower (C);
+                        end if;
                         S (I) := C;
                      end loop;
                      Id := Name_Table.Get_Identifier_No_Create (S);

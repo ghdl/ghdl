@@ -2957,6 +2957,9 @@ package body Vhdl.Evaluation is
       then
          --  A single character.
          Id := Get_Identifier (Val (Val'First + 1));
+      elsif Val'Length > 0 and then Val (Val'First) = '\' then
+         --  An extended identifier, which is case sensitive.
+         Id := Get_Identifier (Val);
       else
          for I in Val'range loop
             Value (I) := Ada.Characters.Handling.To_Lower (Val (I));
