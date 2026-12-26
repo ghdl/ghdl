@@ -2343,7 +2343,11 @@ package body Trans.Chap8 is
       end if;
 
       --  Translate the case statement.
+      --  The temporaries created for the expression (and in particular the
+      --  stack2 mark) must be released in the current state.
+      Open_Temp;
       Translate_Case (Stmt, Handler);
+      Close_Temp;
 
       if Handler.Has_Suspend then
          --  Translate only the statements in choice.  The state after the
