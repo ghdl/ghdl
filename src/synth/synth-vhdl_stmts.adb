@@ -5439,8 +5439,9 @@ package body Synth.Vhdl_Stmts is
                begin
                   if Comp_Config = Null_Node
                     or else Get_Binding_Indication (Comp_Config) = Null_Node
+                    or else Get_Component_Instance (Comp_Inst) = null
                   then
-                     --  Not bound.
+                     --  Not bound (or explicitly open).
                      Synth_Blackbox_Instantiation_Statement (Syn_Inst, Stmt);
                   else
                      Synth_Component_Instantiation_Statement (Syn_Inst, Stmt);
