@@ -4388,7 +4388,8 @@ package body Vhdl.Sem_Names is
       end case;
 
       Location_Copy (Res, Attr);
-      Set_Prefix (Res, Prefix_Name);
+      --  Not PREFIX_NAME, as it may have been replaced (and freed).
+      Set_Prefix (Res, Get_Prefix (Attr));
       Set_Type (Res, Attr_Type);
       return Res;
    end Sem_Name_Attribute;
