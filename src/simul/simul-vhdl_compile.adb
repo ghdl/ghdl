@@ -351,11 +351,19 @@ package body Simul.Vhdl_Compile is
       if Tinfo.B.Bounds_El /= O_Fnode_Null then
          declare
             El_Bnd_Mem : Memory_Ptr;
+            El_Typ : Type_Acc;
          begin
             El_Bnd_Mem := Add_Field_Offset (Bnd_Mem, Tinfo.B.Bounds_El);
+            --  A multidimensional array is an array of arrays for the
+            --  elaborator: skip all the dimensions to get the element.
+            El_Typ := Typ;
+            for I in 1 .. Get_Nbr_Elements
+              (Get_Index_Subtype_Definition_List (Get_Base_Type (Def)))
+            loop
+               El_Typ := Get_Array_Element (El_Typ);
+            end loop;
             Build_Composite_Subtype_Layout
-              (El_Bnd_Mem, Get_Element_Subtype (Def),
-               Get_Array_Element (Typ));
+              (El_Bnd_Mem, Get_Element_Subtype (Def), El_Typ);
          end;
       end if;
    end Build_Array_Subtype_Layout;
