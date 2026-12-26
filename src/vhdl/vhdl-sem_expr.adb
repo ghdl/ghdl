@@ -1274,6 +1274,7 @@ package body Vhdl.Sem_Expr is
    begin
       Set_Function_Call_Staticness (Expr, Imp);
       Sem_Decls.Mark_Subprogram_Used (Imp);
+      Alias_To_Method_Object (Expr, Imp);
 
       --  Check the subprogram is not called before its elaboration.
       if not Unelaborated_Use_Allowed
@@ -4115,11 +4116,14 @@ package body Vhdl.Sem_Expr is
                   case Get_Kind (Sub_Aggr) is
                      when Iir_Kind_Aggregate =>
                         Set_Determined_Aggregate_Flag (Sub_Aggr, Constrained);
+                        Set_Expr_Staticness (Sub_Aggr, Locally);
                         Sem_Array_Aggregate_1
                           (Sub_Aggr, A_Type, Infos, Constrained, Dim + 1);
                         if not Get_Aggregate_Expand_Flag (Sub_Aggr) then
                            Set_Aggregate_Expand_Flag (Aggr, False);
                         end if;
+                        Expr_Staticness := Min
+                          (Expr_Staticness, Get_Expr_Staticness (Sub_Aggr));
                      when Iir_Kind_String_Literal8 =>
                         if Dim + 1 = Get_Nbr_Elements (Index_List) then
                            Sem_Array_Aggregate_1
@@ -4417,7 +4421,7 @@ package body Vhdl.Sem_Expr is
                Get_Low_High_Limit
                  (Get_Range_Constraint (Info.Index_Subtype), L, H);
                if Eval_Pos (L) /= Eval_Pos (Low)
-                 or else Eval_Pos (H) /= Eval_Pos (H)
+                 or else Eval_Pos (H) /= Eval_Pos (High)
                then
                   Error_Msg_Sem (+Aggr, "subaggregate bounds mismatch");
                end if;
@@ -5603,7 +5607,11 @@ package body Vhdl.Sem_Expr is
       end if;
       Set_Expression (Expr, Sub_Expr);
       Set_Type (Expr, Get_Type (Sub_Expr));
-      Set_Expr_Staticness (Expr, Get_Expr_Staticness (Sub_Expr));
+      if not Is_Overloaded (Sub_Expr) then
+         --  The staticness is not known (and may not exist) until the
+         --  overload is resolved.
+         Set_Expr_Staticness (Expr, Get_Expr_Staticness (Sub_Expr));
+      end if;
       return Expr;
    end Sem_Parenthesis_Expression;
 
@@ -6547,6 +6555,18 @@ package body Vhdl.Sem_Expr is
            or else Is_One_Dimensional_Array_Type (El)
          then
             if Res = Null_Iir then
+               Res := El;
+            elsif Res = Universal_Integer_Type_Definition
+              and then Get_Kind (El) = Iir_Kind_Integer_Type_Definition
+            then
+               --  LRM08 9.3.6 Type conversions
+               --  [...] an implicit conversion of a convertible universal
+               --  operand shall only be applied if [...] there is no legal
+               --  interpretation of this context without this conversion.
+               null;
+            elsif El = Universal_Integer_Type_Definition
+              and then Get_Kind (Res) = Iir_Kind_Integer_Type_Definition
+            then
                Res := El;
             else
                Report_Start_Group;

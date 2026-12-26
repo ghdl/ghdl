@@ -1161,8 +1161,43 @@ package body Vhdl.Sem_Decls is
                     or else not Get_Index_Constraint_Flag (Atype))
       then
          Set_Type (Decl, Value_Type);
+      elsif Get_Type_Staticness (Value_Type) = Locally
+        and then Get_Kind (Value_Type) = Iir_Kind_Array_Subtype_Definition
+        and then Get_Index_Constraint_Flag (Value_Type)
+        and then Get_Nbr_Dimensions (Value_Type) = 1
+        and then Get_Kind (Atype) = Iir_Kind_Array_Subtype_Definition
+        and then not Get_Index_Constraint_Flag (Atype)
+        and then Get_Base_Type (Atype) = Get_Base_Type (Value_Type)
+        and then (Get_Kind (Get_Element_Subtype (Atype))
+                    in Iir_Kinds_Scalar_Type_And_Subtype_Definition)
+      then
+         --  The subtypes of the elements are different, as in std_logic_vector
+         --  (whose base type is std_ulogic_vector in vhdl-08).
+         declare
+            El_Type : constant Iir := Get_Element_Subtype (Atype);
+            Res : Iir;
+         begin
+            Res := Create_Unidim_Array_From_Index
+              (Atype, Get_Index_Type (Value_Type, 0), Decl);
+            Set_Element_Subtype (Res, El_Type);
+            Set_Type_Staticness
+              (Res, Min (Get_Type_Staticness (Res),
+                         Get_Type_Staticness (El_Type)));
+            Set_Type (Decl, Res);
+         end;
       end if;
    end Sem_Object_Type_From_Value;
+
+   --  Return True if ATYPE is a one-dimensional array of scalars whose index
+   --  range is not defined.
+   function Is_Unconstrained_Vector (Atype : Iir) return Boolean is
+   begin
+      return Get_Kind (Atype) in Iir_Kinds_Array_Type_Definition
+        and then Get_Constraint_State (Atype) = Unconstrained
+        and then Get_Nbr_Dimensions (Atype) = 1
+        and then (Get_Kind (Get_Element_Subtype (Atype))
+                    in Iir_Kinds_Scalar_Type_And_Subtype_Definition);
+   end Is_Unconstrained_Vector;
 
    --  Return True if OBJ is global: its value is set during elaboration and
    --  does not change.
@@ -1374,8 +1409,24 @@ package body Vhdl.Sem_Decls is
                   --  This is a deferred constant.
                   Staticness := Globally;
                else
+                  --  LRM93 3.2.1.1
+                  --  For a constant declared by an object declaration, the
+                  --  index ranges are defined by the initial value, if the
+                  --  subtype of the constant is unconstrained; otherwise
+                  --  they are defined by this subtype.
+                  --  The index range of an operator or of a type conversion
+                  --  may be known only once evaluated.
+                  if Get_Expr_Staticness (Default_Value) = Locally
+                    and then Is_Unconstrained_Vector (Atype)
+                    and then Is_Unconstrained_Vector (Get_Type (Default_Value))
+                  then
+                     Default_Value := Eval_Expr (Default_Value);
+                     Set_Default_Value (Decl, Default_Value);
+                  end if;
+                  Sem_Object_Type_From_Value (Decl, Default_Value);
+
                   Staticness := Min (Get_Expr_Staticness (Default_Value),
-                                     Get_Type_Staticness (Atype));
+                                     Get_Type_Staticness (Get_Type (Decl)));
                   --  What about expr staticness of c in:
                   --    constant c : bit_vector (a to b) := "01";
                   --  where a and b are not locally static ?
@@ -1396,15 +1447,6 @@ package body Vhdl.Sem_Decls is
                   end if;
                end if;
                Set_Expr_Staticness (Decl, Staticness);
-            end if;
-
-            --  LRM93 3.2.1.1
-            --  For a constant declared by an object declaration, the index
-            --  ranges are defined by the initial value, if the subtype of the
-            --  constant is unconstrained; otherwise they are defined by this
-            --  subtype.
-            if Default_Value /= Null_Iir then
-               Sem_Object_Type_From_Value (Decl, Default_Value);
             end if;
 
          when Iir_Kind_Signal_Declaration =>

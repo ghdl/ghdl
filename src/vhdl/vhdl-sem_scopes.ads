@@ -95,6 +95,10 @@ package Vhdl.Sem_Scopes is
    function Get_Non_Alias_Declaration (Ni: Name_Interpretation_Type)
                                       return Iir;
 
+   --  Return True iff DECL is a non-object alias that denotes the same named
+   --  entity as PREV.
+   function Denote_Same_Entity (Decl : Iir; Prev : Iir) return Boolean;
+
    --  Get the previous interpretation of identifier ID, ie the interpretation
    --  for ID before the current interpretation of ID.
    function Get_Under_Interpretation (Id : Name_Id)

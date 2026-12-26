@@ -24,6 +24,7 @@ with Vhdl.Utils; use Vhdl.Utils;
 with Vhdl.Errors; use Vhdl.Errors;
 with Vhdl.Std_Package; use Vhdl.Std_Package;
 with Vhdl.Nodes_Utils; use Vhdl.Nodes_Utils;
+with Vhdl.Nodes_Meta;
 with Vhdl.Sem;
 with Vhdl.Sem_Lib; use Vhdl.Sem_Lib;
 with Vhdl.Sem_Scopes; use Vhdl.Sem_Scopes;
@@ -380,7 +381,12 @@ package body Vhdl.Sem_Names is
                return;
             when Iir_Kind_Non_Object_Alias_Declaration =>
                if Get_Identifier (Decl) = Id then
-                  if Keep_Alias then
+                  if Res /= Null_Iir
+                    and then Sem_Scopes.Denote_Same_Entity (Decl, Res)
+                  then
+                     --  alias X is X;
+                     null;
+                  elsif Keep_Alias then
                      Add_Result (Res, Decl);
                   else
                      Add_Result (Res, Get_Named_Entity (Get_Name (Decl)));
@@ -556,6 +562,59 @@ package body Vhdl.Sem_Names is
       return True;
    end Maybe_Function_Call;
 
+   --  If NAME (which denotes method IMP) is the name of an alias, return the
+   --  alias declaration.
+   function Get_Method_Alias (Name : Iir; Imp : Iir) return Iir
+   is
+      Id : Name_Id;
+      Prefix : Iir;
+      Inter : Name_Interpretation_Type;
+      Decl : Iir;
+
+      function Is_Alias (Decl : Iir) return Boolean is
+      begin
+         return Get_Kind (Decl) = Iir_Kind_Non_Object_Alias_Declaration
+           and then Get_Identifier (Decl) = Id
+           and then Get_Kind (Get_Name (Decl)) in Iir_Kinds_Denoting_Name
+           and then Get_Named_Entity (Get_Name (Decl)) = Imp;
+      end Is_Alias;
+   begin
+      if Get_Kind (Name) not in Iir_Kinds_Denoting_Name then
+         return Null_Iir;
+      end if;
+      Id := Get_Identifier (Name);
+
+      case Get_Kind (Name) is
+         when Iir_Kind_Simple_Name =>
+            Inter := Get_Interpretation (Id);
+            while Valid_Interpretation (Inter) loop
+               Decl := Get_Declaration (Inter);
+               if Is_Alias (Decl) then
+                  return Decl;
+               end if;
+               Inter := Get_Next_Interpretation (Inter);
+            end loop;
+         when Iir_Kind_Selected_Name =>
+            Prefix := Get_Named_Entity (Get_Prefix (Name));
+            if Prefix /= Null_Iir
+              and then Vhdl.Nodes_Meta.Has_Declaration_Chain
+                         (Get_Kind (Prefix))
+              and then Get_Kind (Prefix) /= Iir_Kind_Protected_Type_Declaration
+            then
+               Decl := Get_Declaration_Chain (Prefix);
+               while Decl /= Null_Iir loop
+                  if Is_Alias (Decl) then
+                     return Decl;
+                  end if;
+                  Decl := Get_Chain (Decl);
+               end loop;
+            end if;
+         when others =>
+            null;
+      end case;
+      return Null_Iir;
+   end Get_Method_Alias;
+
    procedure Name_To_Method_Object (Call : Iir; Name : Iir)
    is
       Prefix : Iir;
@@ -600,6 +659,34 @@ package body Vhdl.Sem_Names is
             null;
       end case;
    end Name_To_Method_Object;
+
+   procedure Alias_To_Method_Object (Call : Iir; Imp : Iir)
+   is
+      Alias : Iir;
+   begin
+      if Get_Kind (Call) not in Iir_Kind_Function_Call
+        | Iir_Kind_Procedure_Call
+        or else Get_Method_Object (Call) /= Null_Iir
+        or else Get_Kind (Imp) not in Iir_Kinds_Subprogram_Declaration
+        or else Get_Kind (Get_Parent (Imp))
+                  /= Iir_Kind_Protected_Type_Declaration
+      then
+         return;
+      end if;
+
+      Alias := Get_Method_Alias (Get_Prefix (Call), Imp);
+      if Alias /= Null_Iir then
+         --  The object is the prefix of the name in the alias declaration.
+         Name_To_Method_Object (Call, Get_Name (Alias));
+         if Get_Method_Object (Call) = Null_Iir then
+            --  Alias of an alias.
+            Alias := Get_Method_Alias (Get_Name (Alias), Imp);
+            if Alias /= Null_Iir then
+               Name_To_Method_Object (Call, Get_Name (Alias));
+            end if;
+         end if;
+      end if;
+   end Alias_To_Method_Object;
 
    --  NAME is the name of the function (and not the parenthesis name)
    function Sem_As_Function_Call (Name : Iir; Spec : Iir; Assoc_Chain : Iir)
@@ -2078,6 +2165,23 @@ package body Vhdl.Sem_Names is
       return Finish_Sem_Name_1 (Name, Get_Named_Entity (Name));
    end Finish_Sem_Name;
 
+   --  Return True iff DECL is an alias being declared, and if there is a
+   --  declaration for ID in the same declarative region that could be denoted
+   --  by a non-object alias.
+   function Is_Alias_Of_Homograph (Decl : Iir; Id : Name_Id) return Boolean
+   is
+      Under : Name_Interpretation_Type;
+   begin
+      if Get_Kind (Decl) /= Iir_Kind_Object_Alias_Declaration then
+         return False;
+      end if;
+      Under := Get_Under_Interpretation (Id);
+      return Valid_Interpretation (Under)
+        and then Is_In_Current_Declarative_Region (Under)
+        and then not Is_Object_Name (Get_Declaration (Under))
+        and then Get_Visible_Flag (Get_Declaration (Under));
+   end Is_Alias_Of_Homograph;
+
    function Sem_Identifier_Name
      (Id : Name_Id; Loc : Iir; Keep_Alias : Boolean; Soft : Boolean) return Iir
    is
@@ -2122,6 +2226,13 @@ package body Vhdl.Sem_Names is
               and then Get_Kind (Res) in Iir_Kinds_Object_Declaration
               and then Valid_Interpretation (Get_Under_Interpretation (Id))
             then
+               Res := Get_Declaration (Get_Under_Interpretation (Id));
+            elsif Flags.Vhdl_Std >= Vhdl_08
+              and then Is_Alias_Of_Homograph (Res, Id)
+            then
+               --  alias X is X;
+               --  An alias is not an homograph of the declaration that it
+               --  denotes, so the declaration is not hidden by the alias.
                Res := Get_Declaration (Get_Under_Interpretation (Id));
             else
                if not Soft then

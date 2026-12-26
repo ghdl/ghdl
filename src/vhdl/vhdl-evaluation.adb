@@ -392,6 +392,7 @@ package body Vhdl.Evaluation is
             Pos := Pos - Len + 1;
       end case;
       if Len > 0
+        and then Get_Type_Staticness (A_Type) = Locally
         and then not Eval_Int_In_Range (Pos, Get_Range_Constraint (A_Type))
       then
          Error_Msg_Sem (+A_Range, "range length is beyond subtype length");
@@ -463,6 +464,20 @@ package body Vhdl.Evaluation is
       end if;
    end Set_Enumeration_Null_Range_Limits;
 
+   --  Return True iff the left limit of discrete type A_TYPE is locally static
+   --  (the right one may not be static).
+   function Is_Left_Limit_Locally_Static (A_Type : Iir) return Boolean
+   is
+      Rng : Iir;
+   begin
+      if Get_Type_Staticness (A_Type) = Locally then
+         return True;
+      end if;
+      Rng := Get_Range_Constraint (A_Type);
+      return Get_Kind (Rng) = Iir_Kind_Range_Expression
+        and then Get_Expr_Staticness (Get_Left_Limit (Rng)) = Locally;
+   end Is_Left_Limit_Locally_Static;
+
    --  Create a range of type A_TYPE whose length is LEN.
    --  Note: only two nodes are created:
    --  * the range_expression (node returned)
@@ -477,7 +492,7 @@ package body Vhdl.Evaluation is
    begin
       --  The left limit must be locally static in order to compute the right
       --  limit.
-      pragma Assert (Get_Type_Staticness (A_Type) = Locally);
+      pragma Assert (Is_Left_Limit_Locally_Static (A_Type));
 
       Index_Constraint := Get_Range_Constraint (A_Type);
       Constraint := Create_Iir (Iir_Kind_Range_Expression);
@@ -502,8 +517,6 @@ package body Vhdl.Evaluation is
    is
       Res : Iir;
    begin
-      pragma Assert (Get_Type_Staticness (A_Type) = Locally);
-
       case Get_Kind (A_Type) is
          when Iir_Kind_Enumeration_Type_Definition =>
             Res := Create_Iir (Iir_Kind_Enumeration_Subtype_Definition);
@@ -556,6 +569,16 @@ package body Vhdl.Evaluation is
       Index_Type : constant Iir := Get_Index_Type (Base_Type, 0);
       N_Index_Type : Iir;
    begin
+      if Is_Error (Index_Type) then
+         return Base_Type;
+      end if;
+      if not Is_Left_Limit_Locally_Static (Index_Type) then
+         Error_Msg_Sem
+           (+Loc, "left bound of the index subtype %n is not static",
+            +Index_Type);
+         return Base_Type;
+      end if;
+
       N_Index_Type := Create_Range_Subtype_By_Length
         (Index_Type, Len, Get_Location (Loc));
       return Create_Unidim_Array_From_Index (Base_Type, N_Index_Type, Loc);
@@ -3616,7 +3639,9 @@ package body Vhdl.Evaluation is
 
    function Eval_Slice_Name (Expr : Iir) return Iir
    is
-      Suffix : constant Iir := Get_Suffix (Expr);
+      --  The suffix can be a subtype indication.
+      Suffix : constant Iir :=
+        Get_Range_From_Discrete_Range (Get_Suffix (Expr));
       Len : constant Uns64 := Eval_Discrete_Range_Length (Suffix);
       Idx_Type, Idx_Rng : Iir;
       Prefix : Iir;
@@ -4606,6 +4631,82 @@ package body Vhdl.Evaluation is
       end;
    end Eval_Compatible_Array_Subtype;
 
+   --  If ATYPE is an one-dimensional array subtype whose length is locally
+   --  static, return the length.  Otherwise return -1.
+   function Get_Static_Vector_Length (Atype : Iir) return Int64
+   is
+      Index : Iir;
+      Len : Uns64;
+   begin
+      if Atype = Null_Iir
+        or else Get_Kind (Atype) /= Iir_Kind_Array_Subtype_Definition
+        or else not Get_Index_Constraint_Flag (Atype)
+        or else Get_Nbr_Elements (Get_Index_Subtype_List (Atype)) /= 1
+      then
+         return -1;
+      end if;
+      Index := Get_Index_Type (Atype, 0);
+      if Get_Type_Staticness (Index) /= Locally then
+         return -1;
+      end if;
+      Len := Eval_Discrete_Type_Length (Index);
+      if Len > 2**32 then
+         --  Do not deal with overflows.
+         return -1;
+      end if;
+      return Int64 (Len);
+   end Get_Static_Vector_Length;
+
+   --  Return the length of EXPR (whose type is an array type) if it is known
+   --  even if the subtype of EXPR isn't.  Return -1 if not known.
+   function Get_Static_Expr_Length (Expr : Iir) return Int64
+   is
+      Imp : Iir;
+      L, R : Int64;
+   begin
+      case Get_Kind (Expr) is
+         when Iir_Kind_Parenthesis_Expression =>
+            return Get_Static_Expr_Length (Get_Expression (Expr));
+         when Iir_Kind_Type_Conversion =>
+            L := Get_Static_Vector_Length (Get_Type (Expr));
+            if L >= 0 then
+               return L;
+            end if;
+            return Get_Static_Expr_Length (Get_Expression (Expr));
+         when Iir_Kind_Concatenation_Operator =>
+            Imp := Get_Implementation (Expr);
+            if Imp = Null_Iir
+              or else Get_Kind (Imp) /= Iir_Kind_Function_Declaration
+            then
+               --  Not resolved (in case of error), or an interface function.
+               return -1;
+            end if;
+            case Get_Implicit_Definition (Imp) is
+               when Iir_Predefined_Array_Array_Concat =>
+                  L := Get_Static_Expr_Length (Get_Left (Expr));
+                  R := Get_Static_Expr_Length (Get_Right (Expr));
+               when Iir_Predefined_Array_Element_Concat =>
+                  L := Get_Static_Expr_Length (Get_Left (Expr));
+                  R := 1;
+               when Iir_Predefined_Element_Array_Concat =>
+                  L := 1;
+                  R := Get_Static_Expr_Length (Get_Right (Expr));
+               when Iir_Predefined_Element_Element_Concat =>
+                  L := 1;
+                  R := 1;
+               when others =>
+                  --  User defined.
+                  return -1;
+            end case;
+            if L < 0 or R < 0 then
+               return -1;
+            end if;
+            return L + R;
+         when others =>
+            return Get_Static_Vector_Length (Get_Type (Expr));
+      end case;
+   end Get_Static_Expr_Length;
+
    --  Return FALSE if literal EXPR is not in SUB_TYPE bounds.
    function Eval_Is_In_Bound
      (Expr : Iir; Sub_Type : Iir; Overflow : Boolean := False) return Boolean
@@ -4691,7 +4792,28 @@ package body Vhdl.Evaluation is
                   return True;
                end if;
 
-               return Eval_Compatible_Array_Subtype (Sub_Type, Val_Type);
+               if not Eval_Compatible_Array_Subtype (Sub_Type, Val_Type) then
+                  return False;
+               end if;
+
+               if Get_Kind (Val) in Iir_Kind_Parenthesis_Expression
+                 | Iir_Kind_Type_Conversion
+                 | Iir_Kind_Concatenation_Operator
+               then
+                  --  The bounds are not part of the subtype, but the length
+                  --  can be known.
+                  declare
+                     Len : constant Int64 := Get_Static_Expr_Length (Val);
+                     Sub_Len : constant Int64 :=
+                       Get_Static_Vector_Length (Sub_Type);
+                  begin
+                     if Len >= 0 and Sub_Len >= 0 and Len /= Sub_Len then
+                        return False;
+                     end if;
+                  end;
+               end if;
+
+               return True;
             end;
 
          when Iir_Kind_Access_Type_Definition
