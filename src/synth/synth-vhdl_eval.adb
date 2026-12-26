@@ -1317,7 +1317,8 @@ package body Synth.Vhdl_Eval is
                Check_Integer_Overflow (Inst, Res, Res_Typ, Expr);
                return Create_Memory_Discrete (Res, Res_Typ);
             end;
-         when Iir_Predefined_Integer_Rem =>
+         when Iir_Predefined_Integer_Rem
+            | Iir_Predefined_Physical_Rem =>
             declare
                Res : Int64;
                Div : Int64;

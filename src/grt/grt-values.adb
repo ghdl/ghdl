@@ -37,14 +37,16 @@ package body Grt.Values is
    end Remove_Whitespaces;
 
    --  Return TRUE iff user string S (POS .. LEN - 1) is equal to REF.
-   --  Comparaison is case insensitive, but REF must be lowercase (REF is
-   --  supposed to come from an RTI).
+   --  Comparaison is case insensitive (except for characters and extended
+   --  identifiers), but REF must be lowercase (REF is supposed to come from an
+   --  RTI).
    function String_Match (S : Std_String_Basep;
                           Pos : Ghdl_Index_Type;
                           Len : Ghdl_Index_Type;
                           Ref : Ghdl_C_String) return Boolean
    is
-      Is_Char : constant Boolean := S (Pos) = ''';
+      --  Characters and extended identifiers are case sensitive.
+      Is_Case_Sensitive : constant Boolean := S (Pos) = ''' or S (Pos) = '\';
       P : Ghdl_Index_Type;
       C_Ref, C_S : Character;
    begin
@@ -56,7 +58,7 @@ package body Grt.Values is
             return C_Ref = ASCII.NUL;
          end if;
          C_S := S (Pos + P);
-         if not Is_Char then
+         if not Is_Case_Sensitive then
             C_S := To_Lower (C_S);
          end if;
          if C_S /= C_Ref or else C_Ref = ASCII.NUL then
