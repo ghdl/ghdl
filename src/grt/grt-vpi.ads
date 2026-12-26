@@ -41,6 +41,7 @@ package Grt.Vpi is
    vpiDefName :       constant Integer :=  9;
    vpiTimePrecision : constant Integer := 12;
    vpiDefFile :       constant Integer := 15;
+   vpiDefLineNo :     constant Integer := 16;
 
    vpiScalar :        constant Integer := 17;
    vpiVector :        constant Integer := 18;

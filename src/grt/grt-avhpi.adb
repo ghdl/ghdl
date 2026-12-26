@@ -883,6 +883,33 @@ package body Grt.Avhpi is
       end case;
    end Avhpi_Get_Base_Name;
 
+   --  Return the block that declares OBJ.  This is the block of the context,
+   --  except for the objects of an entity (or of a package), whose context is
+   --  the architecture (or the package body).
+   function Get_Declaration_Block (Obj : VhpiHandleT) return Ghdl_Rti_Access
+   is
+      Blk : constant Ghdl_Rti_Access := Obj.Ctxt.Block;
+      Parent : Ghdl_Rtin_Block_Acc;
+   begin
+      if Blk = null
+        or else Blk.Kind not in Ghdl_Rtik_Architecture | Ghdl_Rtik_Package_Body
+        or else Obj.Kind not in VhpiSigDeclK | VhpiPortDeclK
+          | VhpiGenericDeclK | VhpiConstDeclK
+      then
+         return Blk;
+      end if;
+
+      Parent := To_Ghdl_Rtin_Block_Acc (To_Ghdl_Rtin_Block_Acc (Blk).Parent);
+      if Parent /= null then
+         for I in 1 .. Parent.Nbr_Child loop
+            if Parent.Children (I - 1) = Avhpi_Get_Rti (Obj) then
+               return To_Ghdl_Rti_Access (Parent);
+            end if;
+         end loop;
+      end if;
+      return Blk;
+   end Get_Declaration_Block;
+
    procedure Vhpi_Get_Str (Property : VhpiStrPropertyT;
                            Obj : VhpiHandleT;
                            Res : out Ghdl_C_String) is
@@ -894,7 +921,7 @@ package body Grt.Avhpi is
             declare
                Parent : Ghdl_Rti_Access;
             begin
-               Parent := Obj.Ctxt.Block;
+               Parent := Get_Declaration_Block (Obj);
                while Parent /= null loop
                   case Parent.Kind is
                      when Ghdl_Rtik_Package
@@ -905,9 +932,15 @@ package body Grt.Avhpi is
                           To_Ghdl_Rtin_Block_Filename_Acc (Parent).Filename;
                         return;
                      when Ghdl_Rtik_Block
-                       | Ghdl_Rtik_Process =>
+                       | Ghdl_Rtik_Process
+                       | Ghdl_Rtik_Generate_Body =>
                         Parent :=
                           To_Ghdl_Rtin_Block_Acc (Parent).Parent;
+                     when Ghdl_Rtik_If_Generate
+                       | Ghdl_Rtik_Case_Generate
+                       | Ghdl_Rtik_For_Generate =>
+                        Parent :=
+                          To_Ghdl_Rtin_Generate_Acc (Parent).Parent;
                      when others =>
                         return;
                   end case;
@@ -1195,7 +1228,7 @@ package body Grt.Avhpi is
                      Res := Null_Handle;
                   else
                      pragma Assert
-                       (Ref.Ctxt.Block.Kind = Ghdl_Rtik_Architecture);
+                       (Res.Ctxt.Block.Kind = Ghdl_Rtik_Architecture);
                      null;
                   end if;
                   Error := AvhpiErrorOk;

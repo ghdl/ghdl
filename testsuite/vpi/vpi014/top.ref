@@ -1,0 +1,23 @@
+top top.vhdl:9 def top.vhdl:9 top
+ top.x top.vhdl:10
+ top.r top.vhdl:12
+ top.g1(0) top.vhdl:16 def top.vhdl:16
+  top.g1(0).y top.vhdl:16
+  top.g1(0).u top.vhdl:18 def top.vhdl:1 sub
+   top.g1(0).u.g ent.vhdl:2
+   top.g1(0).u.p ent.vhdl:3
+   top.g1(0).u.s top.vhdl:2
+ top.g1(1) top.vhdl:16 def top.vhdl:16
+  top.g1(1).y top.vhdl:16
+  top.g1(1).u top.vhdl:18 def top.vhdl:1 sub
+   top.g1(1).u.g ent.vhdl:2
+   top.g1(1).u.p ent.vhdl:3
+   top.g1(1).u.s top.vhdl:2
+ top.g2 top.vhdl:22 def top.vhdl:22
+  top.g2.z top.vhdl:22
+  top.g2.b top.vhdl:24 def top.vhdl:24
+   top.g2.b.w top.vhdl:25
+ top.v top.vhdl:31 def top.vhdl:1 sub
+  top.v.g ent.vhdl:2
+  top.v.p ent.vhdl:3
+  top.v.s top.vhdl:2
