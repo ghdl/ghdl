@@ -1210,6 +1210,19 @@ package body Trans.Chap8 is
       end if;
    end Translate_Variable_Aggregate_Assignment;
 
+   --  Like Get_Base_Name, but also handle aliases: return the object (or
+   --  the dereference) denoted by NAME.
+   function Compute_Base_Object (Name : Iir) return Iir
+   is
+      Res : Iir;
+   begin
+      Res := Get_Base_Name (Name);
+      while Get_Kind (Res) = Iir_Kind_Object_Alias_Declaration loop
+         Res := Get_Base_Name (Get_Name (Res));
+      end loop;
+      return Res;
+   end Compute_Base_Object;
+
    function Aggregate_Overlap_Variable (Aggr : Iir; Name : Iir) return Boolean
    is
       Assoc : Iir;
@@ -1223,7 +1236,7 @@ package body Trans.Chap8 is
                return True;
             end if;
          else
-            Expr := Get_Base_Name (Expr);
+            Expr := Compute_Base_Object (Expr);
             if Expr = Name then
                return True;
             end if;
@@ -1247,7 +1260,7 @@ package body Trans.Chap8 is
                return True;
             end if;
          else
-            Expr := Get_Base_Name (Expr);
+            Expr := Compute_Base_Object (Expr);
             if Get_Kind (Expr) in Iir_Kinds_Dereference
               and then Get_Base_Type (Get_Type (Expr)) = Atype
             then
@@ -1281,8 +1294,11 @@ package body Trans.Chap8 is
       end loop;
 
       case Get_Kind (Base) is
-         when Iir_Kinds_Name =>
-            Base := Get_Base_Name (Base);
+         when Iir_Kinds_Name
+           | Iir_Kind_Selected_Element
+           | Iir_Kind_Slice_Name
+           | Iir_Kind_Indexed_Name =>
+            Base := Compute_Base_Object (Base);
          when Iir_Kinds_Dereference =>
             null;
          when others =>
