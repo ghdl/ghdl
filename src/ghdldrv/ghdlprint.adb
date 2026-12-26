@@ -1610,6 +1610,11 @@ package body Ghdlprint is
          end if;
       end loop;
 
+      --  Do not try to analyze files with syntax errors.
+      if Errorout.Nbr_Errors > 0 then
+         return;
+      end if;
+
       --  Analyze all files.
       if Files'Length > 1 then
          --  Put units in library.

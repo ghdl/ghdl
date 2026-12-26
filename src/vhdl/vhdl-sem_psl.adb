@@ -430,7 +430,14 @@ package body Vhdl.Sem_Psl is
               | Iir_Kinds_Expression_Attribute =>
                Expr := Name;
             when others =>
-               Expr := Name_To_Expression (Expr, Null_Iir);
+               declare
+                  Prev_Xref : constant Boolean := Flags.Flag_Xref;
+               begin
+                  --  The reference was already added by Finish_Sem_Name.
+                  Flags.Flag_Xref := False;
+                  Expr := Name_To_Expression (Expr, Null_Iir);
+                  Flags.Flag_Xref := Prev_Xref;
+               end;
          end case;
       else
          Expr := Sem_Expr.Sem_Expression_Wildcard
