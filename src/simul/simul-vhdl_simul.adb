@@ -1938,6 +1938,12 @@ package body Simul.Vhdl_Simul is
       Mark_Expr_Pool (Mark);
       Val := Synth_Expression_With_Type
         (Proc.Inst, Get_Actual (Proc.Proc), Drv.Sig.Typ);
+      Val := Synth_Subtype_Conversion
+        (Proc.Inst, Val, Drv.Sig.Typ, False, Get_Actual (Proc.Proc));
+      if Val = No_Valtyp then
+         --  There was an error.
+         Grt.Errors.Fatal_Error;
+      end if;
       --  The target of the assignment is the driver.
       Assign_Value_To_Signal
         ((Drv.Sig.Typ, Sig_Index (Sig.Sig, Drv.Sig.Offs.Net_Off)),
