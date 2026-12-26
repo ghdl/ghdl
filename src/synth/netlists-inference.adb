@@ -129,6 +129,108 @@ package body Netlists.Inference is
       end case;
    end Extract_Clock;
 
+   type Const_Bit_Type is (Const_Bit_0, Const_Bit_1, Const_Bit_None);
+
+   --  Return the value of bit OFF of N, or Const_Bit_None if N isn't constant
+   --  or if the bit is neither 0 nor 1.
+   function Get_Const_Bit (N : Net; Off : Uns32) return Const_Bit_Type
+   is
+      function To_Const_Bit (Word : Uns32; O : Uns32) return Const_Bit_Type is
+      begin
+         if (Shift_Right (Word, Natural (O)) and 1) = 1 then
+            return Const_Bit_1;
+         else
+            return Const_Bit_0;
+         end if;
+      end To_Const_Bit;
+
+      Inst : Instance;
+      O : Uns32;
+      Idx : Param_Idx;
+      W : Width;
+      Inp : Net;
+   begin
+      Inst := Get_Net_Parent (N);
+      O := Off;
+      loop
+         Idx := Param_Idx (O / 32);
+         case Get_Id (Inst) is
+            when Id_Extract =>
+               O := O + Get_Param_Uns32 (Inst, 0);
+               Inst := Get_Input_Instance (Inst, 0);
+            when Concat_Module_Id =>
+               --  The last input is the least significant one.
+               for I in reverse 1 .. Get_Nbr_Inputs (Inst) loop
+                  Inp := Get_Input_Net (Inst, Port_Idx (I - 1));
+                  W := Get_Width (Inp);
+                  exit when O < W;
+                  O := O - W;
+               end loop;
+               Inst := Get_Net_Parent (Inp);
+            when Id_Const_UB32 =>
+               if O >= 32 then
+                  return Const_Bit_0;
+               end if;
+               return To_Const_Bit (Get_Param_Uns32 (Inst, 0), O);
+            when Id_Const_SB32 =>
+               return To_Const_Bit
+                 (Get_Param_Uns32 (Inst, 0), Uns32'Min (O, 31));
+            when Id_Const_UL32 =>
+               if O >= 32 then
+                  return Const_Bit_0;
+               elsif To_Const_Bit (Get_Param_Uns32 (Inst, 1), O) = Const_Bit_1
+               then
+                  return Const_Bit_None;
+               end if;
+               return To_Const_Bit (Get_Param_Uns32 (Inst, 0), O);
+            when Id_Const_Bit =>
+               return To_Const_Bit (Get_Param_Uns32 (Inst, Idx), O mod 32);
+            when Id_Const_Log =>
+               if To_Const_Bit (Get_Param_Uns32 (Inst, 2 * Idx + 1), O mod 32)
+                 = Const_Bit_1
+               then
+                  return Const_Bit_None;
+               end if;
+               return To_Const_Bit
+                 (Get_Param_Uns32 (Inst, 2 * Idx), O mod 32);
+            when others =>
+               return Const_Bit_None;
+         end case;
+      end loop;
+   end Get_Const_Bit;
+
+   --  If all the bits of N are constant (N can be an extract or a concat of
+   --  constants), return the constant.  Otherwise, return N.
+   function Fold_Constant (Ctxt : Context_Acc; N : Net) return Net
+   is
+      W : constant Width := Get_Width (N);
+      Inst : constant Instance := Get_Net_Parent (N);
+      Res : Net;
+   begin
+      if W = 0 or else Get_Id (Inst) not in Id_Extract | Concat_Module_Id then
+         return N;
+      end if;
+
+      declare
+         V : Uns32_Arr (0 .. Natural ((W - 1) / 32)) := (others => 0);
+      begin
+         for I in 1 .. W loop
+            case Get_Const_Bit (N, I - 1) is
+               when Const_Bit_0 =>
+                  null;
+               when Const_Bit_1 =>
+                  V (Natural ((I - 1) / 32)) := V (Natural ((I - 1) / 32))
+                    or Shift_Left (1, Natural ((I - 1) mod 32));
+               when Const_Bit_None =>
+                  return N;
+            end case;
+         end loop;
+         Res := Build2_Const_Vec (Ctxt, W, V);
+         Set_Location (Res, Get_Location (Inst));
+         return Res;
+      end;
+   end Fold_Constant;
+
    --  Build the FF or the RAM according to the inputs.
    function Infere_FF_Create (Ctxt       : Context_Acc;
                               Prev_Val   : Net;
@@ -147,6 +249,7 @@ package body Netlists.Inference is
       Res   : Net;
       Els_Net : Net;
       Els_Inst : Instance;
+      Nrst_Val : Net;
    begin
       Els_Net := Els;
       pragma Unreferenced (Els);
@@ -213,13 +316,17 @@ package body Netlists.Inference is
               (Loc, "synchronous code does not expect else part");
          end if;
 
+         --  The reset value is often built from parts of constants.  Use a
+         --  constant so that it is a plain asynchronous reset.
+         Nrst_Val := Fold_Constant (Ctxt, Rst_Val);
+
          if Init /= No_Net then
             Res := Build_Iadff (Ctxt, Clk, D => Ndata,
-                                Rst => Rst, Rst_Val => Rst_Val,
+                                Rst => Rst, Rst_Val => Nrst_Val,
                                 Init => Init);
          else
             Res := Build_Adff (Ctxt, Clk, D => Ndata,
-                               Rst => Rst, Rst_Val => Rst_Val);
+                               Rst => Rst, Rst_Val => Nrst_Val);
          end if;
       end if;
 
@@ -900,76 +1007,6 @@ package body Netlists.Inference is
 
       return True;
    end Is_Mux2_Chain;
-
-   type Const_Bit_Type is (Const_Bit_0, Const_Bit_1, Const_Bit_None);
-
-   --  Return the value of bit OFF of N, or Const_Bit_None if N isn't constant
-   --  or if the bit is neither 0 nor 1.
-   function Get_Const_Bit (N : Net; Off : Uns32) return Const_Bit_Type
-   is
-      function To_Const_Bit (Word : Uns32; O : Uns32) return Const_Bit_Type is
-      begin
-         if (Shift_Right (Word, Natural (O)) and 1) = 1 then
-            return Const_Bit_1;
-         else
-            return Const_Bit_0;
-         end if;
-      end To_Const_Bit;
-
-      Inst : Instance;
-      O : Uns32;
-      Idx : Param_Idx;
-      W : Width;
-      Inp : Net;
-   begin
-      Inst := Get_Net_Parent (N);
-      O := Off;
-      loop
-         Idx := Param_Idx (O / 32);
-         case Get_Id (Inst) is
-            when Id_Extract =>
-               O := O + Get_Param_Uns32 (Inst, 0);
-               Inst := Get_Input_Instance (Inst, 0);
-            when Concat_Module_Id =>
-               --  The last input is the least significant one.
-               for I in reverse 1 .. Get_Nbr_Inputs (Inst) loop
-                  Inp := Get_Input_Net (Inst, Port_Idx (I - 1));
-                  W := Get_Width (Inp);
-                  exit when O < W;
-                  O := O - W;
-               end loop;
-               Inst := Get_Net_Parent (Inp);
-            when Id_Const_UB32 =>
-               if O >= 32 then
-                  return Const_Bit_0;
-               end if;
-               return To_Const_Bit (Get_Param_Uns32 (Inst, 0), O);
-            when Id_Const_SB32 =>
-               return To_Const_Bit
-                 (Get_Param_Uns32 (Inst, 0), Uns32'Min (O, 31));
-            when Id_Const_UL32 =>
-               if O >= 32 then
-                  return Const_Bit_0;
-               elsif To_Const_Bit (Get_Param_Uns32 (Inst, 1), O) = Const_Bit_1
-               then
-                  return Const_Bit_None;
-               end if;
-               return To_Const_Bit (Get_Param_Uns32 (Inst, 0), O);
-            when Id_Const_Bit =>
-               return To_Const_Bit (Get_Param_Uns32 (Inst, Idx), O mod 32);
-            when Id_Const_Log =>
-               if To_Const_Bit (Get_Param_Uns32 (Inst, 2 * Idx + 1), O mod 32)
-                 = Const_Bit_1
-               then
-                  return Const_Bit_None;
-               end if;
-               return To_Const_Bit
-                 (Get_Param_Uns32 (Inst, 2 * Idx), O mod 32);
-            when others =>
-               return Const_Bit_None;
-         end case;
-      end loop;
-   end Get_Const_Bit;
 
    --  Return True iff the W bits of R at offset R_OFF are constant and equal
    --  to L.
