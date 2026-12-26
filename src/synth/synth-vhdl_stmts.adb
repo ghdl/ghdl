@@ -857,9 +857,17 @@ package body Synth.Vhdl_Stmts is
 
       case Target.Kind is
          when Target_Aggregate =>
-            if V.Val.Kind = Value_Memory then
-               --  Copy value in case of overlap.
-               V := Unshare (V, Expr_Pool'Access);
+            --  Copy (or read) the value now in case of overlap: it can be a
+            --  part of a variable which is also in the target.
+            if Is_Static (V.Val) then
+               V := Unshare
+                 (Create_Value_Memtyp (Get_Memtyp (V)), Expr_Pool'Access);
+            elsif V.Val.Kind = Value_Wire and then Is_Static_Val (V.Val) then
+               V := Unshare (Create_Value_Memtyp (Get_Value_Memtyp (V)),
+                             Expr_Pool'Access);
+            elsif V.Typ.W /= 0 then
+               V := Create_Value_Net
+                 (Get_Net (Get_Build (Syn_Inst), V), V.Typ);
             end if;
             Synth_Assignment_Aggregate
               (Syn_Inst, Target.Aggr, Target.Targ_Type, V, Loc);
