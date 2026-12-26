@@ -660,6 +660,10 @@ package body Synth.Vhdl_Stmts is
                while Is_Valid (Choice) loop
                   Assoc_Expr := Get_Associated_Expr (Choice);
                   Targ_Info := Synth_Target (Inst, Assoc_Expr);
+                  if Targ_Info.Targ_Type = null then
+                     --  There was an error.
+                     return;
+                  end if;
                   case Get_Kind (Choice) is
                      when Iir_Kind_Choice_By_None =>
                         if Get_Element_Type_Flag (Choice) then
@@ -1190,7 +1194,11 @@ package body Synth.Vhdl_Stmts is
          Cond := Get_Condition (Ce);
          if Cond /= Null_Node then
             Cond_Val := Synth_Expression (Inst, Cond);
-            if Is_Static_Val (Cond_Val.Val) then
+            if Cond_Val = No_Valtyp then
+               --  There was an error.
+               Set_Error (Inst);
+               Cond_Tri := True;
+            elsif Is_Static_Val (Cond_Val.Val) then
                Strip_Const (Cond_Val);
                if Read_Discrete (Get_Value_Memtyp (Cond_Val)) = 1 then
                   Cond_Tri := True;
@@ -1210,6 +1218,10 @@ package body Synth.Vhdl_Stmts is
             --  Convert to the target subtype so that all the conditional
             --  expressions have the same width.
             Val := Synth_Subtype_Conversion (Inst, Val, Targ_Type, False, Ce);
+            if Val = No_Valtyp then
+               Set_Error (Inst);
+               Val := Create_Value_Default (Targ_Type);
+            end if;
 
             if Cond_Tri = True and then First = No_Valtyp then
                --  This is the first and only value.
@@ -1990,6 +2002,11 @@ package body Synth.Vhdl_Stmts is
    begin
       Mark_Expr_Pool (Marker);
       Sel := Synth_Expression_With_Basetype (C.Inst, Expr);
+      if Sel = No_Valtyp then
+         Set_Error (C.Inst);
+         Release_Expr_Pool (Marker);
+         return;
+      end if;
       Strip_Const (Sel);
       if Is_Static (Sel.Val) then
          Stmts := Execute_Static_Case_Statement (C.Inst, Stmt, Sel);

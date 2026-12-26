@@ -186,6 +186,12 @@ package body Elab.Vhdl_Stmts is
          Icond := Get_Condition (Gen);
          if Icond /= Null_Node then
             Cond := Synth_Expression (Syn_Inst, Icond);
+            if Cond = No_Valtyp then
+               --  There was an error.
+               Release_Expr_Pool (Marker);
+               Create_Sub_Instance (Syn_Inst, Stmt, null);
+               return;
+            end if;
             Strip_Const (Cond);
             Cond_Val := Read_Discrete (Cond) = 1;
          else
@@ -242,6 +248,12 @@ package body Elab.Vhdl_Stmts is
       --  Execute expression.
       Expr := Get_Expression (Stmt);
       Val := Synth_Expression (Syn_Inst, Expr);
+      if Val = No_Valtyp then
+         --  There was an error.
+         Release_Expr_Pool (Marker);
+         Create_Sub_Instance (Syn_Inst, Stmt, null);
+         return;
+      end if;
       Strip_Const (Val);
 
       Gen := Synth.Vhdl_Stmts.Execute_Static_Choices
