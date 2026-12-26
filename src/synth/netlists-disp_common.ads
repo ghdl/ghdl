@@ -83,6 +83,14 @@ package Netlists.Disp_Common is
    --  to an input of the top module.
    function Direct_Conn_Output (Inst : Instance; O : Net) return Boolean;
 
+   --  Latches have no initial value: it is the one of the signal assigned with
+   --  the output of the latch.
+   --  Set INIT to the constant that contains the initial value for INST (a
+   --  latch), starting at bit OFF; or to No_Instance if there is no initial
+   --  value.
+   procedure Get_Latch_Init
+     (Inst : Instance; Init : out Instance; Off : out Uns32);
+
    --  Disp the name of am instance.
    procedure Put_Instance_Name (Name : Sname; Lang : Language_Range);
 

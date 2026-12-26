@@ -264,6 +264,10 @@ package body Netlists.Disp_Vhdl is
             else
                Val := 0;
             end if;
+         when Id_Const_SB32 =>
+            Zx := 0;
+            Val := Get_Param_Uns32 (Inst, 0);
+            Val := Shift_Right (Val, Natural (Uns32'Min (Off, 31))) and 1;
          when Id_Const_UL32 =>
             if Off < 32 then
                Val := Get_Param_Uns32 (Inst, 0);
@@ -920,6 +924,52 @@ package body Netlists.Disp_Vhdl is
       Wr_Line (";");
    end Disp_Attribute;
 
+   --  Display the assignment of the data of read port PORT_INST.
+   procedure Disp_Memory_Read (Mem : Instance;
+                               Port_Inst : Instance;
+                               Depth : Uns32;
+                               Data_W : Width;
+                               Indent : String)
+   is
+      Addr : constant Net := Get_Input_Net (Port_Inst, 1);
+      Addr_W : constant Width := Get_Width (Addr);
+      Check : Boolean;
+   begin
+      --  If the depth is not a power of 2, the address can be out of range
+      --  (when the data is not used).  Do not make the simulation fail, but
+      --  hide the check from the synthesizers so that they still infer a
+      --  memory.
+      Check := (Addr_W >= 32 or else 2 ** Natural (Addr_W) > Uns64 (Depth))
+        and then Get_Id (Get_Net_Parent (Addr)) not in Constant_Module_Id;
+
+      if Check then
+         Wr_Line ("    -- pragma translate_off");
+         Wr (Indent);
+         Disp_Template ("if \ui1 >= \n0 then" & NL, Port_Inst, (0 => Depth));
+         Wr (Indent);
+         if Data_W = 1 then
+            Disp_Template ("  \o1 <= 'X';" & NL, Port_Inst);
+         else
+            Disp_Template ("  \o1 <= (others => 'X');" & NL, Port_Inst);
+         end if;
+         Wr (Indent);
+         Wr_Line ("else");
+         Wr_Line ("    -- pragma translate_on");
+      end if;
+
+      Wr (Indent);
+      Disp_Template ("\o1 <= ", Port_Inst);
+      Disp_Template ("\l0", Mem);
+      Disp_Template ("(to_integer (\ui1));" & NL, Port_Inst);
+
+      if Check then
+         Wr_Line ("    -- pragma translate_off");
+         Wr (Indent);
+         Wr_Line ("end if;");
+         Wr_Line ("    -- pragma translate_on");
+      end if;
+   end Disp_Memory_Read;
+
    procedure Disp_Memory (Mem : Instance)
    is
       Ports : constant Net := Get_Output (Mem, 0);
@@ -1050,9 +1100,7 @@ package body Netlists.Disp_Vhdl is
                Disp_Template
                  ("    if \ei2 and (\fi3 = '1') then" & NL,
                   Port_Inst);
-               Disp_Template ("      \o1 <= ", Port_Inst);
-               Disp_Template ("\l0", Mem);
-               Disp_Template ("(to_integer (\ui1));" & NL, Port_Inst);
+               Disp_Memory_Read (Mem, Port_Inst, Depth, Data_W, "      ");
                Wr_Line ("    end if;");
             when Id_Memory
               | Id_Memory_Init =>
@@ -1069,9 +1117,7 @@ package body Netlists.Disp_Vhdl is
          Port_Inst := Get_Input_Parent (Get_First_Sink (Port));
          exit when Get_Id (Port_Inst) in Id_Memory | Id_Memory_Init;
          if Get_Id (Port_Inst) = Id_Mem_Rd then
-            Disp_Template ("    \o1 <= ", Port_Inst);
-            Disp_Template ("\l0", Mem);
-            Disp_Template ("(to_integer (\ui1));" & NL, Port_Inst);
+            Disp_Memory_Read (Mem, Port_Inst, Depth, Data_W, "    ");
          end if;
          Port := Get_Output (Port_Inst, 0);
       end loop;
@@ -1200,6 +1246,63 @@ package body Netlists.Disp_Vhdl is
       end if;
       Wr_Line (";");
    end Disp_Shift;
+
+   procedure Disp_Mul_Div (Inst : Instance) is
+   begin
+      if Get_Width (Get_Output (Inst, 0)) = 1 then
+         --  The result is a bit, not a vector.
+         case Get_Id (Inst) is
+            when Id_Umul
+              | Id_Smul =>
+               Disp_Template ("  \o0 <= \i0 and \i1;  --  mul" & NL, Inst);
+            when Id_Udiv
+              | Id_Sdiv =>
+               Disp_Template
+                 ("  \o0 <= \i0 when \fi1 = '1' else 'X';  --  div" & NL,
+                  Inst);
+            when Id_Umod
+              | Id_Smod
+              | Id_Srem =>
+               Disp_Template
+                 ("  \o0 <= '0' when \fi1 = '1' else 'X';  --  mod" & NL,
+                  Inst);
+            when others =>
+               raise Internal_Error;
+         end case;
+         return;
+      end if;
+
+      case Get_Id (Inst) is
+         when Id_Umul =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector (resize (\ui0 * \ui1, \n0));" & NL,
+               Inst, (0 => Get_Width (Get_Output (Inst, 0))));
+         when Id_Smul =>
+            --  Resize as unsigned: resize would keep the sign of the product
+            --  instead of the lower bits.
+            Disp_Template
+              ("  \o0 <= std_logic_vector (resize (unsigned (\si0 * \si1), "
+                 & "\n0));" & NL,
+               Inst, (0 => Get_Width (Get_Output (Inst, 0))));
+         when Id_Smod =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector (\si0 mod \si1);" & NL, Inst);
+         when Id_Srem =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector (\si0 rem \si1);" & NL, Inst);
+         when Id_Umod =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector (\ui0 mod \ui1);" & NL, Inst);
+         when Id_Sdiv =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector (\si0 / \si1);" & NL, Inst);
+         when Id_Udiv =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector (\ui0 / \ui1);" & NL, Inst);
+         when others =>
+            raise Internal_Error;
+      end case;
+   end Disp_Mul_Div;
 
    procedure Disp_Instance_Inline (Inst : Instance)
    is
@@ -1532,29 +1635,14 @@ package body Netlists.Disp_Vhdl is
          when Id_Smax =>
             Disp_Template ("  \o0 <= \i0 when \si0 > \si1 else \i1;" & NL,
                            Inst);
-         when Id_Umul =>
-            Disp_Template
-              ("  \o0 <= std_logic_vector (resize (\ui0 * \ui1, \n0));" & NL,
-               Inst, (0 => Get_Width (Get_Output (Inst, 0))));
-         when Id_Smul =>
-            Disp_Template
-              ("  \o0 <= std_logic_vector (resize (\si0 * \si1, \n0));" & NL,
-               Inst, (0 => Get_Width (Get_Output (Inst, 0))));
-         when Id_Smod =>
-            Disp_Template
-              ("  \o0 <= std_logic_vector (\si0 mod \si1);" & NL, Inst);
-         when Id_Srem =>
-            Disp_Template
-              ("  \o0 <= std_logic_vector (\si0 rem \si1);" & NL, Inst);
-         when Id_Umod =>
-            Disp_Template
-              ("  \o0 <= std_logic_vector (\ui0 mod \ui1);" & NL, Inst);
-         when Id_Sdiv =>
-            Disp_Template
-              ("  \o0 <= std_logic_vector (\si0 / \si1);" & NL, Inst);
-         when Id_Udiv =>
-            Disp_Template
-              ("  \o0 <= std_logic_vector (\ui0 / \ui1);" & NL, Inst);
+         when Id_Umul
+           | Id_Smul
+           | Id_Udiv
+           | Id_Sdiv
+           | Id_Umod
+           | Id_Smod
+           | Id_Srem =>
+            Disp_Mul_Div (Inst);
          when Shift_Module_Id =>
             Disp_Shift (Inst);
          when Id_Rol =>
@@ -1941,6 +2029,23 @@ package body Netlists.Disp_Vhdl is
          when Id_Iadff =>
             Wr (" := ");
             Disp_Constant_Inline (Get_Net_Parent (Get_Input_Net (Inst, 4)));
+         when Id_Dlatch =>
+            declare
+               W : constant Width := Get_Width (N);
+               Q : constant Character := Get_Lit_Quote (W, False);
+               Init : Instance;
+               Off : Uns32;
+            begin
+               Get_Latch_Init (Inst, Init, Off);
+               if Init /= No_Instance and then W > 0 then
+                  Wr (" := ");
+                  Wr (Q);
+                  for I in reverse 1 .. W loop
+                     Disp_Const_Bit (Init, Off + I - 1);
+                  end loop;
+                  Wr (Q);
+               end if;
+            end;
          when Constant_Module_Id =>
             Wr (" := ");
             Disp_Constant_Inline (Inst);

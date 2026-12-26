@@ -24,7 +24,7 @@ with Grt.Types;
 with Grt.Fcvt;
 
 with Netlists.Gates; use Netlists.Gates;
-with Netlists.Utils;
+with Netlists.Utils; use Netlists.Utils;
 
 package body Netlists.Disp_Common is
    procedure Put_Id (N : Name_Id; Lang : Language_Range; Is_Extended : Boolean)
@@ -461,4 +461,53 @@ package body Netlists.Disp_Common is
       Grt.Fcvt.Format_Image (Img, Last, Grt.Types.Ghdl_F64 (Res));
       Wr_Trim (Img (1 .. Last));
    end Disp_Pval_Fp64;
+
+   procedure Get_Latch_Init
+     (Inst : Instance; Init : out Instance; Off : out Uns32)
+   is
+      O : Net;
+      Inp : Input;
+      Parent : Instance;
+      Next : Net;
+   begin
+      Init := No_Instance;
+      Off := 0;
+
+      O := Get_Output (Inst, 0);
+      loop
+         Next := No_Net;
+         Inp := Get_First_Sink (O);
+         while Inp /= No_Input loop
+            Parent := Get_Input_Parent (Inp);
+            case Get_Id (Parent) is
+               when Id_Isignal
+                 | Id_Ioutput =>
+                  if Get_Input_Idx (Inp) = 0 then
+                     Init := Get_Net_Parent (Get_Input_Net (Parent, 1));
+                     if Get_Id (Init) not in Id_Const_Bit | Id_Const_Log
+                       | Id_Const_UB32 | Id_Const_SB32 | Id_Const_UL32
+                     then
+                        Init := No_Instance;
+                     end if;
+                     return;
+                  end if;
+               when Concat_Module_Id =>
+                  --  Only a part of the signal is a latch.
+                  if Next = No_Net then
+                     Next := Get_Output (Parent, 0);
+                     for I in Get_Input_Idx (Inp) + 1
+                       .. Port_Idx (Get_Nbr_Inputs (Parent) - 1)
+                     loop
+                        Off := Off + Get_Width (Get_Input_Net (Parent, I));
+                     end loop;
+                  end if;
+               when others =>
+                  null;
+            end case;
+            Inp := Get_Next_Sink (Inp);
+         end loop;
+         exit when Next = No_Net;
+         O := Next;
+      end loop;
+   end Get_Latch_Init;
 end Netlists.Disp_Common;

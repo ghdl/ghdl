@@ -418,6 +418,13 @@ package body Synth.Vhdl_Oper is
       return Create_Value_Net (Res, Create_Res_Bound (Vec));
    end Synth_Dyadic_Vec_Log;
 
+   function Is_Null_Vector (V : Valtyp) return Boolean is
+   begin
+      return V /= No_Valtyp
+        and then V.Typ.Kind = Type_Vector
+        and then V.Typ.Abound.Len = 0;
+   end Is_Null_Vector;
+
    function Synth_Compare_Xxx_Xxx (Ctxt : Context_Acc;
                                    Id : Compare_Module_Id;
                                    W : Width;
@@ -901,6 +908,20 @@ package body Synth.Vhdl_Oper is
          return Create_Value_Net (N, Create_Res_Bound (L));
       end Synth_Shift;
 
+      --  Truncate integer VAL to W bits.  The integer operand of a
+      --  multiplication is converted to the length of the vector.
+      function Truncate (Val : Valtyp; W : Width) return Valtyp
+      is
+         N : Net;
+      begin
+         if Val.Typ.W <= W or else W = 0 then
+            return Val;
+         end if;
+         N := Build2_Trunc (Ctxt, Id_Utrunc, Get_Net (Ctxt, Val), W, +Expr);
+         return Create_Value_Net
+           (N, Create_Vec_Type_By_Length (W, Logic_Type));
+      end Truncate;
+
       function Synth_Rotation (Id : Module_Id) return Valtyp
       is
          Amt : Int64;
@@ -973,6 +994,18 @@ package body Synth.Vhdl_Oper is
          return Create_Value_Net (Edge, Res_Typ);
       end Synth_Negedge;
    begin
+      if Def in Iir_Predefined_Ieee_Numeric_Std_Gt_Uns_Uns
+        .. Iir_Predefined_Ieee_Numeric_Std_Ne_Int_Sgn
+        and then (Is_Null_Vector (L) or else Is_Null_Vector (R))
+      then
+         --  Like the package: the result is false if an operand is a null
+         --  array, except for "/=".
+         return Create_Value_Discrete
+           (Boolean'Pos (Def in Iir_Predefined_Ieee_Numeric_Std_Ne_Uns_Uns
+                           .. Iir_Predefined_Ieee_Numeric_Std_Ne_Int_Sgn),
+            Boolean_Type);
+      end if;
+
       case Def is
          --  GCOV_EXCL_START (not called)
          when Iir_Predefined_Error
@@ -1128,6 +1161,8 @@ package body Synth.Vhdl_Oper is
                Set_Location (N, Expr);
                return Create_Value_Net (N, L.Typ);
             end;
+         when Iir_Predefined_Integer_Identity =>
+            return L;
 
          when Iir_Predefined_Ieee_1164_Scalar_And =>
             return Synth_Bit_Dyadic (Id_And);
@@ -1725,11 +1760,13 @@ package body Synth.Vhdl_Oper is
          when Iir_Predefined_Ieee_Numeric_Std_Mul_Sgn_Int =>
             --  "*" (Signed, Integer)
             return Synth_Dyadic_Xxx_Xxx
-              (Ctxt, Id_Smul, 2 * L.Typ.W, L, R, True, True, Expr);
+              (Ctxt, Id_Smul, 2 * L.Typ.W,
+               L, Truncate (R, L.Typ.W), True, True, Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Mul_Int_Sgn =>
             --  "*" (Integer, Signed)
             return Synth_Dyadic_Xxx_Xxx
-              (Ctxt, Id_Smul, 2 * R.Typ.W, L, R, True, True, Expr);
+              (Ctxt, Id_Smul, 2 * R.Typ.W,
+               Truncate (L, R.Typ.W), R, True, True, Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Mul_Uns_Uns
            | Iir_Predefined_Ieee_Std_Logic_Arith_Mul_Uns_Uns_Uns
            | Iir_Predefined_Ieee_Std_Logic_Arith_Mul_Uns_Uns_Slv
@@ -1740,11 +1777,13 @@ package body Synth.Vhdl_Oper is
          when Iir_Predefined_Ieee_Numeric_Std_Mul_Uns_Nat =>
             --  "*" (unsigned, natural)
             return Synth_Dyadic_Xxx_Xxx
-              (Ctxt, Id_Smul, 2 * L.Typ.W, L, R, False, False, Expr);
+              (Ctxt, Id_Smul, 2 * L.Typ.W,
+               L, Truncate (R, L.Typ.W), False, False, Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Mul_Nat_Uns =>
             --  "*" (natural, unsigned)
             return Synth_Dyadic_Xxx_Xxx
-              (Ctxt, Id_Smul, 2 * R.Typ.W, L, R, False, False, Expr);
+              (Ctxt, Id_Smul, 2 * R.Typ.W,
+               Truncate (L, R.Typ.W), R, False, False, Expr);
          when Iir_Predefined_Ieee_Std_Logic_Arith_Mul_Uns_Sgn_Sgn
             | Iir_Predefined_Ieee_Std_Logic_Arith_Mul_Uns_Sgn_Slv =>
             --  "*" (unsigned, signed)
@@ -2078,8 +2117,7 @@ package body Synth.Vhdl_Oper is
             --  ">=" (Signed, Unsigned)
             return Synth_Compare_Sgn_Uns (Id_Sge, Res_Typ);
 
-         when Iir_Predefined_Ieee_Numeric_Std_Sra_Sgn_Int
-            | Iir_Predefined_Ieee_Numeric_Std_Sra_Uns_Int =>
+         when Iir_Predefined_Ieee_Numeric_Std_Sra_Sgn_Int =>
             return Synth_Shift (Id_Asr, Id_Lsl);
 
          when Iir_Predefined_Ieee_Numeric_Std_Sla_Sgn_Int =>
@@ -2093,7 +2131,9 @@ package body Synth.Vhdl_Oper is
 
          when Iir_Predefined_Ieee_Numeric_Std_Srl_Uns_Int
             | Iir_Predefined_Ieee_Numeric_Std_Srl_Sgn_Int
-            | Iir_Predefined_Ieee_1164_Vector_Srl =>
+            | Iir_Predefined_Ieee_1164_Vector_Srl
+            | Iir_Predefined_Ieee_Numeric_Std_Sra_Uns_Int =>
+            --  SRA is a logical shift for unsigned.
             return Synth_Shift (Id_Lsr, Id_Lsl);
 
          when Iir_Predefined_Ieee_Numeric_Std_Ror_Uns_Int

@@ -1056,10 +1056,16 @@ package body Synth.Ieee.Numeric_Bit is
                          R : Uns64;
                          Loc : Node) return Memtyp
    is
+      Len : constant Uns32 := L.Typ.Abound.Len;
+      Bits : constant Uns32 := Unsigned_Num_Bits (R);
       Rv : Memtyp;
    begin
       if L.Typ.Abound.Len = 0 then
          return Create_Memory (L.Typ); --  FIXME: typ
+      end if;
+      if Bits > Len then
+         --  Like the package, even for the largest negative dividend.
+         return To_Unsigned (0, Create_Res_Type (L.Typ, Len));
       end if;
       Rv := To_Unsigned (R, L.Typ);
       return Div_Uns_Uns (Inst, L, Rv, Loc);
@@ -1070,10 +1076,18 @@ package body Synth.Ieee.Numeric_Bit is
                          R : Memtyp;
                          Loc : Node) return Memtyp
    is
+      Len : constant Uns32 := R.Typ.Abound.Len;
+      Bits : constant Uns32 := Unsigned_Num_Bits (L);
       Lv : Memtyp;
    begin
       if R.Typ.Abound.Len = 0 then
          return Create_Memory (R.Typ); --  FIXME: typ
+      end if;
+      if Bits > Len then
+         --  Do not truncate the integer.
+         Lv := To_Unsigned (L, Create_Res_Type (R.Typ, Bits));
+         return Resize_Vec
+           (Div_Uns_Uns (Inst, Lv, R, Loc), Len, False);
       end if;
       Lv := To_Unsigned (L, R.Typ);
       return Div_Uns_Uns (Inst, Lv, R, Loc);
@@ -1132,10 +1146,16 @@ package body Synth.Ieee.Numeric_Bit is
                          R : Int64;
                          Loc : Node) return Memtyp
    is
+      Len : constant Uns32 := L.Typ.Abound.Len;
+      Bits : constant Uns32 := Signed_Num_Bits (R);
       Rv : Memtyp;
    begin
       if L.Typ.Abound.Len = 0 then
          return Create_Memory (L.Typ); --  FIXME: typ
+      end if;
+      if Bits > Len then
+         --  Like the package, even for the largest negative dividend.
+         return To_Signed (0, Create_Res_Type (L.Typ, Len));
       end if;
       Rv := To_Signed (R, L.Typ);
       return Div_Sgn_Sgn (Inst, L, Rv, Loc);
@@ -1146,10 +1166,18 @@ package body Synth.Ieee.Numeric_Bit is
                          R : Memtyp;
                          Loc : Node) return Memtyp
    is
+      Len : constant Uns32 := R.Typ.Abound.Len;
+      Bits : constant Uns32 := Signed_Num_Bits (L);
       Lv : Memtyp;
    begin
       if R.Typ.Abound.Len = 0 then
          return Create_Memory (R.Typ); --  FIXME: typ
+      end if;
+      if Bits > Len then
+         --  Do not truncate the integer.
+         Lv := To_Signed (L, Create_Res_Type (R.Typ, Bits));
+         return Resize_Vec
+           (Div_Sgn_Sgn (Inst, Lv, R, Loc), Len, True);
       end if;
       Lv := To_Signed (L, R.Typ);
       return Div_Sgn_Sgn (Inst, Lv, R, Loc);
@@ -1184,10 +1212,18 @@ package body Synth.Ieee.Numeric_Bit is
                          R : Uns64;
                          Loc : Node) return Memtyp
    is
+      Len : constant Uns32 := L.Typ.Abound.Len;
+      Bits : constant Uns32 := Unsigned_Num_Bits (R);
       Rv : Memtyp;
    begin
       if L.Typ.Abound.Len = 0 then
          return Create_Memory (L.Typ); --  FIXME: typ
+      end if;
+      if Bits > Len then
+         --  Do not truncate the integer.
+         Rv := To_Unsigned (R, Create_Res_Type (L.Typ, Bits));
+         return Resize_Vec
+           (Rem_Uns_Uns (Inst, L, Rv, Loc), Len, False);
       end if;
       Rv := To_Unsigned (R, L.Typ);
       return Rem_Uns_Uns (Inst, L, Rv, Loc);
@@ -1198,10 +1234,18 @@ package body Synth.Ieee.Numeric_Bit is
                          R : Memtyp;
                          Loc : Node) return Memtyp
    is
+      Len : constant Uns32 := R.Typ.Abound.Len;
+      Bits : constant Uns32 := Unsigned_Num_Bits (L);
       Lv : Memtyp;
    begin
       if R.Typ.Abound.Len = 0 then
          return Create_Memory (R.Typ); --  FIXME: typ
+      end if;
+      if Bits > Len then
+         --  Do not truncate the integer.
+         Lv := To_Unsigned (L, Create_Res_Type (R.Typ, Bits));
+         return Resize_Vec
+           (Rem_Uns_Uns (Inst, Lv, R, Loc), Len, False);
       end if;
       Lv := To_Unsigned (L, R.Typ);
       return Rem_Uns_Uns (Inst, Lv, R, Loc);
@@ -1261,10 +1305,18 @@ package body Synth.Ieee.Numeric_Bit is
                          R : Int64;
                          Loc : Node) return Memtyp
    is
+      Len : constant Uns32 := L.Typ.Abound.Len;
+      Bits : constant Uns32 := Signed_Num_Bits (R);
       Rv : Memtyp;
    begin
       if L.Typ.Abound.Len = 0 then
          return Create_Memory (L.Typ); --  FIXME: typ
+      end if;
+      if Bits > Len then
+         --  Do not truncate the integer.
+         Rv := To_Signed (R, Create_Res_Type (L.Typ, Bits));
+         return Resize_Vec
+           (Rem_Sgn_Sgn (Inst, L, Rv, Loc), Len, True);
       end if;
       Rv := To_Signed (R, L.Typ);
       return Rem_Sgn_Sgn (Inst, L, Rv, Loc);
@@ -1275,10 +1327,18 @@ package body Synth.Ieee.Numeric_Bit is
                          R : Memtyp;
                          Loc : Node) return Memtyp
    is
+      Len : constant Uns32 := R.Typ.Abound.Len;
+      Bits : constant Uns32 := Signed_Num_Bits (L);
       Lv : Memtyp;
    begin
       if R.Typ.Abound.Len = 0 then
          return Create_Memory (R.Typ); --  FIXME: typ
+      end if;
+      if Bits > Len then
+         --  Do not truncate the integer.
+         Lv := To_Signed (L, Create_Res_Type (R.Typ, Bits));
+         return Resize_Vec
+           (Rem_Sgn_Sgn (Inst, Lv, R, Loc), Len, True);
       end if;
       Lv := To_Signed (L, R.Typ);
       return Rem_Sgn_Sgn (Inst, Lv, R, Loc);
@@ -1355,10 +1415,18 @@ package body Synth.Ieee.Numeric_Bit is
                          R : Int64;
                          Loc : Node) return Memtyp
    is
+      Len : constant Uns32 := L.Typ.Abound.Len;
+      Bits : constant Uns32 := Signed_Num_Bits (R);
       Rv : Memtyp;
    begin
       if L.Typ.Abound.Len = 0 then
          return Create_Memory (L.Typ); --  FIXME: typ
+      end if;
+      if Bits > Len then
+         --  Do not truncate the integer.
+         Rv := To_Signed (R, Create_Res_Type (L.Typ, Bits));
+         return Resize_Vec
+           (Mod_Sgn_Sgn (Inst, L, Rv, Loc), Len, True);
       end if;
       Rv := To_Signed (R, L.Typ);
       return Mod_Sgn_Sgn (Inst, L, Rv, Loc);
@@ -1369,10 +1437,18 @@ package body Synth.Ieee.Numeric_Bit is
                          R : Memtyp;
                          Loc : Node) return Memtyp
    is
+      Len : constant Uns32 := R.Typ.Abound.Len;
+      Bits : constant Uns32 := Signed_Num_Bits (L);
       Lv : Memtyp;
    begin
       if R.Typ.Abound.Len = 0 then
          return Create_Memory (R.Typ); --  FIXME: typ
+      end if;
+      if Bits > Len then
+         --  Do not truncate the integer.
+         Lv := To_Signed (L, Create_Res_Type (R.Typ, Bits));
+         return Resize_Vec
+           (Mod_Sgn_Sgn (Inst, Lv, R, Loc), Len, True);
       end if;
       Lv := To_Signed (L, R.Typ);
       return Mod_Sgn_Sgn (Inst, Lv, R, Loc);
