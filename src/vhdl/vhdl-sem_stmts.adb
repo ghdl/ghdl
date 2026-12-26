@@ -774,9 +774,6 @@ package body Vhdl.Sem_Stmts is
                         --  if the unit is the same (common case).
                         Time := Get_Value (Expr);
                         Unit := Get_Named_Entity (Get_Unit_Name (Expr));
-                        if Last_Unit = Null_Iir then
-                           Last_Unit := Unit;
-                        end if;
                      end if;
                      if Time < 0 then
                         Error_Msg_Sem
@@ -787,6 +784,7 @@ package body Vhdl.Sem_Stmts is
                            "time must be greater than previous transaction");
                      else
                         Last_Time := Time;
+                        Last_Unit := Unit;
                      end if;
                   end if;
                end if;
