@@ -901,6 +901,145 @@ package body Netlists.Inference is
       return True;
    end Is_Mux2_Chain;
 
+   type Const_Bit_Type is (Const_Bit_0, Const_Bit_1, Const_Bit_None);
+
+   --  Return the value of bit OFF of N, or Const_Bit_None if N isn't constant
+   --  or if the bit is neither 0 nor 1.
+   function Get_Const_Bit (N : Net; Off : Uns32) return Const_Bit_Type
+   is
+      function To_Const_Bit (Word : Uns32; O : Uns32) return Const_Bit_Type is
+      begin
+         if (Shift_Right (Word, Natural (O)) and 1) = 1 then
+            return Const_Bit_1;
+         else
+            return Const_Bit_0;
+         end if;
+      end To_Const_Bit;
+
+      Inst : Instance;
+      O : Uns32;
+      Idx : Param_Idx;
+      W : Width;
+      Inp : Net;
+   begin
+      Inst := Get_Net_Parent (N);
+      O := Off;
+      loop
+         Idx := Param_Idx (O / 32);
+         case Get_Id (Inst) is
+            when Id_Extract =>
+               O := O + Get_Param_Uns32 (Inst, 0);
+               Inst := Get_Input_Instance (Inst, 0);
+            when Concat_Module_Id =>
+               --  The last input is the least significant one.
+               for I in reverse 1 .. Get_Nbr_Inputs (Inst) loop
+                  Inp := Get_Input_Net (Inst, Port_Idx (I - 1));
+                  W := Get_Width (Inp);
+                  exit when O < W;
+                  O := O - W;
+               end loop;
+               Inst := Get_Net_Parent (Inp);
+            when Id_Const_UB32 =>
+               if O >= 32 then
+                  return Const_Bit_0;
+               end if;
+               return To_Const_Bit (Get_Param_Uns32 (Inst, 0), O);
+            when Id_Const_SB32 =>
+               return To_Const_Bit
+                 (Get_Param_Uns32 (Inst, 0), Uns32'Min (O, 31));
+            when Id_Const_UL32 =>
+               if O >= 32 then
+                  return Const_Bit_0;
+               elsif To_Const_Bit (Get_Param_Uns32 (Inst, 1), O) = Const_Bit_1
+               then
+                  return Const_Bit_None;
+               end if;
+               return To_Const_Bit (Get_Param_Uns32 (Inst, 0), O);
+            when Id_Const_Bit =>
+               return To_Const_Bit (Get_Param_Uns32 (Inst, Idx), O mod 32);
+            when Id_Const_Log =>
+               if To_Const_Bit (Get_Param_Uns32 (Inst, 2 * Idx + 1), O mod 32)
+                 = Const_Bit_1
+               then
+                  return Const_Bit_None;
+               end if;
+               return To_Const_Bit
+                 (Get_Param_Uns32 (Inst, 2 * Idx), O mod 32);
+            when others =>
+               return Const_Bit_None;
+         end case;
+      end loop;
+   end Get_Const_Bit;
+
+   --  Return True iff the W bits of R at offset R_OFF are constant and equal
+   --  to L.
+   function Same_Const_Bits (L, R : Net; R_Off : Uns32) return Boolean
+   is
+      B : Const_Bit_Type;
+   begin
+      for I in 1 .. Get_Width (L) loop
+         B := Get_Const_Bit (L, I - 1);
+         if B = Const_Bit_None or else B /= Get_Const_Bit (R, R_Off + I - 1)
+         then
+            return False;
+         end if;
+      end loop;
+      return True;
+   end Same_Const_Bits;
+
+   --  VAL is the output of a chain of mux2, ending at LAST_MUX whose other
+   --  input is PREV_VAL (with offset OFF).
+   --  If all the values assigned are the same constant, return it.  In that
+   --  case, the net is either that constant or not yet assigned.
+   function Get_Latch_Constant (Val : Net;
+                                Prev_Val : Net;
+                                Off : Uns32;
+                                Last_Mux : Instance) return Net
+   is
+      W : constant Width := Get_Width (Val);
+      Prev_Inst : constant Instance := Get_Net_Parent (Prev_Val);
+      Mux : Instance;
+      Prev : Net;
+      Prev_Off : Uns32;
+      N : Net;
+      Res : Net;
+   begin
+      Res := No_Net;
+      Mux := Last_Mux;
+      Prev := Prev_Val;
+      Prev_Off := Off;
+      loop
+         N := Get_Input_Net (Mux, 3 - Get_Mux_Index (Mux, Prev, Prev_Off, W));
+         if Res = No_Net then
+            Res := N;
+         end if;
+         if not Same_Const_Bits (Res, N, 0) then
+            return No_Net;
+         end if;
+
+         Prev := Get_Output (Mux, 0);
+         Prev_Off := 0;
+         exit when Prev = Val;
+         Mux := Get_Input_Parent (Get_First_Sink (Prev));
+      end loop;
+
+      --  The initial value (if any) must be the same.
+      case Get_Id (Prev_Inst) is
+         when Id_Signal
+           | Id_Output =>
+            return Res;
+         when Id_Isignal
+           | Id_Ioutput =>
+            if Same_Const_Bits (Res, Get_Input_Net (Prev_Inst, 1), Off) then
+               return Res;
+            else
+               return No_Net;
+            end if;
+         when others =>
+            return No_Net;
+      end case;
+   end Get_Latch_Constant;
+
    function Infere_Latch (Ctxt : Context_Acc;
                           Val : Net;
                           Prev_Val : Net;
@@ -910,6 +1049,7 @@ package body Netlists.Inference is
    is
       use Errorout;
       Name : Sname;
+      Cst : Net;
    begin
       --  In case of false loop, do not close the loop but assign X.
       if Is_False_Loop (Prev_Val) then
@@ -928,6 +1068,18 @@ package body Netlists.Inference is
 
       --  Latch.
       if not Flag_Latches then
+         --  Not a latch if only a constant can be stored (like a part of a
+         --  register that is only assigned by the asynchronous reset).
+         Cst := Get_Latch_Constant (Val, Prev_Val, Off, Last_Mux);
+         if Cst /= No_Net then
+            Name := Get_Prev_Val_Name (Prev_Val);
+            Warning_Msg_Netlist
+              (Warnid_Nowrite, Loc,
+               "net %n (or a part) only assigned with a constant, no latch",
+               (1 => +Name));
+            return Cst;
+         end if;
+
          Name := Get_Prev_Val_Name (Prev_Val);
          Error_Msg_Netlist
            (Loc, "latch infered for net %n (use --latches)", (1 => +Name));
