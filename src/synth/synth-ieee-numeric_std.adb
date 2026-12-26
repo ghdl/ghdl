@@ -301,13 +301,21 @@ package body Synth.Ieee.Numeric_Std is
          end if;
       end loop;
 
+      --  Note: R1 now contains the bits of the integer above the length of
+      --  LEFT, extended by the sign.
       if L = '1' then
          if Rval >= 0 then
             Res := Less;
+         elsif R1 /= not 0 then
+            --  The integer is less than any value of LEFT.
+            Res := Greater;
          end if;
       else
          if Rval < 0 then
             Res := Greater;
+         elsif R1 /= 0 then
+            --  The integer is greater than any value of LEFT.
+            Res := Less;
          end if;
       end if;
       return Res;
@@ -1492,9 +1500,9 @@ package body Synth.Ieee.Numeric_Std is
       end if;
 
       if Lt xor Is_Max then
-         Resize_Vec (Res, L, False);
+         Resize_Vec (Res, L, Is_Signed);
       else
-         Resize_Vec (Res, R, False);
+         Resize_Vec (Res, R, Is_Signed);
       end if;
       return Res;
    end Minmax;
@@ -1669,6 +1677,9 @@ package body Synth.Ieee.Numeric_Std is
       L : Std_Ulogic;
       Res : Std_Ulogic;
       Cmp : Order_Type;
+      R : Memtyp;
+      V : Uns64;
+      Sh : Natural;
    begin
       if Llen = 0 then
          Warn_Compare_Null (Loc);
@@ -1681,10 +1692,22 @@ package body Synth.Ieee.Numeric_Std is
          elsif L = 'X' then
             Res := 'X';
          else
+            --  The integer is first converted to the length of LEFT.
+            R := Right;
+            if Llen < 64 then
+               Sh := Natural (64 - Llen);
+               V := Shift_Left (To_Uns64 (Read_Discrete (Right)), Sh);
+               if Is_Signed then
+                  V := Shift_Right_Arithmetic (V, Sh);
+               else
+                  V := Shift_Right (V, Sh);
+               end if;
+               R := Create_Memory_Discrete (To_Int64 (V), Right.Typ);
+            end if;
             if Is_Signed then
-               Cmp := Compare_Sgn_Int (Left, Right, Equal, Loc);
+               Cmp := Compare_Sgn_Int (Left, R, Equal, Loc);
             else
-               Cmp := Compare_Uns_Nat (Left, Right, Equal, Loc);
+               Cmp := Compare_Uns_Nat (Left, R, Equal, Loc);
             end if;
             Res := Map (Cmp);
          end if;

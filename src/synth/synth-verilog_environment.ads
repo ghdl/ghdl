@@ -50,6 +50,8 @@ package Synth.Verilog_Environment is
    procedure Error_Multiple_Assignments
      (Decl : Node; First_Off : Uns32; Last_Off : Uns32);
 
+   function Is_Resolved (Decl : Node) return Boolean;
+
    package Env is new Synth.Environment
      (Decl_Type => Node,
       Static_Type => Memtyp,
@@ -59,6 +61,7 @@ package Synth.Verilog_Environment is
       Partial_Static_To_Net => Partial_Memtyp_To_Net,
       Warning_No_Assignment => Warning_No_Assignment,
       Error_Multiple_Assignments => Error_Multiple_Assignments,
+      Is_Resolved => Is_Resolved,
       Get_Location => Get_Location);
 
    procedure Dump_Memtyp (Val : Memtyp) is null;

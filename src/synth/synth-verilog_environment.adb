@@ -73,4 +73,12 @@ package body Synth.Verilog_Environment is
       Error_Msg_Netlist (+Decl, "multiple assignments for %i offsets %v:%v",
                          (+Decl, +First_Off, +Last_Off));
    end Error_Multiple_Assignments;
+
+   function Is_Resolved (Decl : Node) return Boolean
+   is
+      pragma Unreferenced (Decl);
+   begin
+      --  Several drivers are always allowed on nets.
+      return True;
+   end Is_Resolved;
 end Synth.Verilog_Environment;

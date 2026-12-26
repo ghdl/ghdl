@@ -14,6 +14,7 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <gnu.org/licenses>.
 
+with Ada.Characters.Handling;
 with Name_Table;
 with Files_Map; use Files_Map;
 with Str_Table;
@@ -209,9 +210,19 @@ package body Errorout is
       end if;
 
       declare
+         use Ada.Characters.Handling;
          subtype S is String (1 .. Positive (Len));
+         Src : constant S := S (Buf (Pos .. Pos + Len - 1));
+         Img : constant String := Name_Table.Image (Id);
       begin
-         return S (Buf (Pos .. Pos + Len - 1));
+         --  Use the source only to get the original case of the identifier.
+         --  The text can be different: 'work' denotes the working library,
+         --  whose name is not 'work'.
+         if To_Lower (Src) = To_Lower (Img) then
+            return Src;
+         else
+            return Img;
+         end if;
       end;
    end Get_Identifier_From_Source;
 

@@ -309,13 +309,21 @@ package body Synth.Ieee.Numeric_Bit is
          end if;
       end loop;
 
+      --  Note: R1 now contains the bits of the integer above the length of
+      --  LEFT, extended by the sign.
       if L = '1' then
          if Rval >= 0 then
             Res := Less;
+         elsif R1 /= not 0 then
+            --  The integer is less than any value of LEFT.
+            Res := Greater;
          end if;
       else
          if Rval < 0 then
             Res := Greater;
+         elsif R1 /= 0 then
+            --  The integer is greater than any value of LEFT.
+            Res := Less;
          end if;
       end if;
       return Res;
@@ -1401,9 +1409,9 @@ package body Synth.Ieee.Numeric_Bit is
       end if;
 
       if Lt xor Is_Max then
-         Resize_Vec (Res, L, False);
+         Resize_Vec (Res, L, Is_Signed);
       else
-         Resize_Vec (Res, R, False);
+         Resize_Vec (Res, R, Is_Signed);
       end if;
       return Res;
    end Minmax;

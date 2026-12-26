@@ -4726,17 +4726,11 @@ package body Synth.Vhdl_Stmts is
          if Get_Kind (Unit) = Iir_Kind_Design_Unit then
             Lib := Get_Library (Get_Design_File (Unit));
             if Get_Identifier (Lib) = Std_Names.Name_Ieee then
+               --  Note: the function can also be a predefined one which is not
+               --  handled (see Maybe_Use_Function_Body).
                case Get_Identifier (Pkg) is
                   --  GCOV_EXCL_START (not called)
-                  when Std_Names.Name_Std_Logic_1164
-                    | Std_Names.Name_Numeric_Std
-                    | Std_Names.Name_Numeric_Bit
-                    | Std_Names.Name_Numeric_Std_Unsigned
-                    | Std_Names.Name_Math_Real
-                    | Std_Names.Name_Std_Logic_Unsigned
-                    | Std_Names.Name_Std_Logic_Signed
-                    | Std_Names.Name_Std_Logic_Misc
-                    | Std_Names.Name_Std_Logic_Arith =>
+                  when Std_Names.Name_Math_Real =>
                      Error_Msg_Synth
                        (Syn_Inst, Expr,
                         "unhandled call to ieee function %i", +Imp);
@@ -4745,7 +4739,7 @@ package body Synth.Vhdl_Stmts is
                   --  GCOV_EXCL_STOP
 
                   when others =>
-                     --  Other ieee packages are handled as normal packages.
+                     --  Use the body for the other ieee packages.
                      null;
                end case;
             end if;
