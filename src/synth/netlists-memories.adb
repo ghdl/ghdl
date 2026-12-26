@@ -1304,6 +1304,44 @@ package body Netlists.Memories is
       return Get_Param_Uns32 (Val, 0) = Get_Memidx_Max (Midx);
    end Is_Reverse_Range;
 
+   --  Return the memidx gate of the first dimension of address ADDR.
+   function Get_Port_Memidx (Addr : Instance) return Instance
+   is
+      Res : Instance;
+   begin
+      case Get_Id (Addr) is
+         when Id_Memidx =>
+            return Addr;
+         when Id_Addidx =>
+            Res := Get_Input_Instance (Addr, 0);
+            pragma Assert (Get_Id (Res) = Id_Memidx);
+            return Res;
+         when others =>
+            raise Internal_Error;
+      end case;
+   end Get_Port_Memidx;
+
+   --  MIDX is a memidx gate for which Is_Reverse_Range is true.  Connect the
+   --  address directly, and remove the subtraction if not used anymore.
+   procedure Remove_Reverse_Sub (Midx : Instance)
+   is
+      Inp : constant Input := Get_Input (Midx, 0);
+      Sub : constant Instance := Get_Net_Parent (Get_Driver (Inp));
+      Val : Net;
+   begin
+      Disconnect (Inp);
+      Connect (Inp, Get_Input_Net (Sub, 1));
+
+      if not Is_Connected (Get_Output (Sub, 0)) then
+         Disconnect (Get_Input (Sub, 1));
+         Val := Disconnect_And_Get (Get_Input (Sub, 0));
+         if not Is_Connected (Val) then
+            Remove_Instance (Get_Net_Parent (Val));
+         end if;
+         Remove_Instance (Sub);
+      end if;
+   end Remove_Reverse_Sub;
+
    --  Direction TO in address port generates a sub (as vectors are normalized
    --  on the DOWNTO direction).  Simply remap the memory by removing all the
    --  subs.
@@ -1359,15 +1397,7 @@ package body Netlists.Memories is
             Done := False;
             for I in Ports'Range loop
                --  Get the index (memidx gate).
-               M := Ports (I);
-               case Get_Id (M) is
-                  when Id_Memidx =>
-                     null;
-                  when Id_Addidx =>
-                     M := Get_Input_Instance (M, 0);
-                     pragma Assert (Get_Id (M) = Id_Memidx);
-                  when others => raise Internal_Error;
-               end case;
+               M := Get_Port_Memidx (Ports (I));
 
                --  Check the steps, max and directions match.
                Idx := Get_Input_Net (M, 0);
@@ -1396,9 +1426,24 @@ package body Netlists.Memories is
 
             exit when Done;
 
+            if Is_Reverse then
+               --  Note: a memidx can be used by several ports (like a read and
+               --  a write for an inout parameter), but the address must be
+               --  modified only once.
+               for I in Ports'Range loop
+                  M := Get_Port_Memidx (Ports (I));
+                  if not Get_Mark_Flag (M) then
+                     Set_Mark_Flag (M, True);
+                     Remove_Reverse_Sub (M);
+                  end if;
+               end loop;
+               for I in Ports'Range loop
+                  Set_Mark_Flag (Get_Port_Memidx (Ports (I)), False);
+               end loop;
+            end if;
+
             --  Update ports.
             for I in Ports'Range loop
-               --  Get the Memidx gate
                M := Ports (I);
                case Get_Id (M) is
                   when Id_Memidx =>
@@ -1407,28 +1452,8 @@ package body Netlists.Memories is
                      Done := True;
                   when Id_Addidx =>
                      Ports (I) := Get_Input_Instance (M, 1);
-                     M := Get_Input_Instance (M, 0);
-                     pragma Assert (Get_Id (M) = Id_Memidx);
                   when others => raise Internal_Error;
                end case;
-
-               if Is_Reverse then
-                  declare
-                     Inp : constant Input := Get_Input (M, 0);
-                     Sub : constant Instance :=
-                       Get_Net_Parent (Get_Driver (Inp));
-                     Addr_Inp : constant Input := Get_Input (Sub, 1);
-                     Val : Net;
-                  begin
-                     --  Disconnect the sub, and connect the address directly.
-                     Disconnect (Inp);
-                     Connect (Inp, Disconnect_And_Get (Addr_Inp));
-                     --  Remove the sub and the constant.
-                     Val := Disconnect_And_Get (Get_Input (Sub, 0));
-                     Remove_Instance (Get_Net_Parent (Val));
-                     Remove_Instance (Sub);
-                  end;
-               end if;
             end loop;
             exit when Done;
          end;
