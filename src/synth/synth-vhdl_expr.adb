@@ -2745,15 +2745,24 @@ package body Synth.Vhdl_Expr is
                Param : constant Node := Get_Parameter (Expr);
                V : Valtyp;
                Vi : Int64;
-               Dtype : Type_Acc;
+               Dtype, Ptype : Type_Acc;
             begin
                Dtype := Get_Subtype_Object (Syn_Inst, Get_Type (Expr));
+               if Get_Kind (Expr) = Iir_Kind_Val_Attribute then
+                  --  LRM08 16.2 Predefined attributes
+                  --  It is an error if the result does not belong to the
+                  --  range T'LOW to T'HIGH.
+                  Ptype := Get_Subtype_Object
+                    (Syn_Inst, Get_Type (Get_Prefix (Expr)));
+               else
+                  Ptype := Dtype;
+               end if;
                V := Synth_Expression_With_Type (Syn_Inst, Param, Dtype);
                --  FIXME: to be generalized.  Not always as simple as a
                --  subtype conversion.
                if Is_Static (V.Val) then
                   Vi := Read_Discrete (V);
-                  if not In_Range (Dtype.Drange, Vi) then
+                  if not In_Range (Ptype.Drange, Vi) then
                      Error_Msg_Synth (Syn_Inst, Expr, "value out of range");
                      return No_Valtyp;
                   end if;

@@ -530,6 +530,19 @@ package body Elab.Vhdl_Types is
       R := Get_Value (Get_Right_Limit (Cst));
       Rng := Build_Discrete_Range_Type (L, R, Get_Direction (Cst));
       W := Discrete_Range_Width (Rng);
+
+      --  This is the base type, the type of the operands and of the result of
+      --  the predefined operators.  Like in simulation, use a range larger
+      --  than the range of the declaration, as the result of an operator can
+      --  be outside of that range.
+      if W < 32 then
+         W := 32;
+         Rng := Build_Discrete_Range_Type (-2 ** 31, 2 ** 31 - 1, Dir_To);
+      elsif W > 32 and W < 64 then
+         W := 64;
+         Rng := Build_Discrete_Range_Type
+           (Int64'First, Int64'Last, Dir_To);
+      end if;
       return Create_Discrete_Type (Rng, Scalar_Size_To_Size (Def), W);
    end Elab_Scalar_Type_Definition;
 
