@@ -1714,12 +1714,23 @@ package body Vhdl.Sem_Assocs is
 
    procedure Sem_Association_Open
      (Assoc : Iir;
+      Inter : Iir;
+      Formal_Conv : Iir;
       Finish : Boolean;
       Match : out Compatibility_Level)
    is
       Formal : Iir;
    begin
       if Finish then
+         if Formal_Conv /= Null_Iir then
+            --  There is no value to convert.
+            Error_Msg_Sem
+              (+Assoc, "formal associated with open cannot be converted");
+            Set_Formal (Assoc, Build_Simple_Name (Inter, Assoc));
+            Match := Fully_Compatible;
+            return;
+         end if;
+
          --  LRM 4.3.3.2  Associations lists
          --  It is an error if an actual of open is associated with a
          --  formal that is associated individually.
@@ -2626,7 +2637,8 @@ package body Vhdl.Sem_Assocs is
       case Iir_Kinds_Interface_Declaration (Get_Kind (Inter)) is
          when Iir_Kinds_Interface_Object_Declaration =>
             if Get_Kind (Assoc) = Iir_Kind_Association_Element_Open then
-               Sem_Association_Open (Assoc, Finish, Match);
+               Sem_Association_Open
+                 (Assoc, Inter, Formal_Conv, Finish, Match);
             else
                Sem_Association_By_Expression
                  (Assoc, Inter, Formal, Formal_Conv, Finish, Match);
@@ -2634,7 +2646,8 @@ package body Vhdl.Sem_Assocs is
 
          when Iir_Kind_Interface_Terminal_Declaration =>
             if Get_Kind (Assoc) = Iir_Kind_Association_Element_Open then
-               Sem_Association_Open (Assoc, Finish, Match);
+               Sem_Association_Open
+                 (Assoc, Inter, Formal_Conv, Finish, Match);
             else
                Sem_Association_Terminal (Assoc, Inter, Finish, Match);
             end if;

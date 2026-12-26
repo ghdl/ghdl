@@ -1825,11 +1825,20 @@ package body Grt.Signals is
                                        Instance => Instance,
                                        Src => (-1, -1),
                                        Dest => (-1, -1));
-      Data.Src.First := Signal_Ptr_To_Index (Src);
-      Data.Src.Last := Data.Src.First + Sig_Table_Index (Src_Len) - 1;
+      if Src_Len = 0 then
+         --  SRC does not designate a signal.
+         Data.Src := (0, -1);
+      else
+         Data.Src.First := Signal_Ptr_To_Index (Src);
+         Data.Src.Last := Data.Src.First + Sig_Table_Index (Src_Len) - 1;
+      end if;
 
-      Data.Dest.First := Signal_Ptr_To_Index (Dst);
-      Data.Dest.Last := Data.Dest.First + Sig_Table_Index (Dst_Len) - 1;
+      if Dst_Len = 0 then
+         Data.Dest := (0, -1);
+      else
+         Data.Dest.First := Signal_Ptr_To_Index (Dst);
+         Data.Dest.Last := Data.Dest.First + Sig_Table_Index (Dst_Len) - 1;
+      end if;
 
       --  Convert DEST to new mode.
       for I in Data.Dest.First .. Data.Dest.Last loop
@@ -2817,7 +2826,11 @@ package body Grt.Signals is
                Conv : Sig_Conversion_Acc;
             begin
                Conv := Sig.S.Conv;
-               S := Sig_Table.Table (Conv.Src.First);
+               if Conv.Src.First <= Conv.Src.Last then
+                  S := Sig_Table.Table (Conv.Src.First);
+               else
+                  S := Sig_Table.Table (Conv.Dest.First);
+               end if;
                if Sig = S or else S.Net /= Net then
                   for J in Conv.Src.First .. Conv.Src.Last loop
                      Set_Net (Sig_Table.Table (J), Net, Link);
