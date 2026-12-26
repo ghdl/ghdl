@@ -1243,6 +1243,63 @@ package body Netlists.Disp_Vhdl is
       Wr_Line (";");
    end Disp_Shift;
 
+   procedure Disp_Mul_Div (Inst : Instance) is
+   begin
+      if Get_Width (Get_Output (Inst, 0)) = 1 then
+         --  The result is a bit, not a vector.
+         case Get_Id (Inst) is
+            when Id_Umul
+              | Id_Smul =>
+               Disp_Template ("  \o0 <= \i0 and \i1;  --  mul" & NL, Inst);
+            when Id_Udiv
+              | Id_Sdiv =>
+               Disp_Template
+                 ("  \o0 <= \i0 when \fi1 = '1' else 'X';  --  div" & NL,
+                  Inst);
+            when Id_Umod
+              | Id_Smod
+              | Id_Srem =>
+               Disp_Template
+                 ("  \o0 <= '0' when \fi1 = '1' else 'X';  --  mod" & NL,
+                  Inst);
+            when others =>
+               raise Internal_Error;
+         end case;
+         return;
+      end if;
+
+      case Get_Id (Inst) is
+         when Id_Umul =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector (resize (\ui0 * \ui1, \n0));" & NL,
+               Inst, (0 => Get_Width (Get_Output (Inst, 0))));
+         when Id_Smul =>
+            --  Resize as unsigned: resize would keep the sign of the product
+            --  instead of the lower bits.
+            Disp_Template
+              ("  \o0 <= std_logic_vector (resize (unsigned (\si0 * \si1), "
+                 & "\n0));" & NL,
+               Inst, (0 => Get_Width (Get_Output (Inst, 0))));
+         when Id_Smod =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector (\si0 mod \si1);" & NL, Inst);
+         when Id_Srem =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector (\si0 rem \si1);" & NL, Inst);
+         when Id_Umod =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector (\ui0 mod \ui1);" & NL, Inst);
+         when Id_Sdiv =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector (\si0 / \si1);" & NL, Inst);
+         when Id_Udiv =>
+            Disp_Template
+              ("  \o0 <= std_logic_vector (\ui0 / \ui1);" & NL, Inst);
+         when others =>
+            raise Internal_Error;
+      end case;
+   end Disp_Mul_Div;
+
    procedure Disp_Instance_Inline (Inst : Instance)
    is
       Imod : constant Module := Get_Module (Inst);
@@ -1574,32 +1631,14 @@ package body Netlists.Disp_Vhdl is
          when Id_Smax =>
             Disp_Template ("  \o0 <= \i0 when \si0 > \si1 else \i1;" & NL,
                            Inst);
-         when Id_Umul =>
-            Disp_Template
-              ("  \o0 <= std_logic_vector (resize (\ui0 * \ui1, \n0));" & NL,
-               Inst, (0 => Get_Width (Get_Output (Inst, 0))));
-         when Id_Smul =>
-            --  Resize as unsigned: resize would keep the sign of the product
-            --  instead of the lower bits.
-            Disp_Template
-              ("  \o0 <= std_logic_vector (resize (unsigned (\si0 * \si1), "
-                 & "\n0));" & NL,
-               Inst, (0 => Get_Width (Get_Output (Inst, 0))));
-         when Id_Smod =>
-            Disp_Template
-              ("  \o0 <= std_logic_vector (\si0 mod \si1);" & NL, Inst);
-         when Id_Srem =>
-            Disp_Template
-              ("  \o0 <= std_logic_vector (\si0 rem \si1);" & NL, Inst);
-         when Id_Umod =>
-            Disp_Template
-              ("  \o0 <= std_logic_vector (\ui0 mod \ui1);" & NL, Inst);
-         when Id_Sdiv =>
-            Disp_Template
-              ("  \o0 <= std_logic_vector (\si0 / \si1);" & NL, Inst);
-         when Id_Udiv =>
-            Disp_Template
-              ("  \o0 <= std_logic_vector (\ui0 / \ui1);" & NL, Inst);
+         when Id_Umul
+           | Id_Smul
+           | Id_Udiv
+           | Id_Sdiv
+           | Id_Umod
+           | Id_Smod
+           | Id_Srem =>
+            Disp_Mul_Div (Inst);
          when Shift_Module_Id =>
             Disp_Shift (Inst);
          when Id_Rol =>
