@@ -960,13 +960,17 @@ package body Vhdl.Prints is
      (Ctxt : in out Ctxt_Class; Decl: Iir_Subtype_Declaration)
    is
       Def : constant Iir := Get_Type (Decl);
+      Type_Decl : Iir := Null_Iir;
    begin
       --  If the subtype declaration was implicit (added because of a type
-      --  declaration), put it as a comment.
-      if Def /= Null_Iir
-        and then
-        (Get_Identifier (Decl)
-           = Get_Identifier (Get_Type_Declarator (Get_Base_Type (Def))))
+      --  declaration), put it as a comment.  A subtype can also have the name
+      --  of its type (declared in another region), so check the location.
+      if Def /= Null_Iir then
+         Type_Decl := Get_Type_Declarator (Get_Base_Type (Def));
+      end if;
+      if Type_Decl /= Null_Iir
+        and then Get_Identifier (Decl) = Get_Identifier (Type_Decl)
+        and then Get_Location (Decl) = Get_Location (Type_Decl)
       then
          if Flag_Implicit then
             OOB.Put ("-- ");
@@ -1820,7 +1824,7 @@ package body Vhdl.Prints is
             Tok := Tok_Function;
       end case;
       Disp_Token (Ctxt, Tok);
-      Disp_Identifier (Ctxt, Decl);
+      Disp_Function_Name (Ctxt, Decl);
       Disp_Token (Ctxt, Tok_Is, Tok_New);
       Print (Ctxt, Get_Uninstantiated_Subprogram_Name (Decl));
       Disp_Generic_Map_Aspect (Ctxt, Decl);
