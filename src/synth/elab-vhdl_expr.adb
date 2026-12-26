@@ -1205,6 +1205,16 @@ package body Elab.Vhdl_Expr is
                   Prepend (Rstr, ':');
                   exit;
                end if;
+               if Get_Kind (Get_Source_Scope (Parent))
+                 /= Iir_Kind_Component_Declaration
+               then
+                  --  Direct instantiation of an entity.
+                  if Is_Instance then
+                     Prepend (Rstr, '@');
+                  end if;
+                  Prepend (Rstr, Image (Get_Label (Stmt)));
+                  Prepend (Rstr, ':');
+               end if;
             when Iir_Kind_Block_Statement =>
                Prepend (Rstr, Image (Get_Label (Label)));
                Prepend (Rstr, ':');
