@@ -149,6 +149,16 @@ package body Netlists.Rename is
       return True;
    end Is_Vhdl_Identifier;
 
+   --  Return True if ID is already a vhdl extended identifier.
+   function Is_Vhdl_Extended_Identifier (Id : Name_Id) return Boolean
+   is
+      S : constant String := Name_Table.Image (Id);
+   begin
+      return S'Length > 2
+        and then S (S'First) = '\'
+        and then S (S'Last) = '\';
+   end Is_Vhdl_Extended_Identifier;
+
    function Rename_Vhdl (Name : Sname) return Sname
    is
       Id : Name_Id;
@@ -159,11 +169,13 @@ package body Netlists.Rename is
          return Escape_Vhdl (Id);
       end if;
 
+      if Is_Vhdl_Extended_Identifier (Id) then
+         return Name;
+      end if;
+
       if not Is_Vhdl_Identifier (Id) then
          return Escape_Vhdl (Id);
       end if;
-
-      --  TODO: escaped identifiers
 
       return Name;
    end Rename_Vhdl;
