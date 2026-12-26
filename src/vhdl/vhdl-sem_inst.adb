@@ -688,7 +688,10 @@ package body Vhdl.Sem_Inst is
                      begin
                         --  Also relocate the instantiated declarations.
                         Instance_File := Get_Instance_Source_File (Res);
-                        pragma Assert (Instance_File /= No_Source_File_Entry);
+                        if Instance_File = No_Source_File_Entry then
+                           --  The instantiated declaration was not found.
+                           Instance_File := Prev_Instance_File;
+                        end if;
                         Instantiate_Iir_Field (Res, N, F);
                         Instance_File := Prev_Instance_File;
                      end;
