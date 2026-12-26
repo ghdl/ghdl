@@ -449,6 +449,10 @@ package body Netlists.Disp_Verilog is
             else
                Val := 0;
             end if;
+         when Id_Const_SB32 =>
+            Zx := 0;
+            Val := Get_Param_Uns32 (Inst, 0);
+            Val := Shift_Right (Val, Natural (Uns32'Min (Off, 31))) and 1;
          when Id_Const_UL32 =>
             if Off < 32 then
                Val := Get_Param_Uns32 (Inst, 0);
@@ -1107,6 +1111,23 @@ package body Netlists.Disp_Verilog is
          when Id_Dlatch =>
             Disp_Template ("  \a0always @*" & NL &
                            "    if (\i1) \o0 <= \i0;" & NL, Inst);
+            declare
+               W : constant Width := Get_Width (Get_Output (Inst, 0));
+               Init : Instance;
+               Off : Uns32;
+            begin
+               Get_Latch_Init (Inst, Init, Off);
+               if Init /= No_Instance and then W > 0 then
+                  Disp_Template ("  \a0initial" & NL &
+                                 "    \o0 = ", Inst);
+                  Wr_Uns32 (W);
+                  Wr ("'b");
+                  for I in reverse 1 .. W loop
+                     Disp_Const_Bit (Init, Off + I - 1);
+                  end loop;
+                  Wr_Line (";");
+               end if;
+            end;
          when Id_Mux2 =>
             Disp_Template ("  assign \o0 = \i0 ? \a0\i2 : \i1;" & NL, Inst);
          when Id_Mux4 =>

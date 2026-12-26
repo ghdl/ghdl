@@ -228,6 +228,7 @@ package body Netlists.Cleanup is
       Inp : Input;
       Drv : Net;
       Sig : Net;
+      Name : Sname;
    begin
       --  Search the port, for the name of the signal (which must be different
       --  from the name of the port).
@@ -240,10 +241,13 @@ package body Netlists.Cleanup is
          return;
       end if;
 
-      Sig := Netlists.Builders.Build_Signal
-        (Ctxt,
-         New_Sname_Version (0, Get_Output_Desc (M, Get_Input_Idx (Inp)).Name),
-         Get_Width (O));
+      Name := New_Sname_Version
+        (0, Get_Output_Desc (M, Get_Input_Idx (Inp)).Name);
+      if Get_Id (Inst) = Id_Ioutput then
+         Sig := Build_Isignal (Ctxt, Name, Disconnect_And_Get (Inst, 1));
+      else
+         Sig := Build_Signal (Ctxt, Name, Get_Width (O));
+      end if;
       Copy_Location (Sig, Inst);
 
       Drv := Disconnect_And_Get (Inst, 0);
@@ -254,6 +258,29 @@ package body Netlists.Cleanup is
       Remove_Instance (Inst);
    end Replace_Output_By_Signal;
 
+   --  True if N is a latch or if a part of N is a latch.
+   function Is_Latch (N : Net) return Boolean
+   is
+      Inst : Instance;
+   begin
+      if N = No_Net then
+         return False;
+      end if;
+      Inst := Get_Net_Parent (N);
+      case Get_Id (Inst) is
+         when Id_Dlatch =>
+            return True;
+         when Concat_Module_Id =>
+            for I in 1 .. Get_Nbr_Inputs (Inst) loop
+               if Is_Latch (Get_Input_Net (Inst, I - 1)) then
+                  return True;
+               end if;
+            end loop;
+            return False;
+         when others =>
+            return False;
+      end case;
+   end Is_Latch;
    --  INST is an isignal without driver: it is driven by an inout port of an
    --  instance.  So the initial value is the one of that driver.
    procedure Replace_Isignal_By_Signal (Ctxt : Context_Acc; Inst : Instance)
@@ -291,6 +318,11 @@ package body Netlists.Cleanup is
                   null;
                elsif Mid = Id_Output and then Is_Undriven_Read_Output (Inst)
                then
+                  Replace_Output_By_Signal (Ctxt, M, Inst);
+               elsif Mid = Id_Ioutput
+                 and then Is_Latch (Get_Input_Net (Inst, 0))
+               then
+                  --  Keep the initial value, as a latch has none.
                   Replace_Output_By_Signal (Ctxt, M, Inst);
                else
                   Remove_Output_Gate (Inst);

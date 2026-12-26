@@ -264,6 +264,10 @@ package body Netlists.Disp_Vhdl is
             else
                Val := 0;
             end if;
+         when Id_Const_SB32 =>
+            Zx := 0;
+            Val := Get_Param_Uns32 (Inst, 0);
+            Val := Shift_Right (Val, Natural (Uns32'Min (Off, 31))) and 1;
          when Id_Const_UL32 =>
             if Off < 32 then
                Val := Get_Param_Uns32 (Inst, 0);
@@ -2025,6 +2029,23 @@ package body Netlists.Disp_Vhdl is
          when Id_Iadff =>
             Wr (" := ");
             Disp_Constant_Inline (Get_Net_Parent (Get_Input_Net (Inst, 4)));
+         when Id_Dlatch =>
+            declare
+               W : constant Width := Get_Width (N);
+               Q : constant Character := Get_Lit_Quote (W, False);
+               Init : Instance;
+               Off : Uns32;
+            begin
+               Get_Latch_Init (Inst, Init, Off);
+               if Init /= No_Instance and then W > 0 then
+                  Wr (" := ");
+                  Wr (Q);
+                  for I in reverse 1 .. W loop
+                     Disp_Const_Bit (Init, Off + I - 1);
+                  end loop;
+                  Wr (Q);
+               end if;
+            end;
          when Constant_Module_Id =>
             Wr (" := ");
             Disp_Constant_Inline (Inst);
