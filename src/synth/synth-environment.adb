@@ -780,6 +780,13 @@ package body Synth.Environment is
                   return Is_Tribuf_Net (Inp);
                end if;
             end;
+         when Id_Ioport =>
+            --  An inout port of an instance whose hierarchy is not kept.
+            declare
+               Inp : constant Net := Get_Input_Net (Inst, 0);
+            begin
+               return Inp /= No_Net and then Is_Tribuf_Net (Inp);
+            end;
          when others =>
             return False;
       end case;
