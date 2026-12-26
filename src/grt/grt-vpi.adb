@@ -208,6 +208,8 @@ package body Grt.Vpi is
             Trace ("vpiTimePrecision");
          when vpiDefFile =>
             Trace ("vpiDefFile");
+         when vpiDefLineNo =>
+            Trace ("vpiDefLineNo");
 
          --  Port and net properties
 
@@ -622,6 +624,23 @@ package body Grt.Vpi is
       end case;
    end Vpi_Get_Signed;
 
+   --  Return the handle for the definition of REF: the architecture for an
+   --  instance, REF itself for the other objects.
+   function Get_Definition (Ref : vpiHandle) return VhpiHandleT
+   is
+      Arch : VhpiHandleT;
+      Err : AvhpiErrorT;
+   begin
+      if Ref.mType = vpiModule then
+         Vhpi_Handle (VhpiDesignUnit, Ref.Ref, Arch, Err);
+         if Err = AvhpiErrorOk and then Vhpi_Get_Kind (Arch) = VhpiArchBodyK
+         then
+            return Arch;
+         end if;
+      end if;
+      return Ref.Ref;
+   end Get_Definition;
+
    function vpi_get (Property: integer; Ref: vpiHandle) return Integer
    is
       Res : Integer;
@@ -672,12 +691,19 @@ package body Grt.Vpi is
                when others =>
                   Res := vpiNoDirection;
             end case;
-         when vpiLineNo =>
+         when vpiLineNo
+           | vpiDefLineNo =>
             declare
                Err : AvhpiErrorT;
                Lineno : VhpiIntT;
+               Obj : VhpiHandleT;
             begin
-               Vhpi_Get (VhpiLineNoP, Ref.Ref, Lineno, Err);
+               if Property = vpiDefLineNo then
+                  Obj := Get_Definition (Ref);
+               else
+                  Obj := Ref.Ref;
+               end if;
+               Vhpi_Get (VhpiLineNoP, Obj, Lineno, Err);
                if Err = AvhpiErrorOk then
                   Res := Integer (Lineno);
                else
@@ -1060,8 +1086,12 @@ package body Grt.Vpi is
                Tmpstring2 (Len + 1) := NUL;
                return To_Ghdl_C_String (Tmpstring2'Address);
             end;
-         when vpiDefFile
-            | vpiFile =>
+         when vpiDefFile =>
+            Vhpi_Get_Str (VhpiFileNameP, Get_Definition (Ref),
+                          Tmpstring2, Len);
+            Tmpstring2 (Len + 1) := NUL;
+            return To_Ghdl_C_String (Tmpstring2'Address);
+         when vpiFile =>
             Prop := VhpiFileNameP;
          when vpiType =>
             Copy_VpiType_CString;
