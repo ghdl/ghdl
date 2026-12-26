@@ -1762,7 +1762,12 @@ package body Synth.Vhdl_Expr is
                   return Res;
                when Type_Float =>
                   --  Float to int
-                  pragma Assert (Is_Static (Val.Val));
+                  if not Is_Static (Val.Val) then
+                     Error_Msg_Synth
+                       (Syn_Inst, Loc,
+                        "cannot synthesize conversion from float");
+                     return No_Valtyp;
+                  end if;
                   declare
                      V : constant Fp64 := Read_Fp64 (Val);
                      Err : Boolean;

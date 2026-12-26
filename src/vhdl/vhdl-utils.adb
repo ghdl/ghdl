@@ -761,8 +761,10 @@ package body Vhdl.Utils is
                --  TODO: subprograms ?
             when Iir_Kind_Interface_Package_Declaration =>
                pragma Assert (Get_Associated_Package (Inter) = Null_Iir);
-               Set_Associated_Package
-                 (Inter, Get_Named_Entity (Get_Actual (Assoc)));
+               if Get_Kind (Assoc) /= Iir_Kind_Association_Element_Open then
+                  Set_Associated_Package
+                    (Inter, Get_Named_Entity (Get_Actual (Assoc)));
+               end if;
             when Iir_Kinds_Interface_Subprogram_Declaration =>
                pragma Assert (Get_Associated_Subprogram (Inter) = Null_Iir);
                Set_Associated_Subprogram
