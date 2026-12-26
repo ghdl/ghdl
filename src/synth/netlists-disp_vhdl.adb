@@ -920,6 +920,52 @@ package body Netlists.Disp_Vhdl is
       Wr_Line (";");
    end Disp_Attribute;
 
+   --  Display the assignment of the data of read port PORT_INST.
+   procedure Disp_Memory_Read (Mem : Instance;
+                               Port_Inst : Instance;
+                               Depth : Uns32;
+                               Data_W : Width;
+                               Indent : String)
+   is
+      Addr : constant Net := Get_Input_Net (Port_Inst, 1);
+      Addr_W : constant Width := Get_Width (Addr);
+      Check : Boolean;
+   begin
+      --  If the depth is not a power of 2, the address can be out of range
+      --  (when the data is not used).  Do not make the simulation fail, but
+      --  hide the check from the synthesizers so that they still infer a
+      --  memory.
+      Check := (Addr_W >= 32 or else 2 ** Natural (Addr_W) > Uns64 (Depth))
+        and then Get_Id (Get_Net_Parent (Addr)) not in Constant_Module_Id;
+
+      if Check then
+         Wr_Line ("    -- pragma translate_off");
+         Wr (Indent);
+         Disp_Template ("if \ui1 >= \n0 then" & NL, Port_Inst, (0 => Depth));
+         Wr (Indent);
+         if Data_W = 1 then
+            Disp_Template ("  \o1 <= 'X';" & NL, Port_Inst);
+         else
+            Disp_Template ("  \o1 <= (others => 'X');" & NL, Port_Inst);
+         end if;
+         Wr (Indent);
+         Wr_Line ("else");
+         Wr_Line ("    -- pragma translate_on");
+      end if;
+
+      Wr (Indent);
+      Disp_Template ("\o1 <= ", Port_Inst);
+      Disp_Template ("\l0", Mem);
+      Disp_Template ("(to_integer (\ui1));" & NL, Port_Inst);
+
+      if Check then
+         Wr_Line ("    -- pragma translate_off");
+         Wr (Indent);
+         Wr_Line ("end if;");
+         Wr_Line ("    -- pragma translate_on");
+      end if;
+   end Disp_Memory_Read;
+
    procedure Disp_Memory (Mem : Instance)
    is
       Ports : constant Net := Get_Output (Mem, 0);
@@ -1050,9 +1096,7 @@ package body Netlists.Disp_Vhdl is
                Disp_Template
                  ("    if \ei2 and (\fi3 = '1') then" & NL,
                   Port_Inst);
-               Disp_Template ("      \o1 <= ", Port_Inst);
-               Disp_Template ("\l0", Mem);
-               Disp_Template ("(to_integer (\ui1));" & NL, Port_Inst);
+               Disp_Memory_Read (Mem, Port_Inst, Depth, Data_W, "      ");
                Wr_Line ("    end if;");
             when Id_Memory
               | Id_Memory_Init =>
@@ -1069,9 +1113,7 @@ package body Netlists.Disp_Vhdl is
          Port_Inst := Get_Input_Parent (Get_First_Sink (Port));
          exit when Get_Id (Port_Inst) in Id_Memory | Id_Memory_Init;
          if Get_Id (Port_Inst) = Id_Mem_Rd then
-            Disp_Template ("    \o1 <= ", Port_Inst);
-            Disp_Template ("\l0", Mem);
-            Disp_Template ("(to_integer (\ui1));" & NL, Port_Inst);
+            Disp_Memory_Read (Mem, Port_Inst, Depth, Data_W, "    ");
          end if;
          Port := Get_Output (Port_Inst, 0);
       end loop;
