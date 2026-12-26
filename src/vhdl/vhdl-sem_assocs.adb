@@ -1807,7 +1807,11 @@ package body Vhdl.Sem_Assocs is
       --  generic map aspect shall be the name that denotes an instance
       --  of the uninstantiated package named in the formal generic
       --  package declaration [...]
-      if Get_Kind (Actual) /= Iir_Kind_Package_Instantiation_Declaration then
+      --
+      --  Note: a formal generic package also denotes an instance.
+      if Get_Kind (Actual) /= Iir_Kind_Package_Instantiation_Declaration
+        and then Get_Kind (Actual) /= Iir_Kind_Interface_Package_Declaration
+      then
          Error_Msg_Sem
            (+Assoc, "actual of association is not a package instantiation");
          return;
@@ -2711,7 +2715,9 @@ package body Vhdl.Sem_Assocs is
          if Match = Not_Compatible then
             return;
          end if;
-         if Get_Kind (Assoc) = Iir_Kind_Association_Element_Open then
+         if Get_Kind (Assoc) = Iir_Kind_Association_Element_Open
+           and then Get_Open_Actual (Assoc) = Null_Iir
+         then
             Inter_Matched (Pos) := Open;
          else
             Inter_Matched (Pos) := Whole;
@@ -3084,11 +3090,10 @@ package body Vhdl.Sem_Assocs is
               and then Get_Default_Subprogram (Inter) /= Null_Iir
             then
                declare
-                  Def : constant Iir := Get_Default_Subprogram (Inter);
                   Res : Iir;
                   Ref : Iir;
                begin
-                  if Finish and then Get_Kind (Def) = Iir_Kind_Box_Name then
+                  if Finish then
                      --  Resolve now the default subprogram (as we have the
                      --  context for that).
                      Res := Sem_Association_Subprogram_Open (Inter, Loc);

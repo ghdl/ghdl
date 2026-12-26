@@ -337,6 +337,29 @@ package body Trans.Chap1 is
       end loop;
    end Push_Pop_Instantiated_Architecture_Scope;
 
+   procedure Translate_Component_Expanded_Entity
+     (Entity : Iir_Entity_Declaration; Stmt : Iir)
+   is
+      Origin : Iir;
+      Info : Block_Info_Acc;
+   begin
+      --  Blocks are part of the instance of the architecture or of the
+      --  generate statement body.
+      Origin := Get_Parent (Stmt);
+      while Get_Kind (Origin) /= Iir_Kind_Architecture_Body
+        and then Get_Kind (Origin) /= Iir_Kind_Generate_Statement_Body
+      loop
+         Origin := Get_Parent (Origin);
+      end loop;
+
+      Translate_Entity_Declaration (Entity, Origin);
+
+      Info := Get_Info (Entity);
+      Push_Pop_Instantiated_Architecture_Scope (Entity, Info, True);
+      Translate_Entity_Subprograms (Entity);
+      Push_Pop_Instantiated_Architecture_Scope (Entity, Info, False);
+   end Translate_Component_Expanded_Entity;
+
    procedure Translate_Architecture_Body (Arch : Iir)
    is
       Entity               : constant Iir := Get_Entity (Arch);
@@ -1041,6 +1064,8 @@ package body Trans.Chap1 is
       Interface_List : O_Inter_List;
       Config_Info    : Config_Info_Acc;
    begin
+      Chap9.Check_Not_Macro_Expanded (Get_Entity (Arch), Config);
+
       Config_Info := Add_Info (Config, Kind_Config);
 
       --  Configurator.
@@ -1065,6 +1090,10 @@ package body Trans.Chap1 is
       if Global_Storage = O_Storage_External then
          return;
       end if;
+
+      --  For the default configuration, whose declaration is translated with
+      --  the architecture.
+      Chap9.Check_Not_Macro_Expanded (Get_Entity (Arch), Config);
 
       if Get_Kind (Config) = Iir_Kind_Configuration_Declaration then
          Chap4.Translate_Declaration_Chain (Config);

@@ -31,6 +31,7 @@ with Vhdl.Sem_Scopes; use Vhdl.Sem_Scopes;
 with Vhdl.Sem_Assocs; use Vhdl.Sem_Assocs;
 with Vhdl.Nodes_Utils; use Vhdl.Nodes_Utils;
 with Vhdl.Sem_Decls;
+with Vhdl.Sem_Inst;
 with Vhdl.Xrefs; use Vhdl.Xrefs;
 with Vhdl.Back_End;
 
@@ -1648,7 +1649,28 @@ package body Vhdl.Sem_Specs is
          end if;
       else
          Sem_Generic_Association_Chain (Entity, Bind);
-         Sem_Port_Association_Chain (Entity, Bind);
+         if Get_Port_Map_Aspect_Chain (Bind) /= Null_Iir
+           and then Component_Need_Instance (Entity, True)
+         then
+            --  The type of the ports may depend on the generics.  Like for
+            --  component instantiations, use an instance of the entity to
+            --  analyze the port map.
+            declare
+               Ent_Inst : Iir;
+            begin
+               Ent_Inst :=
+                 Sem_Inst.Instantiate_Component_Declaration (Entity, Bind);
+               Sem_Port_Association_Chain (Ent_Inst, Bind);
+               Sem_Inst.Reassoc_Association_Formals
+                 (Get_Generic_Map_Aspect_Chain (Bind),
+                  Get_Generic_Chain (Ent_Inst), Get_Generic_Chain (Entity));
+               Sem_Inst.Reassoc_Association_Formals
+                 (Get_Port_Map_Aspect_Chain (Bind),
+                  Get_Port_Chain (Ent_Inst), Get_Port_Chain (Entity));
+            end;
+         else
+            Sem_Port_Association_Chain (Entity, Bind);
+         end if;
 
          --  If the binding is final (cannot be incrementally bound), check
          --  that all generics are associated when required (like no default
@@ -2084,6 +2106,86 @@ package body Vhdl.Sem_Specs is
       return First;
    end Create_Default_Type_Map;
 
+   --  For a default map aspect, return True iff ENT_TYPE (the type of an
+   --  interface of an entity) denotes the same type as COMP_TYPE (the type of
+   --  an interface of a component).  An interface type of the entity is
+   --  associated with the interface type of the component that has the same
+   --  name.  COMP_GENERICS is the generic chain of the component.
+   function Is_Default_Map_Same_Type
+     (Ent_Type : Iir; Comp_Type : Iir; Comp_Generics : Iir) return Boolean
+   is
+      Ent_Base : constant Iir := Get_Base_Type (Ent_Type);
+      Comp_Base : constant Iir := Get_Base_Type (Comp_Type);
+      Id : Name_Id;
+      Inter : Iir;
+      Assoc_Type : Iir;
+   begin
+      if Ent_Base = Comp_Base then
+         return True;
+      end if;
+      if Get_Kind (Ent_Base) /= Iir_Kind_Interface_Type_Definition then
+         return False;
+      end if;
+      Id := Get_Identifier (Get_Type_Declarator (Ent_Base));
+      Inter := Find_Name_In_Chain (Comp_Generics, Id);
+      if Inter = Null_Iir
+        or else Get_Kind (Inter) /= Iir_Kind_Interface_Type_Declaration
+      then
+         return False;
+      end if;
+      if Get_Kind (Comp_Base) = Iir_Kind_Interface_Type_Definition
+        and then Get_Identifier (Get_Type_Declarator (Comp_Base)) = Id
+      then
+         --  Note: for an instantiated component, this can be the interface
+         --  type of the original component.
+         return True;
+      end if;
+      --  If the component has been instantiated, the interface type is
+      --  replaced by the actual type.
+      Assoc_Type :=
+        Get_Associated_Type (Get_Interface_Type_Definition (Inter));
+      return Assoc_Type /= Null_Iir
+        and then Get_Base_Type (Assoc_Type) = Comp_Base;
+   end Is_Default_Map_Same_Type;
+
+   --  Return True iff the profile of interface subprogram COMP_SUBPRG (of a
+   --  component) conforms to the profile of interface subprogram ENT_SUBPRG
+   --  (of an entity).
+   function Is_Default_Subprogram_Map_Conforming
+     (Ent_Subprg : Iir; Comp_Subprg : Iir; Comp_Generics : Iir) return Boolean
+   is
+      Ent_Inter, Comp_Inter : Iir;
+   begin
+      if Get_Kind (Ent_Subprg) /= Get_Kind (Comp_Subprg) then
+         --  A function and a procedure.
+         return False;
+      end if;
+
+      if Get_Kind (Ent_Subprg) = Iir_Kind_Interface_Function_Declaration
+        and then not Is_Default_Map_Same_Type (Get_Return_Type (Ent_Subprg),
+                                               Get_Return_Type (Comp_Subprg),
+                                               Comp_Generics)
+      then
+         return False;
+      end if;
+
+      Ent_Inter := Get_Interface_Declaration_Chain (Ent_Subprg);
+      Comp_Inter := Get_Interface_Declaration_Chain (Comp_Subprg);
+      while Ent_Inter /= Null_Iir and Comp_Inter /= Null_Iir loop
+         if Get_Kind (Ent_Inter) /= Get_Kind (Comp_Inter)
+           or else Get_Mode (Ent_Inter) /= Get_Mode (Comp_Inter)
+           or else not Is_Default_Map_Same_Type (Get_Type (Ent_Inter),
+                                                 Get_Type (Comp_Inter),
+                                                 Comp_Generics)
+         then
+            return False;
+         end if;
+         Ent_Inter := Get_Chain (Ent_Inter);
+         Comp_Inter := Get_Chain (Comp_Inter);
+      end loop;
+      return Ent_Inter = Null_Iir and Comp_Inter = Null_Iir;
+   end Is_Default_Subprogram_Map_Conforming;
+
    --  LRM 5.2.2
    --  The default binding indication includes a default generic map aspect
    --  if the design entity implied by the entity aspect contains formal
@@ -2133,6 +2235,7 @@ package body Vhdl.Sem_Specs is
       Ent_Chain : Iir;
       Inter_Kind : Iir_Kinds_Interface_Declaration;
       Assoc_Kind : Iir_Kind;
+      Open_Subprg : Iir;
    begin
       case Kind is
          when Map_Generic =>
@@ -2176,6 +2279,9 @@ package body Vhdl.Sem_Specs is
                if Comp_El = Null_Iir then
                   Assoc_Kind := Iir_Kind_Association_Element_Open;
                elsif Are_Nodes_Compatible (Ent_El, Comp_El) = Not_Compatible
+                 and then not Is_Default_Map_Same_Type
+                 (Get_Type (Ent_El), Get_Type (Comp_El),
+                  Get_Generic_Chain (Comp))
                then
                   Report_Start_Group;
                   Error_Header;
@@ -2226,8 +2332,45 @@ package body Vhdl.Sem_Specs is
                   Assoc_Kind := Iir_Kind_Association_Element_Package;
                end if;
             when Iir_Kinds_Interface_Subprogram_Declaration =>
-               --  TODO
-               raise Internal_Error;
+               if Comp_El = Null_Iir then
+                  if Get_Default_Subprogram (Ent_El) = Null_Iir then
+                     Report_Start_Group;
+                     Error_Header;
+                     Error_Msg_Sem (+Parent, "no association for %n", +Ent_El);
+                     Report_End_Group;
+                  else
+                     Open_Subprg :=
+                       Sem_Association_Subprogram_Open (Ent_El, Parent);
+                     if Open_Subprg = Null_Iir then
+                        --  Error message already emitted.
+                        Error := True;
+                     else
+                        Assoc_Kind := Iir_Kind_Association_Element_Open;
+                     end if;
+                  end if;
+               elsif Get_Kind (Comp_El)
+                 not in Iir_Kinds_Interface_Subprogram_Declaration
+               then
+                  Report_Start_Group;
+                  Error_Header;
+                  Error_Msg_Sem (+Parent, "incorrect association for %n",
+                                 +Ent_El);
+                  Report_End_Group;
+               elsif not Is_Default_Subprogram_Map_Conforming
+                 (Ent_El, Comp_El, Comp_Chain)
+               then
+                  Report_Start_Group;
+                  Error_Header;
+                  Error_Msg_Sem
+                    (+Parent, "profile of %n declared at %l",
+                     (+Comp_El, +Comp_El));
+                  Error_Msg_Sem
+                    (+Parent, "doesn't match profile of %n declared at %l",
+                     (+Ent_El, +Ent_El));
+                  Report_End_Group;
+               else
+                  Assoc_Kind := Iir_Kind_Association_Element_Subprogram;
+               end if;
          end case;
 
          if Assoc_Kind /= Iir_Kind_Error then
@@ -2238,14 +2381,34 @@ package body Vhdl.Sem_Specs is
             --  The actual.
             if Assoc_Kind /= Iir_Kind_Association_Element_Open then
                Name := Build_Simple_Name (Comp_El, Comp_El);
-               Set_Type (Name, Get_Type (Comp_El));
+               if Inter_Kind not in Iir_Kinds_Interface_Subprogram_Declaration
+               then
+                  Set_Type (Name, Get_Type (Comp_El));
+               end if;
                Set_Actual (Assoc, Name);
                Found := Found + 1;
+            elsif Inter_Kind in Iir_Kinds_Interface_Subprogram_Declaration then
+               Set_Open_Actual (Assoc, Open_Subprg);
             end if;
             if Assoc_Kind = Iir_Kind_Association_Element_Type then
-               Set_Actual_Type (Assoc,
-                                Get_Associated_Type
-                                  (Get_Interface_Type_Definition (Comp_El)));
+               declare
+                  Def : constant Iir :=
+                    Get_Interface_Type_Definition (Comp_El);
+                  Assoc_Type : Iir;
+               begin
+                  --  Reference the interface type of the component, even if it
+                  --  is already associated: the binding can be used by other
+                  --  instances.
+                  Set_Actual_Type (Assoc, Def);
+
+                  --  For the profile of the default subprograms.
+                  Assoc_Type := Get_Associated_Type (Def);
+                  if Assoc_Type = Null_Iir then
+                     Assoc_Type := Def;
+                  end if;
+                  Set_Associated_Type
+                    (Get_Interface_Type_Definition (Ent_El), Assoc_Type);
+               end;
             end if;
 
             --  Create the formal name.  This is a forward reference as the
@@ -2282,6 +2445,11 @@ package body Vhdl.Sem_Specs is
 
          Ent_El := Get_Chain (Ent_El);
       end loop;
+
+      if Kind = Map_Generic then
+         Clear_Interface_Associated (Ent_Chain);
+      end if;
+
       if Nodes_Utils.Get_Chain_Length (Comp_Chain) /= Found then
          --  At least one component generic/port cannot be associated with
          --  the entity one.

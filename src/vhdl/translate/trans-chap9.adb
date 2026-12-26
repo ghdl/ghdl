@@ -15,6 +15,7 @@
 --  along with this program.  If not, see <gnu.org/licenses>.
 
 with Flags;
+with Errorout;
 with Libraries;
 
 with Vhdl.Canon;
@@ -269,6 +270,16 @@ package body Trans.Chap9 is
       Finish_Subprogram_Body;
    end Translate_Implicit_Guard_Signal;
 
+   procedure Check_Not_Macro_Expanded (Unit : Iir; Loc : Iir) is
+   begin
+      if Flag_Elaboration and then Get_Macro_Expand_Flag (Unit) then
+         Error_Msg_Sem
+           (+Loc, "instantiation of %n with generic types or subprograms"
+              & " is not supported by this back-end", +Unit);
+         raise Errorout.Compilation_Error;
+      end if;
+   end Check_Not_Macro_Expanded;
+
    procedure Translate_Component_Instantiation_Statement
      (Inst : Iir; Origin : Iir)
    is
@@ -287,13 +298,14 @@ package body Trans.Chap9 is
 
       if Is_Component_Instantiation (Inst) then
          Ports := Get_Named_Entity (Get_Instantiated_Unit (Inst));
+         Check_Not_Macro_Expanded (Ports, Inst);
          if Get_Macro_Expand_Flag (Ports) then
             --  Get the macro-expanded component.
             Ports := Get_Instantiated_Header (Inst);
-            Chap4.Translate_Component_Declaration (Ports);
          end if;
       else
          Ports := Get_Entity_From_Entity_Aspect (Get_Instantiated_Unit (Inst));
+         Check_Not_Macro_Expanded (Ports, Inst);
       end if;
 
       Assoc := Get_Generic_Map_Aspect_Chain (Inst);
@@ -306,6 +318,14 @@ package body Trans.Chap9 is
          end if;
          Next_Association_Interface (Assoc, Inter);
       end loop;
+
+      if Is_Component_Instantiation (Inst)
+        and then Get_Macro_Expand_Flag (Ports)
+      then
+         --  After the types associated with the interface types, as the ports
+         --  can use them.
+         Chap4.Translate_Component_Declaration (Ports);
+      end if;
 
       --  Add a pointer to the instance.
       if Is_Component_Instantiation (Inst) then
@@ -1491,7 +1511,18 @@ package body Trans.Chap9 is
                     and then Get_Parent (Hdr) /= Null_Iir
                   then
                      Ent := Hdr;
-                     Chap1.Translate_Entity_Subprograms (Hdr);
+                     --  The processes of the entity can call subprograms of
+                     --  the current block (associated with the generics), so
+                     --  give access to it through the origin field.
+                     declare
+                        Hdr_Info : constant Block_Info_Acc := Get_Info (Hdr);
+                     begin
+                        Set_Scope_Via_Field_Ptr (Base_Info.Block_Scope,
+                                                 Hdr_Info.Block_Origin_Field,
+                                                 Hdr_Info.Block_Scope'Access);
+                        Chap1.Translate_Entity_Subprograms (Hdr);
+                        Clear_Scope (Base_Info.Block_Scope);
+                     end;
                   else
                      Ent := Get_Entity_From_Entity_Aspect
                        (Get_Instantiated_Unit (Stmt));
@@ -2400,6 +2431,9 @@ package body Trans.Chap9 is
             Error_Kind ("translate_entity_instantiation", Aspect);
       end case;
       Entity_Unit := Get_Design_Unit (Entity);
+      --  Can happen with a component bound to such an entity.
+      Check_Not_Macro_Expanded (Entity, Mapping);
+
       Entity_Info := Get_Info (Entity);
       if Config_Override /= Null_Iir then
          Config := Config_Override;

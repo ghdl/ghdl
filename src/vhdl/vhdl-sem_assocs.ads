@@ -46,6 +46,12 @@ package Vhdl.Sem_Assocs is
                                     Loc : Iir;
                                     Match : out Compatibility_Level);
 
+   --  Return the default subprogram for the unassociated interface subprogram
+   --  INTER, which must have a default.  LOC is the location for errors.
+   --  Return Null_Iir in case of error.
+   function Sem_Association_Subprogram_Open (Inter : Iir; Loc : Iir)
+                                            return Iir;
+
    --  Check association for expression ACTUAL to interface FORMAL.
    --  ASSOC may be null for operator.
    procedure Check_Subprogram_Association_Expression

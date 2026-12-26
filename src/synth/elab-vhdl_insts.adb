@@ -1217,6 +1217,40 @@ package body Elab.Vhdl_Insts is
       end if;
    end Elab_Instance_Body;
 
+   --  Return True if ENTITY has to be duplicated for each instance.
+   function Need_Macro_Expand (Entity : Node) return Boolean
+   is
+      Inter : Node;
+   begin
+      if not Get_Macro_Expand_Flag (Entity) then
+         return False;
+      end if;
+      if Flag_Macro_Expand_Instance then
+         return True;
+      end if;
+
+      --  Interface subprograms (or interface packages with interface
+      --  subprograms) are always handled by expansion, contrary to interface
+      --  types.
+      Inter := Get_Generic_Chain (Entity);
+      while Inter /= Null_Node loop
+         case Get_Kind (Inter) is
+            when Iir_Kinds_Interface_Subprogram_Declaration =>
+               return True;
+            when Iir_Kind_Interface_Package_Declaration =>
+               if Get_Macro_Expand_Flag
+                 (Get_Uninstantiated_Package_Decl (Inter))
+               then
+                  return True;
+               end if;
+            when others =>
+               null;
+         end case;
+         Inter := Get_Chain (Inter);
+      end loop;
+      return False;
+   end Need_Macro_Expand;
+
    procedure Elab_Direct_Instantiation_Statement
      (Syn_Inst : Synth_Instance_Acc;
       Stmt : Node;
@@ -1229,9 +1263,7 @@ package body Elab.Vhdl_Insts is
       E_Ent : Node;
       E_Arch : Node;
    begin
-      if Flag_Macro_Expand_Instance
-        and then Get_Macro_Expand_Flag (Entity)
-      then
+      if Need_Macro_Expand (Entity) then
          E_Ent := Get_Instantiated_Header (Stmt);
          if E_Ent /= Null_Node
            and then Elab.Vhdl_Annotations.Get_Ann (E_Ent) /= null
@@ -1304,6 +1336,135 @@ package body Elab.Vhdl_Insts is
          Elab_Instance_Body (Sub_Inst);
       end if;
    end Elab_Direct_Instantiation_Statement;
+
+   type Node_Array is array (Natural range <>) of Node;
+
+   --  Number of associations of the generics of component COMP: one per
+   --  interface type, per implicit subprogram of an interface type and per
+   --  interface subprogram.
+   function Count_Generic_Associations (Comp : Node) return Natural
+   is
+      Inter, Subprg : Node;
+      Res : Natural;
+   begin
+      Res := 0;
+      Inter := Get_Generic_Chain (Comp);
+      while Inter /= Null_Node loop
+         case Get_Kind (Inter) is
+            when Iir_Kind_Interface_Type_Declaration =>
+               Res := Res + 1;
+               Subprg := Get_Interface_Type_Subprograms (Inter);
+               while Subprg /= Null_Node loop
+                  Res := Res + 1;
+                  Subprg := Get_Chain (Subprg);
+               end loop;
+            when Iir_Kinds_Interface_Subprogram_Declaration =>
+               Res := Res + 1;
+            when others =>
+               null;
+         end case;
+         Inter := Get_Chain (Inter);
+      end loop;
+      return Res;
+   end Count_Generic_Associations;
+
+   --  Set the associations of the generics of COMP to ASSOCS, and set ASSOCS
+   --  to the previous ones.
+   procedure Swap_Generic_Associations
+     (Comp : Node; Assocs : in out Node_Array)
+   is
+      Idx : Natural;
+
+      procedure Swap_Subprogram (Subprg : Node)
+      is
+         Prev : constant Node := Get_Associated_Subprogram (Subprg);
+      begin
+         Set_Associated_Subprogram (Subprg, Assocs (Idx));
+         Assocs (Idx) := Prev;
+         Idx := Idx + 1;
+      end Swap_Subprogram;
+
+      Inter, Subprg : Node;
+      Def, Prev : Node;
+   begin
+      Idx := Assocs'First;
+      Inter := Get_Generic_Chain (Comp);
+      while Inter /= Null_Node loop
+         case Get_Kind (Inter) is
+            when Iir_Kind_Interface_Type_Declaration =>
+               Def := Get_Interface_Type_Definition (Inter);
+               Prev := Get_Associated_Type (Def);
+               Set_Associated_Type (Def, Assocs (Idx));
+               Assocs (Idx) := Prev;
+               Idx := Idx + 1;
+
+               Subprg := Get_Interface_Type_Subprograms (Inter);
+               while Subprg /= Null_Node loop
+                  Swap_Subprogram (Subprg);
+                  Subprg := Get_Chain (Subprg);
+               end loop;
+            when Iir_Kinds_Interface_Subprogram_Declaration =>
+               Swap_Subprogram (Inter);
+            when others =>
+               null;
+         end case;
+         Inter := Get_Chain (Inter);
+      end loop;
+      pragma Assert (Idx = Assocs'Last + 1);
+   end Swap_Generic_Associations;
+
+   --  Instantiate ENT and ARCH for BIND, the binding indication of CONFIG.
+   --  COMP is the component (expanded if needed) instantiated by STMT.
+   procedure Instantiate_Bound_Entity (Comp : Node;
+                                       Stmt : Node;
+                                       Config : Node;
+                                       Bind : Node;
+                                       Ent : Node;
+                                       Arch : Node;
+                                       E_Ent : out Node;
+                                       E_Arch : out Node)
+   is
+      --  A configuration can apply to several instantiation statements, and
+      --  to all the instances of the architecture.  So the actuals of BIND are
+      --  either the generics of the original component, or those of the
+      --  component expanded for the first instantiation statement.
+      --  Associate them as COMP during the instantiation.
+      First_Stmt : constant Node := Get_Named_Entity
+        (Get_Nth_Element (Get_Instantiation_List (Config), 0));
+      Orig_Comp : constant Node :=
+        Get_Named_Entity (Get_Instantiated_Unit (First_Stmt));
+      First_Comp : constant Node := Get_Instantiated_Header (First_Stmt);
+
+      Nbr : constant Natural := Count_Generic_Associations (Comp);
+      Comp_Assocs : Node_Array (1 .. Nbr) := (others => Null_Node);
+      Orig_Assocs : Node_Array (1 .. Nbr);
+      First_Assocs : Node_Array (1 .. Nbr);
+   begin
+      --  Read the associations of COMP.
+      Swap_Generic_Associations (Comp, Comp_Assocs);
+      Orig_Assocs := Comp_Assocs;
+      First_Assocs := Comp_Assocs;
+      Swap_Generic_Associations (Comp, Comp_Assocs);
+
+      if Orig_Comp /= Comp then
+         Swap_Generic_Associations (Orig_Comp, Orig_Assocs);
+      end if;
+      if First_Comp /= Null_Node and then First_Comp /= Comp then
+         Swap_Generic_Associations (First_Comp, First_Assocs);
+      end if;
+
+      E_Ent := Vhdl.Sem_Inst.Instantiate_Entity_Declaration (Ent, Bind);
+      E_Arch := Vhdl.Sem_Inst.Instantiate_Architecture
+        (Arch, E_Ent, Stmt, Bind);
+
+      --  Restore.
+      if First_Comp /= Null_Node and then First_Comp /= Comp then
+         Swap_Generic_Associations (First_Comp, First_Assocs);
+      end if;
+      if Orig_Comp /= Comp then
+         Swap_Generic_Associations (Orig_Comp, Orig_Assocs);
+      end if;
+   end Instantiate_Bound_Entity;
 
    procedure Elab_Component_Instantiation_Statement
      (Syn_Inst : Synth_Instance_Acc;
@@ -1403,12 +1564,9 @@ package body Elab.Vhdl_Insts is
       Elab_Dependencies (Root_Instance, Get_Design_Unit (Ent));
       Elab_Dependencies (Root_Instance, Get_Design_Unit (Arch));
 
-      if Flag_Macro_Expand_Instance
-        and then Get_Macro_Expand_Flag (Ent)
-      then
-         E_Ent := Vhdl.Sem_Inst.Instantiate_Entity_Declaration (Ent, Bind);
-         E_Arch := Vhdl.Sem_Inst.Instantiate_Architecture
-           (Arch, E_Ent, Stmt, Bind);
+      if Need_Macro_Expand (Ent) then
+         Instantiate_Bound_Entity
+           (Component, Stmt, Config, Bind, Ent, Arch, E_Ent, E_Arch);
          Elab.Vhdl_Annotations.Instantiate_Annotate (E_Ent);
          Elab.Vhdl_Annotations.Instantiate_Annotate (E_Arch);
 
@@ -1427,6 +1585,14 @@ package body Elab.Vhdl_Insts is
       Elab_Generics_Association (Sub_Inst, Comp_Inst,
                                  Get_Generic_Chain (E_Ent),
                                  Get_Generic_Map_Aspect_Chain (Bind));
+
+      if E_Ent /= Ent then
+         --  The instantiation has changed the formals of BIND to those of
+         --  E_ENT.  Revert that, as BIND can be used by other instances.
+         Vhdl.Sem_Inst.Reassoc_Association_Formals
+           (Get_Generic_Map_Aspect_Chain (Bind),
+            Get_Generic_Chain (E_Ent), Get_Generic_Chain (Ent));
+      end if;
 
       Elab_Ports_Association_Type (Sub_Inst, Comp_Inst,
                                    Get_Port_Chain (E_Ent),
