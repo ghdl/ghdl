@@ -1538,7 +1538,8 @@ package body Ortho_Code.X86.Insns is
                               Alloc_Gp (Reg, Stmt, Pnum);
                               Reg1 := Reg;
                            when R_Any64
-                             | R_Rm =>
+                             | R_Rm
+                             | R_Sib =>
                               Reg1 := Alloc_Reg (R_Any64, Stmt, Pnum);
                            when others =>
                               raise Program_Error;
