@@ -33,6 +33,12 @@ package Trans.Chap14 is
    function Translate_Left_Array_Attribute (Expr : Iir) return O_Enode;
    function Translate_Ascending_Array_Attribute (Expr : Iir) return O_Enode;
 
+   --  Return the high (if IS_HIGH) or low bound of range RANGE_VAR of type
+   --  RANGE_TYPE.
+   function Range_To_High_Low
+     (Range_Var : Mnode; Range_Type : Iir; Is_High : Boolean)
+     return Mnode;
+
    function Translate_High_Low_Type_Attribute
      (Atype : Iir; Is_High : Boolean) return O_Enode;
 

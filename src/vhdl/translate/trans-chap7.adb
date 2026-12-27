@@ -5565,6 +5565,17 @@ package body Trans.Chap7 is
                            Mode_Value));
    end Translate_Static_Call;
 
+   --  The range of the prefix of attribute EXPR: a type or a range attribute.
+   --  ATYPE is the type of the bounds.
+   function Translate_Prefix_Range (Expr : Iir; Atype : Iir) return Mnode
+   is
+      Tinfo : constant Type_Info_Acc := Get_Info (Get_Base_Type (Atype));
+   begin
+      return Lv2M (Translate_Range (Get_Prefix (Expr), Atype),
+                   Tinfo, Mode_Value,
+                   Tinfo.B.Range_Type, Tinfo.B.Range_Ptr_Type);
+   end Translate_Prefix_Range;
+
    function Translate_Expression (Expr : Iir; Rtype : Iir := Null_Iir)
                                  return O_Enode
    is
@@ -5795,22 +5806,27 @@ package body Trans.Chap7 is
             Res := Chap14.Translate_Last_Value_Attribute (Expr);
 
          when Iir_Kind_High_Type_Attribute =>
-            return Chap14.Translate_High_Low_Type_Attribute
-              (Get_Type (Expr), True);
+            return M2E (Chap14.Range_To_High_Low
+                          (Translate_Prefix_Range (Expr, Expr_Type),
+                           Expr_Type, True));
          when Iir_Kind_Low_Type_Attribute =>
-            return Chap14.Translate_High_Low_Type_Attribute
-              (Get_Type (Expr), False);
+            return M2E (Chap14.Range_To_High_Low
+                          (Translate_Prefix_Range (Expr, Expr_Type),
+                           Expr_Type, False));
          when Iir_Kind_Left_Type_Attribute =>
-            return M2E
-              (Chap3.Range_To_Left
-                 (Lv2M (Translate_Range (Get_Prefix (Expr), Expr_Type),
-                  Get_Info (Get_Base_Type (Expr_Type)), Mode_Value)));
+            return M2E (Chap3.Range_To_Left
+                          (Translate_Prefix_Range (Expr, Expr_Type)));
          when Iir_Kind_Right_Type_Attribute =>
-            return M2E
-              (Chap3.Range_To_Right
-                 (Lv2M (Translate_Range (Get_Prefix (Expr), Expr_Type),
-                  Get_Info (Get_Base_Type (Expr_Type)), Mode_Value)));
-
+            return M2E (Chap3.Range_To_Right
+                          (Translate_Prefix_Range (Expr, Expr_Type)));
+         when Iir_Kind_Ascending_Type_Attribute =>
+            return New_Compare_Op
+              (ON_Eq,
+               M2E (Chap3.Range_To_Dir
+                      (Translate_Prefix_Range
+                         (Expr, Get_Type (Get_Prefix (Expr))))),
+               New_Lit (Ghdl_Dir_To_Node),
+               Std_Boolean_Type_Node);
          when Iir_Kind_Last_Event_Attribute =>
             return Chap14.Translate_Last_Time_Attribute
               (Get_Prefix (Expr), Ghdl_Signal_Last_Event_Field);
@@ -6132,6 +6148,7 @@ package body Trans.Chap7 is
          when Iir_Kinds_Denoting_Name =>
             return Translate_Range (Get_Named_Entity (Arange), Range_Type);
          when Iir_Kind_Subtype_Attribute
+           | Iir_Kind_Element_Attribute
            | Iir_Kind_Subtype_Declaration =>
             return Translate_Range (Get_Type (Arange), Range_Type);
          when Iir_Kinds_Scalar_Subtype_Definition
