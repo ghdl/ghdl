@@ -31,6 +31,10 @@ elab_simulate alias_converse
 analyze converse_converse.vhdl
 elab_simulate converse_converse
 
+#  Conformance of parameters with a converse mode view.
+analyze converse_param.vhdl
+analyze_failure converse_param_err.vhdl
+
 clean
 
 echo "Test successful"
