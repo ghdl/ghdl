@@ -1901,22 +1901,43 @@ package body Synth.Vhdl_Expr is
       return False;
    end Error_Ieee_Operator;
 
+   --  Return the range of the prefix of attribute EXPR, which is a type or
+   --  a range attribute.
+   function Synth_Type_Attribute_Range
+     (Syn_Inst : Synth_Instance_Acc; Expr : Node) return Discrete_Range_Type
+   is
+      Pfx : constant Node := Get_Prefix (Expr);
+      Rng : Discrete_Range_Type;
+      Typ : Type_Acc;
+   begin
+      case Get_Kind (Pfx) is
+         when Iir_Kind_Range_Array_Attribute
+           | Iir_Kind_Reverse_Range_Array_Attribute =>
+            Elab.Vhdl_Types.Synth_Discrete_Range (Syn_Inst, Pfx, Rng);
+            return Rng;
+         when others =>
+            Typ := Get_Subtype_Object (Syn_Inst, Get_Type (Pfx));
+            pragma Assert (Typ.Kind = Type_Discrete);
+            return Typ.Drange;
+      end case;
+   end Synth_Type_Attribute_Range;
+
    --  Return the left bound if the direction of the range is LEFT_DIR.
    function Synth_Low_High_Type_Attribute
      (Syn_Inst : Synth_Instance_Acc; Expr : Node; Left_Dir : Direction_Type)
      return Valtyp
    is
-      Typ : Type_Acc;
+      Rng : constant Discrete_Range_Type :=
+        Synth_Type_Attribute_Range (Syn_Inst, Expr);
       R : Int64;
    begin
-      Typ := Get_Subtype_Object (Syn_Inst, Get_Type (Get_Prefix (Expr)));
-      pragma Assert (Typ.Kind = Type_Discrete);
-      if Typ.Drange.Dir = Left_Dir then
-         R := Typ.Drange.Left;
+      if Rng.Dir = Left_Dir then
+         R := Rng.Left;
       else
-         R := Typ.Drange.Right;
+         R := Rng.Right;
       end if;
-      return Create_Value_Discrete (R, Typ);
+      return Create_Value_Discrete
+        (R, Get_Subtype_Object (Syn_Inst, Get_Type (Expr)));
    end Synth_Low_High_Type_Attribute;
 
    --  For 'Succ, 'Pred, 'Leftof or 'Rightof
@@ -2485,26 +2506,6 @@ package body Synth.Vhdl_Expr is
    end Synth_Short_Circuit;
 
    --  Return the type for 'left/'right/... attributes.
-   function Synth_Type_Attribute (Syn_Inst : Synth_Instance_Acc; Attr : Node)
-                                 return Type_Acc
-   is
-      Pfx : constant Node := Get_Prefix (Attr);
-   begin
-      if Get_Kind (Pfx) = Iir_Kind_Subtype_Attribute then
-         --  Prefix is an object.
-         declare
-            V : Valtyp;
-         begin
-            V := Get_Value (Syn_Inst, Get_Named_Entity (Get_Prefix (Pfx)));
-            return V.Typ;
-         end;
-      else
-         --  The prefix is a type.
-         return Get_Subtype_Object
-           (Syn_Inst, Get_Subtype_Indication (Get_Named_Entity (Pfx)));
-      end if;
-   end Synth_Type_Attribute;
-
    function Synth_Expression_With_Type (Syn_Inst : Synth_Instance_Acc;
                                         Expr : Node;
                                         Typ : Type_Acc) return Valtyp is
@@ -2804,19 +2805,16 @@ package body Synth.Vhdl_Expr is
             return Synth_Expression_With_Type
               (Syn_Inst, Get_Expression (Expr), Typ);
          when Iir_Kind_Left_Type_Attribute =>
-            declare
-               T : Type_Acc;
-            begin
-               T := Synth_Type_Attribute (Syn_Inst, Expr);
-               return Create_Value_Discrete (T.Drange.Left, Typ);
-            end;
+            return Create_Value_Discrete
+              (Synth_Type_Attribute_Range (Syn_Inst, Expr).Left, Typ);
          when Iir_Kind_Right_Type_Attribute =>
-            declare
-               T : Type_Acc;
-            begin
-               T := Synth_Type_Attribute (Syn_Inst, Expr);
-               return Create_Value_Discrete (T.Drange.Right, Typ);
-            end;
+            return Create_Value_Discrete
+              (Synth_Type_Attribute_Range (Syn_Inst, Expr).Right, Typ);
+         when Iir_Kind_Ascending_Type_Attribute =>
+            return Create_Value_Discrete
+              (Boolean'Pos (Synth_Type_Attribute_Range (Syn_Inst, Expr).Dir
+                              = Dir_To),
+               Boolean_Type);
          when Iir_Kind_Left_Array_Attribute =>
             declare
                B : Bound_Type;
