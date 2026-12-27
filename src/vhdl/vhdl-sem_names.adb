@@ -1269,6 +1269,18 @@ package body Vhdl.Sem_Names is
          when Iir_Kind_Val_Attribute =>
             --  LRM93 14.1
             --  Parameter: An expression of any integer type.
+            case Get_Kind (Param) is
+               when Iir_Kinds_Name
+                 | Iir_Kind_Attribute_Name =>
+                  Parameter := Get_Named_Entity (Param);
+               when others =>
+                  Parameter := Param;
+            end case;
+            if Check_Is_Expression (Parameter, Param) = Null_Iir then
+               Set_Parameter (Attr, Param);
+               Set_Expr_Staticness (Attr, None);
+               return;
+            end if;
             Param_Type := Get_Type (Param);
             if Is_Overload_List (Param_Type) then
                Parameter := Sem_Expression
@@ -1655,7 +1667,8 @@ package body Vhdl.Sem_Names is
             Error_Msg_Sem
               (+Actual, "%n cannot be a type conversion operand", +Actual);
             return Conv;
-         when Iir_Kind_Range_Expression =>
+         when Iir_Kind_Range_Expression
+           | Iir_Kind_Subtype_Definition =>
             --  Try to nicely handle expression like NAME (A to B).
             Error_Msg_Sem
               (+Actual, "subtype indication not allowed in an expression");

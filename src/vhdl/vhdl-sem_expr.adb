@@ -415,6 +415,11 @@ package body Vhdl.Sem_Expr is
            | Iir_Kind_Interface_Terminal_Declaration
            | Iir_Kind_Terminal_Declaration =>
             return False;
+         when Iir_Kind_Range_Expression
+           | Iir_Kind_Subtype_Definition =>
+            --  A discrete range, like in:
+            --    integer'image (0 to 7)
+            return False;
          when Iir_Kind_Function_Declaration
            | Iir_Kind_Interface_Function_Declaration =>
             return True;
