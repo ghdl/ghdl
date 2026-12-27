@@ -191,7 +191,8 @@ package body Netlists.Expands is
       if Nbr_Els = 1 then
          --  There is only one element, so it's not really dynamic.
          --  Just return the value.
-         Res := Mem;
+         Res := Build2_Extract
+           (Ctxt, Mem, Get_Param_Uns32 (Inst, 0), W, Loc);
       elsif Memidx_No_Overlap (Memidx_Arr, W) then
          --  Use Bmux if no overlap: every mem element can be selected by
          --   only one index.
