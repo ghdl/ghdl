@@ -8,8 +8,9 @@ cat div.out
 grep "division by 0" div.out
 
 # The line comes from the call stack, which is only reliable with mcode and
-# llvm-jit.
-if "$GHDL" --version | grep -E "(mcode|LLVM) JIT" > /dev/null; then
+# llvm-jit, and not checked on Windows.
+if [ "$OS" != "Windows_NT" ] && \
+   "$GHDL" --version | grep -E "(mcode|LLVM) JIT" > /dev/null; then
   grep "div.vhdl:10" div.out
 fi
 

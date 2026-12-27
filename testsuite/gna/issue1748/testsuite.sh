@@ -11,8 +11,9 @@ grep "NULL access dereferenced" null_acc.out
 # The process is displayed.
 grep "instance: .*null_acc" null_acc.out
 # The line comes from the call stack, which is only reliable with mcode and
-# llvm-jit.
-if "$GHDL" --version | grep -E "(mcode|LLVM) JIT" > /dev/null; then
+# llvm-jit, and not checked on Windows.
+if [ "$OS" != "Windows_NT" ] && \
+   "$GHDL" --version | grep -E "(mcode|LLVM) JIT" > /dev/null; then
     grep "null_acc.vhdl:11" null_acc.out
 fi
 
