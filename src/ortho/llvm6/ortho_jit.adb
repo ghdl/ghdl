@@ -80,16 +80,18 @@ package body Ortho_Jit is
       return Llvm_Jit_Get_Field_Offset (Field);
    end Get_Field_Offset;
 
+   procedure Llvm_Jit_Symbolize (Pc : Address;
+                                 Filename : out Address;
+                                 Lineno : out Natural;
+                                 Subprg : out Address);
+   pragma Import (C, Llvm_Jit_Symbolize);
+
    procedure Symbolize (Pc : Address;
                         Filename : out Address;
                         Lineno : out Natural;
-                        Subprg : out Address)
-   is
-      pragma Unreferenced (Pc);
+                        Subprg : out Address) is
    begin
-      Filename := Null_Address;
-      Subprg := Null_Address;
-      Lineno := 0;
+      Llvm_Jit_Symbolize (Pc, Filename, Lineno, Subprg);
    end Symbolize;
 
    function Decode_Option (Option : String) return Boolean

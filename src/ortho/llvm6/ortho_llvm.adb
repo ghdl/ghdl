@@ -15,9 +15,13 @@
 --  along with this program.  If not, see <gnu.org/licenses>.
 
 package body Ortho_LLVM is
-   procedure New_Debug_Filename_Decl (Filename : String) is
+   procedure New_Debug_Filename_Decl (Filename : String)
+   is
+      procedure C_New_Debug_Filename_Decl (Filename : System.Address;
+                                           Length : Natural);
+      pragma Import (C, C_New_Debug_Filename_Decl, "new_debug_filename_decl");
    begin
-      null;
+      C_New_Debug_Filename_Decl (Filename'Address, Filename'Length);
    end New_Debug_Filename_Decl;
 
    procedure New_Debug_Comment_Decl (Comment : String)
