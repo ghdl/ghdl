@@ -1433,7 +1433,9 @@ package body Netlists.Memories is
             --  The init value of a ROM can be reversed only if the addresses
             --  cover it entirely, not only a part of it.
             if Is_Reverse
-              and then Get_Id (Sig) /= Id_Signal
+              and then (Get_Id (Sig) /= Id_Signal
+                          or else (Get_Id (Get_Input_Instance (Sig, 0))
+                                     in Constant_Module_Id))
               and then (Uns64 (Step) * (Uns64 (Max) + 1)
                         /= Uns64 (Get_Width (Get_Output (Sig, 0))))
             then
@@ -1508,7 +1510,19 @@ package body Netlists.Memories is
                   end if;
                end;
             when Id_Signal =>
-               null;
+               --  For a ROM, the input is the value: reverse it.
+               declare
+                  Val : constant Net := Get_Input_Net (Sig, 0);
+                  Nval : Instance;
+               begin
+                  if Get_Id (Get_Net_Parent (Val)) in Constant_Module_Id then
+                     pragma Assert (Dim = 1);
+                     Nval := Reverse_Mem_Constant
+                       (Ctxt, Get_Net_Parent (Val), Cell.Step, Cell.Max + 1);
+                     Disconnect (Get_Input (Sig, 0));
+                     Connect (Get_Input (Sig, 0), Get_Output (Nval, 0));
+                  end if;
+               end;
             when others => raise Internal_Error;
          end case;
       end if;
@@ -1615,6 +1629,33 @@ package body Netlists.Memories is
       --  Close the loop.
       Connect (Get_Input (Mem_Inst, 0), Last);
    end Replace_ROM_Read_Ports;
+
+   --  SIG is a signal whose value is a constant, possibly through other
+   --  signals.  Connect it directly to the constant.  Its initial value is
+   --  overridden by the constant.
+   procedure Set_ROM_Value (Sig : Instance)
+   is
+      Val : Net;
+   begin
+      if Get_Id (Sig) not in Id_Signal | Id_Isignal then
+         return;
+      end if;
+
+      Val := Get_Input_Net (Sig, 0);
+      while Get_Id (Get_Net_Parent (Val)) in Id_Signal | Id_Isignal loop
+         Val := Get_Input_Net (Get_Net_Parent (Val), 0);
+      end loop;
+
+      if Get_Input_Net (Sig, 0) /= Val then
+         Disconnect (Get_Input (Sig, 0));
+         Connect (Get_Input (Sig, 0), Val);
+      end if;
+
+      if Get_Id (Sig) = Id_Isignal and then Get_Input_Net (Sig, 1) /= Val then
+         Disconnect (Get_Input (Sig, 1));
+         Connect (Get_Input (Sig, 1), Val);
+      end if;
+   end Set_ROM_Value;
 
    --  SIG (the memory) must be a Const or a Isignal (which is never written).
    procedure Replace_ROM_Memory
@@ -3155,6 +3196,7 @@ package body Netlists.Memories is
                   Info_Msg_Synth
                     (+Inst, "found ROM %n, width: %v bits, depth: %v",
                      (1 => +Inst, 2 => +Data_W, 3 => +Size));
+                  Set_ROM_Value (Inst);
                   Replace_ROM_Memory (Ctxt, Inst, Data_W);
                end if;
             else
