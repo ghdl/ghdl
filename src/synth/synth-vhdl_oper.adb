@@ -1553,6 +1553,39 @@ package body Synth.Vhdl_Oper is
                   end if;
                end;
             end if;
+            if Is_Static_Val (R.Val) then
+               --  Support X**N: square and multiply.
+               declare
+                  Exp : Int64 := Get_Static_Discrete (R);
+                  Base : Net;
+                  N : Net := No_Net;
+               begin
+                  if Exp >= 0 then
+                     Base := Get_Net (Ctxt, L);
+                     while Exp > 0 loop
+                        if Exp mod 2 = 1 then
+                           if N = No_Net then
+                              N := Base;
+                           else
+                              N := Build_Dyadic (Ctxt, Id_Smul, N, Base);
+                              Set_Location (N, Expr);
+                           end if;
+                        end if;
+                        Exp := Exp / 2;
+                        if Exp > 0 then
+                           Base := Build_Dyadic (Ctxt, Id_Smul, Base, Base);
+                           Set_Location (Base, Expr);
+                        end if;
+                     end loop;
+                     if N = No_Net then
+                        --  X**0
+                        N := Build_Const_UB32 (Ctxt, 1, L.Typ.W);
+                        Set_Location (N, Expr);
+                     end if;
+                     return Create_Value_Net (N, Res_Typ);
+                  end if;
+               end;
+            end if;
             Error_Msg_Synth
               (Syn_Inst, Expr, "non-constant exponentiation not supported");
             return No_Valtyp;
