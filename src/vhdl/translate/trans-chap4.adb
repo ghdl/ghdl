@@ -1618,58 +1618,68 @@ package body Trans.Chap4 is
                          Type_Info.Ortho_Type (Mode_Signal)));
    end Create_Delayed_Signal_Noncomposite;
 
-   function Create_Delayed_Signal_Prepare_Composite
+   type Delayed_Signal_Composite_Data is record
+      Targ_Val : Chap3.Composite_With_El;
+      Pfx   : Chap3.Composite_With_El;
+      Param : Iir;
+   end record;
+
+   function Create_Delayed_Signal_Prepare_Array
      (Targ : Mnode; Targ_Type : Iir; Data : Delayed_Signal_Data)
-         return Delayed_Signal_Data
+     return Delayed_Signal_Composite_Data
    is
-      pragma Unreferenced (Targ_Type);
-      Res : Delayed_Signal_Data;
+      pragma Unreferenced (Targ);
    begin
-      Res.Param := Data.Param;
-      if Get_Type_Info (Targ).Type_Mode in Type_Mode_Bounded_Records then
-         Res.Targ_Val := Stabilize (Data.Targ_Val);
-         Res.Pfx := Stabilize (Data.Pfx);
-      else
-         Res.Targ_Val := Chap3.Get_Composite_Base (Data.Targ_Val);
-         Res.Pfx := Chap3.Get_Composite_Base (Data.Pfx);
-      end if;
-      return Res;
-   end Create_Delayed_Signal_Prepare_Composite;
+      return
+        (Targ_Val => Chap3.Prepare_Array_With_El (Data.Targ_Val, Targ_Type),
+         Pfx => Chap3.Prepare_Array_With_El (Data.Pfx, Targ_Type),
+         Param => Data.Param);
+   end Create_Delayed_Signal_Prepare_Array;
+
+   function Create_Delayed_Signal_Prepare_Record
+     (Targ : Mnode; Targ_Type : Iir; Data : Delayed_Signal_Data)
+     return Delayed_Signal_Composite_Data
+   is
+      pragma Unreferenced (Targ, Targ_Type);
+   begin
+      return (Targ_Val => (Obj => Stabilize (Data.Targ_Val),
+                           El => Mnode_Null),
+              Pfx => (Obj => Stabilize (Data.Pfx), El => Mnode_Null),
+              Param => Data.Param);
+   end Create_Delayed_Signal_Prepare_Record;
 
    function Create_Delayed_Signal_Update_Data_Array
-     (Data : Delayed_Signal_Data; Targ_Type : Iir; Index : O_Dnode)
-         return Delayed_Signal_Data
-   is
+     (Data      : Delayed_Signal_Composite_Data;
+      Targ_Type : Iir;
+      Index     : O_Dnode) return Delayed_Signal_Data is
    begin
-      return Delayed_Signal_Data'
-        (Targ_Val => Chap3.Index_Base (Data.Targ_Val, Targ_Type,
-                                       New_Obj_Value (Index)),
-         Pfx => Chap3.Index_Base (Data.Pfx, Targ_Type,
-                                  New_Obj_Value (Index)),
+      return
+        (Targ_Val => Chap3.Index_Array_With_El
+           (Data.Targ_Val, Targ_Type, Index),
+         Pfx => Chap3.Index_Array_With_El (Data.Pfx, Targ_Type, Index),
          Param => Data.Param);
    end Create_Delayed_Signal_Update_Data_Array;
 
    function Create_Delayed_Signal_Update_Data_Record
-     (Data      : Delayed_Signal_Data;
+     (Data      : Delayed_Signal_Composite_Data;
       Targ_Type : Iir;
-      El        : Iir_Element_Declaration)
-     return Delayed_Signal_Data
+      El        : Iir_Element_Declaration) return Delayed_Signal_Data
    is
       pragma Unreferenced (Targ_Type);
    begin
-      return Delayed_Signal_Data'
-        (Targ_Val => Chap6.Translate_Selected_Element (Data.Targ_Val, El),
-         Pfx => Chap6.Translate_Selected_Element (Data.Pfx, El),
+      return
+        (Targ_Val => Chap6.Translate_Selected_Element (Data.Targ_Val.Obj, El),
+         Pfx => Chap6.Translate_Selected_Element (Data.Pfx.Obj, El),
          Param => Data.Param);
    end Create_Delayed_Signal_Update_Data_Record;
 
    procedure Create_Delayed_Signal is new Foreach_Non_Composite
      (Data_Type => Delayed_Signal_Data,
-      Composite_Data_Type => Delayed_Signal_Data,
+      Composite_Data_Type => Delayed_Signal_Composite_Data,
       Do_Non_Composite => Create_Delayed_Signal_Noncomposite,
-      Prepare_Data_Array => Create_Delayed_Signal_Prepare_Composite,
+      Prepare_Data_Array => Create_Delayed_Signal_Prepare_Array,
       Update_Data_Array => Create_Delayed_Signal_Update_Data_Array,
-      Prepare_Data_Record => Create_Delayed_Signal_Prepare_Composite,
+      Prepare_Data_Record => Create_Delayed_Signal_Prepare_Record,
       Update_Data_Record => Create_Delayed_Signal_Update_Data_Record);
 
    procedure Elab_Signal_Delayed_Attribute (Decl : Iir)
@@ -1678,8 +1688,41 @@ package body Trans.Chap4 is
       Type_Info : constant Type_Info_Acc := Get_Info (Sig_Type);
       Name_Sig, Name_Val : Mnode;
       Pfx_Node  : Mnode;
+      Bounds    : Mnode;
       Data      : Delayed_Signal_Data;
    begin
+      if Type_Info.Type_Mode in Type_Mode_Unbounded then
+         --  The prefix is a slice: the bounds are known only now.
+         Pfx_Node := Chap6.Translate_Name (Get_Prefix (Decl), Mode_Signal);
+         Stabilize (Pfx_Node);
+
+         Bounds := Chap3.Alloc_Bounds (Sig_Type, Alloc_System);
+         Chap3.Copy_Bounds
+           (Bounds, Chap3.Get_Composite_Bounds (Pfx_Node), Sig_Type);
+
+         --  Note: the names are not stabilized so that the fields are
+         --  written.
+         Chap6.Translate_Signal_Name (Decl, Name_Sig, Name_Val);
+         New_Assign_Stmt (M2Lp (Chap3.Get_Composite_Bounds (Name_Sig)),
+                          M2Addr (Bounds));
+         New_Assign_Stmt (M2Lp (Chap3.Get_Composite_Bounds (Name_Val)),
+                          M2Addr (Bounds));
+
+         Chap6.Translate_Signal_Name (Decl, Name_Sig, Name_Val);
+         Stabilize (Name_Sig);
+         Stabilize (Name_Val);
+         Chap3.Allocate_Unbounded_Composite_Base
+           (Alloc_System, Name_Sig, Sig_Type);
+         Chap3.Allocate_Unbounded_Composite_Base
+           (Alloc_System, Name_Val, Sig_Type);
+
+         Data := (Targ_Val => Name_Val,
+                  Pfx => Pfx_Node,
+                  Param => Get_Parameter (Decl));
+         Create_Delayed_Signal (Name_Sig, Sig_Type, Data);
+         return;
+      end if;
+
       Chap6.Translate_Signal_Name (Decl, Name_Sig, Name_Val);
 
       if Is_Complex_Type (Type_Info) then
