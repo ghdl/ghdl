@@ -199,38 +199,81 @@ package body Synth.Vhdl_Environment is
       Report_End_Group;
    end Error_Multiple_Assignments;
 
-   --  Return True if ATYPE or a subelement of ATYPE is resolved.
-   function Has_Resolution (Atype : Vhdl.Nodes.Node) return Boolean
+   --  Return True if all the scalar subelements within the bits OFF to
+   --  OFF + WD - 1 of an object of type ATYPE are resolved.
+   function Is_Part_Resolved
+     (Atype : Vhdl.Nodes.Node; Typ : Type_Acc; Off : Width; Wd : Width)
+     return Boolean
    is
       use Vhdl.Nodes;
    begin
       if Get_Resolved_Flag (Atype) then
+         --  All the subelements are resolved.
          return True;
       end if;
-      case Get_Kind (Atype) is
-         when Iir_Kinds_Array_Type_Definition =>
-            return Has_Resolution (Get_Element_Subtype (Atype));
-         when Iir_Kind_Record_Type_Definition
-           | Iir_Kind_Record_Subtype_Definition =>
+
+      case Typ.Kind is
+         when Type_Record =>
             declare
                Els : constant Iir_Flist :=
                  Get_Elements_Declaration_List (Atype);
             begin
-               for I in Flist_First .. Flist_Last (Els) loop
-                  if Has_Resolution (Get_Type (Get_Nth_Element (Els, I))) then
-                     return True;
-                  end if;
+               for I in Typ.Rec.E'Range loop
+                  declare
+                     El : Rec_El_Type renames Typ.Rec.E (I);
+                     Field : constant Node :=
+                       Get_Nth_Element (Els, Natural (I - 1));
+                     First : constant Width :=
+                       Width'Max (Off, El.Offs.Net_Off);
+                     Last : constant Width :=
+                       Width'Min (Off + Wd, El.Offs.Net_Off + El.Typ.W);
+                  begin
+                     if First < Last
+                       and then not Is_Part_Resolved
+                                      (Get_Type (Field), El.Typ,
+                                       First - El.Offs.Net_Off, Last - First)
+                     then
+                        return False;
+                     end if;
+                  end;
                end loop;
-               return False;
+               return True;
+            end;
+         when Type_Array =>
+            declare
+               --  The dimensions of a multi-dimensional array share the
+               --  same type node.
+               El_Type : constant Node :=
+                 (if Typ.Alast then Get_Element_Subtype (Atype) else Atype);
+               El_Wd : constant Width := Typ.Arr_El.W;
+               First : constant Width := Off mod El_Wd;
+            begin
+               --  All the elements have the same type, so check only once
+               --  each bit of the element.
+               if Wd >= El_Wd then
+                  return Is_Part_Resolved (El_Type, Typ.Arr_El, 0, El_Wd);
+               elsif First + Wd <= El_Wd then
+                  return Is_Part_Resolved (El_Type, Typ.Arr_El, First, Wd);
+               else
+                  return Is_Part_Resolved
+                    (El_Type, Typ.Arr_El, First, El_Wd - First)
+                    and then Is_Part_Resolved
+                    (El_Type, Typ.Arr_El, 0, First + Wd - El_Wd);
+               end if;
             end;
          when others =>
+            --  A scalar or a vector of an unresolved element.
             return False;
       end case;
-   end Has_Resolution;
+   end Is_Part_Resolved;
 
-   function Is_Resolved (Decl : Decl_Type) return Boolean is
+   function Is_Resolved (Decl : Decl_Type; Off : Width; Wd : Width)
+                        return Boolean is
    begin
-      return Has_Resolution (Vhdl.Nodes.Get_Type (Decl.Obj));
+      --  Without the type of the object, several drivers cannot be rejected.
+      return Decl.Typ = null
+        or else Is_Part_Resolved
+                  (Vhdl.Nodes.Get_Type (Decl.Obj), Decl.Typ, Off, Wd);
    end Is_Resolved;
 
    function Get_Location (Decl : Decl_Type) return Location_Type is

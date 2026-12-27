@@ -50,7 +50,8 @@ package Synth.Verilog_Environment is
    procedure Error_Multiple_Assignments
      (Decl : Node; First_Off : Uns32; Last_Off : Uns32);
 
-   function Is_Resolved (Decl : Node) return Boolean;
+   function Is_Resolved (Decl : Node; Off : Width; Wd : Width)
+                        return Boolean;
 
    package Env is new Synth.Environment
      (Decl_Type => Node,
