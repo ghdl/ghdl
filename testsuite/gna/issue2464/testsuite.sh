@@ -40,7 +40,11 @@ if $GHDL -s --std=19 converse_param_err.vhdl; then
 fi
 
 #  Ownership of the subtype indication of a mode view indication.
-analyze --check-ast view_subtype.vhdl
+if $GHDL --version | grep -q mcode; then
+  analyze --check-ast view_subtype.vhdl
+else
+  analyze view_subtype.vhdl
+fi
 elab_simulate view_subtype
 
 clean
