@@ -51,7 +51,8 @@ package Synth.Vhdl_Environment is
    procedure Error_Multiple_Assignments
      (Decl : Decl_Type; First_Off : Uns32; Last_Off : Uns32);
 
-   function Is_Resolved (Decl : Decl_Type) return Boolean;
+   function Is_Resolved (Decl : Decl_Type; Off : Width; Wd : Width)
+                        return Boolean;
 
    function Get_Location (Decl : Decl_Type) return Location_Type;
 

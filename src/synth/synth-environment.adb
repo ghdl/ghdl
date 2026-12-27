@@ -1098,7 +1098,9 @@ package body Synth.Environment is
             if Cls = Multiport and then Wire_Rec.Kind /= Wire_Variable then
                Cls := Unknown;
             end if;
-            if Cls = Tristate and then not Is_Resolved (Wire_Rec.Decl) then
+            if Cls = Tristate
+              and then not Is_Resolved (Wire_Rec.Decl, Data.Res_Off, Inp_Wd)
+            then
                Cls := Unknown;
             end if;
 

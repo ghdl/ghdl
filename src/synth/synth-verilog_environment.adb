@@ -74,9 +74,10 @@ package body Synth.Verilog_Environment is
                          (+Decl, +First_Off, +Last_Off));
    end Error_Multiple_Assignments;
 
-   function Is_Resolved (Decl : Node) return Boolean
+   function Is_Resolved (Decl : Node; Off : Width; Wd : Width)
+                        return Boolean
    is
-      pragma Unreferenced (Decl);
+      pragma Unreferenced (Decl, Off, Wd);
    begin
       --  Several drivers are always allowed on nets.
       return True;
