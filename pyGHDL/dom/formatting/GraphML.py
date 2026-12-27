@@ -19,6 +19,10 @@ from pyVHDLModel import (
     Library as VHDLModel_Library,
     Document as VHDLModel_Document,
 )
+from pyVHDLModel.DesignUnit import (
+    Component as VHDLModel_Component,
+    DesignUnit as VHDLModel_DesignUnit,
+)
 
 
 @export
@@ -69,6 +73,7 @@ class DependencyGraphFormatter(Formatter):
         DependencyGraphVertexKind.Context: "#cc99ff",
         DependencyGraphVertexKind.Entity: "#ffff99",
         DependencyGraphVertexKind.Architecture: "#ff99cc",
+        DependencyGraphVertexKind.Component: "#99ff99",
         DependencyGraphVertexKind.Configuration: "#ff9900",
     }
     EDGE_COLORS = {
@@ -83,6 +88,9 @@ class DependencyGraphFormatter(Formatter):
         DependencyGraphEdgeKind.ComponentInstantiation: "#000000",
         DependencyGraphEdgeKind.ConfigurationInstantiation: "#000000",
         DependencyGraphEdgeKind.PackageInstantiation: "#000000",
+        DependencyGraphEdgeKind.DeclaringPackage: "#99ccff",
+        DependencyGraphEdgeKind.DeclaringArchitecture: "#99ccff",
+        DependencyGraphEdgeKind.EntityBinding: "#009900",
     }
 
     def WriteGraphML(self, path: Path):
@@ -130,8 +138,8 @@ class DependencyGraphFormatter(Formatter):
 
         The graph is **grouped into one subgraph per library**: an enclosing node ``grp_<library>`` holds a nested
         ``<graph id="<library>">`` with that library's vertices. A vertex is assigned to a library by asking the model -
-        a library vertex for itself, a document vertex through its first design unit, anything else through its own
-        ``Library``. Edges are written afterwards at the top level, so an edge may cross from one subgraph into another.
+        a library vertex for itself, a document vertex through its first design unit, a component vertex through the design
+        unit declaring the component, anything else through its own ``Library``. Edges are written afterwards at the top level, so an edge may cross from one subgraph into another.
 
         :param path: The path of the file to write.
         """
@@ -159,6 +167,8 @@ class DependencyGraphFormatter(Formatter):
                     identifier = vertex.Value.NormalizedIdentifier
                 elif isinstance(vertex.Value, VHDLModel_Document):
                     identifier = vertex.Value.DesignUnits[0].Library.NormalizedIdentifier
+                elif isinstance(vertex.Value, VHDLModel_Component):
+                    identifier = vertex.Value.GetAncestor(VHDLModel_DesignUnit).Library.NormalizedIdentifier
                 else:
                     identifier = vertex.Value.Library.NormalizedIdentifier
 
