@@ -425,7 +425,13 @@ package body Netlists.Disp_Vhdl is
       else
          Drv_Inst := Get_Net_Parent (Drv);
          if Get_Id (Drv_Inst) in Constant_Module_Id then
-            Disp_Constant_Inline (Drv_Inst);
+            if Is_Inout then
+               --  An inout port cannot be associated with an expression:
+               --  it was not connected.
+               Wr ("open");
+            else
+               Disp_Constant_Inline (Drv_Inst);
+            end if;
          elsif Is_Inout and then Get_Id (Drv_Inst) = Id_Extract then
             --  An inout port must be associated with the signal itself:
             --  through a signal assigned from the slice, the values driven

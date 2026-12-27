@@ -378,7 +378,11 @@ package body Netlists.Disp_Verilog is
             end if;
             Drv_Inst := Get_Net_Parent (Drv);
             if Get_Id (Drv_Inst) in Constant_Module_Id then
-               Disp_Constant_Inline (Drv_Inst);
+               --  An inout port cannot be connected to a value: it was not
+               --  connected, leave it empty.
+               if not (Idx < Max_Idx and then Get_Inout_Flag (Imod, Idx)) then
+                  Disp_Constant_Inline (Drv_Inst);
+               end if;
             elsif Get_Id (Drv_Inst) = Id_Extract
               and then Idx < Max_Idx
               and then Get_Inout_Flag (Imod, Idx)
