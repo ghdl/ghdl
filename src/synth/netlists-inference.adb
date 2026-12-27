@@ -799,7 +799,8 @@ package body Netlists.Inference is
          pragma Assert (Get_Id (Last) = Id_Mux2);
 
          Sel := Get_Input_Net (Last, 0);
-         Idx := Get_Mux_Index (Last, Last_Out, Off, W);
+         --  The output of a mux is used from its first bit.
+         Idx := Get_Mux_Index (Last, Last_Out, 0, W);
          if Idx = 2 then
             --  Inverted
             Sel := Build_Monadic (Ctxt, Id_Not, Sel);
