@@ -213,6 +213,18 @@ namespace GhdlSynth {
   // More initialization for synthesis.
   extern "C" void ghdlsynth__init_for_ghdl_synth (void);
 
+  //  Source locations.  A location is 0 if unknown; a file is 0 if the
+  //  location is not in a file.  Lines and columns start at 1 and 0.
+#define GHDLSYNTH_HAS_LOCATIONS 1
+  extern "C" unsigned int netlists__locations__get_location(unsigned int inst);
+  extern "C" unsigned int files_map__location_to_file(unsigned int loc);
+  extern "C" int files_map__location_file_to_line(unsigned int loc,
+                                                  unsigned int file);
+  extern "C" int files_map__location_file_line_to_col(unsigned int loc,
+                                                      unsigned int file,
+                                                      int line);
+  extern "C" unsigned int files_map__get_file_name(unsigned int file);
+
   struct Pval_Cstring_tuple {
     const char *str;
     struct Pval val;
