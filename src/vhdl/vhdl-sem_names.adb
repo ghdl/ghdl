@@ -3942,11 +3942,11 @@ package body Vhdl.Sem_Names is
    is
       use Std_Names;
       Id : constant Name_Id := Get_Identifier (Attr);
-      Prefix_Name : constant Iir := Get_Prefix (Attr);
+      Prefix_Name : Iir;
       Prefix: Iir;
       Res : Iir;
-      Is_View : Boolean;
    begin
+      Prefix_Name := Get_Prefix (Attr);
       Prefix := Get_Named_Entity (Prefix_Name);
 
       --  LRM19 16.2.8 Predefined attributes of named mode views
@@ -3954,19 +3954,20 @@ package body Vhdl.Sem_Names is
       --  thereof.
       case Get_Kind (Prefix) is
          when Iir_Kind_Mode_View_Declaration =>
-            Is_View := True;
+            null;
          when Iir_Kind_Converse_Attribute =>
-            --  An alias of a converse mode view (alias VC is V'converse),
-            --  but not a converse attribute name (V'converse'converse).
-            Is_View := Get_Kind (Prefix_Name) in Iir_Kinds_Denoting_Name;
+            --  An alias of a converse mode view (alias VC is V'converse), or
+            --  a converse attribute name (V'converse'converse).
+            --  GHDL: the LRM names only a named mode view and its aliases,
+            --  but the converse of a mode view is a mode view, too.
+            if Get_Kind (Prefix_Name) = Iir_Kind_Attribute_Name then
+               Prefix_Name := Finish_Sem_Name (Prefix_Name);
+            end if;
          when others =>
-            Is_View := False;
+            Error_Msg_Sem
+              (+Attr, "prefix of %i attribute must denote a mode view", +Attr);
+            return Error_Mark;
       end case;
-      if not Is_View then
-         Error_Msg_Sem
-           (+Attr, "prefix of %i attribute must denote a mode view", +Attr);
-         return Error_Mark;
-      end if;
 
       case Id is
          when Name_Converse =>
