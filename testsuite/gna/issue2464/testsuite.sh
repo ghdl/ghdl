@@ -27,6 +27,10 @@ elab_simulate list_view_gen
 analyze alias_converse.vhdl
 elab_simulate alias_converse
 
+#  Converse of a converse mode view name.
+analyze converse_converse.vhdl
+elab_simulate converse_converse
+
 clean
 
 echo "Test successful"
