@@ -1424,7 +1424,22 @@ package body Netlists.Memories is
                end if;
             end loop;
 
-            exit when Done;
+            if Done then
+               --  The addresses are not changed, so keep the init value.
+               Cell.Reversed := False;
+               exit;
+            end if;
+
+            --  The init value of a ROM can be reversed only if the addresses
+            --  cover it entirely, not only a part of it.
+            if Is_Reverse
+              and then Get_Id (Sig) /= Id_Signal
+              and then (Uns64 (Step) * (Uns64 (Max) + 1)
+                        /= Uns64 (Get_Width (Get_Output (Sig, 0))))
+            then
+               Is_Reverse := False;
+               Cell.Reversed := False;
+            end if;
 
             if Is_Reverse then
                --  Note: a memidx can be used by several ports (like a read and
