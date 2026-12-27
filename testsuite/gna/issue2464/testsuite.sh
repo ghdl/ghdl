@@ -31,9 +31,13 @@ elab_simulate alias_converse
 analyze converse_converse.vhdl
 elab_simulate converse_converse
 
-#  Conformance of parameters with a converse mode view.
-analyze converse_param.vhdl
-analyze_failure converse_param_err.vhdl
+#  Conformance of parameters with a converse mode view.  Only checked, because
+#  code generation does not support mode views of subprogram parameters.
+$GHDL -s --std=19 converse_param.vhdl
+if $GHDL -s --std=19 converse_param_err.vhdl; then
+  echo "failure expected"
+  exit 1
+fi
 
 #  Ownership of the subtype indication of a mode view indication.
 analyze --check-ast view_subtype.vhdl
