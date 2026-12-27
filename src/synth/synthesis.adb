@@ -120,6 +120,7 @@ package body Synthesis is
          Netlists.Memories.Extract_Memories (Ctxt, M);
          --  Remove remaining clock edge gates.
          Netlists.Cleanup.Mark_And_Sweep (M);
+         Netlists.Memories.Check_Multiports (M);
       end if;
 
       if not Synth.Flags.Flag_Debug_Noexpand then
