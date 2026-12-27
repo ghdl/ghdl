@@ -3110,6 +3110,23 @@ package body Netlists.Memories is
    end Check_Memory_Words;
 
    --  The main entry point.
+   procedure Check_Multiports (M : Module)
+   is
+      Inst : Instance;
+   begin
+      Inst := Get_First_Instance (M);
+      while Inst /= No_Instance loop
+         if Get_Id (Inst) = Id_Mem_Multiport then
+            Error_Msg_Netlist
+              (+Inst,
+               "multiple assignments to a memory which cannot be a RAM");
+            --  Only once per module.
+            return;
+         end if;
+         Inst := Get_Next_Instance (Inst);
+      end loop;
+   end Check_Multiports;
+
    procedure Extract_Memories (Ctxt : Context_Acc; M : Module)
    is
       Dyns : Instance_Tables.Instance;

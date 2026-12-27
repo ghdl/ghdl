@@ -52,4 +52,7 @@ package Netlists.Memories is
                                    Mode : Lower_Mode;
                                    Addr : out Net);
 
+   --  Report the signals written by several processes which have not been
+   --  converted to a RAM: there is no gate for them.
+   procedure Check_Multiports (M : Module);
 end Netlists.Memories;
