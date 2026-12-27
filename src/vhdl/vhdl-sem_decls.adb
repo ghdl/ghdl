@@ -1416,7 +1416,8 @@ package body Vhdl.Sem_Decls is
                   --  they are defined by this subtype.
                   --  The index range of an operator or of a type conversion
                   --  may be known only once evaluated.
-                  if Get_Expr_Staticness (Default_Value) = Locally
+                  if Flags.Vhdl_Std >= Vhdl_08
+                    and then Get_Expr_Staticness (Default_Value) = Locally
                     and then Is_Unconstrained_Vector (Atype)
                     and then Is_Unconstrained_Vector (Get_Type (Default_Value))
                   then
@@ -1425,8 +1426,17 @@ package body Vhdl.Sem_Decls is
                   end if;
                   Sem_Object_Type_From_Value (Decl, Default_Value);
 
-                  Staticness := Min (Get_Expr_Staticness (Default_Value),
-                                     Get_Type_Staticness (Get_Type (Decl)));
+                  --  LRM08 9.4.2 Locally static primaries
+                  --  The index range from the initial value is used for the
+                  --  staticness only since vhdl-08: before, a constant of an
+                  --  unconstrained subtype is not locally static.
+                  if Flags.Vhdl_Std >= Vhdl_08 then
+                     Staticness := Min (Get_Expr_Staticness (Default_Value),
+                                        Get_Type_Staticness (Get_Type (Decl)));
+                  else
+                     Staticness := Min (Get_Expr_Staticness (Default_Value),
+                                        Get_Type_Staticness (Atype));
+                  end if;
                   --  What about expr staticness of c in:
                   --    constant c : bit_vector (a to b) := "01";
                   --  where a and b are not locally static ?

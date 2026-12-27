@@ -1,6 +1,6 @@
 
-entity const93 is end;
-architecture a of const93 is
+entity constbit is end;
+architecture a of constbit is
   constant c1 : bit_vector := "01";
   constant c2 : bit_vector := c1 & "1";
   constant c3 : bit_vector := (1 => '1', 0 => '0');
