@@ -1228,6 +1228,7 @@ def GetParameterFromChainedNodes(nodeChain: Iir) -> Generator[ParameterInterface
             parameter = nodes.Get_Chain(parameter)
 
         yield parseMethod(parseNode, identifiers)
+        identifiers.clear()
 
 
 def GetMapAspect(mapAspect: Iir, cls: Type, entity: str) -> Generator[AssociationItem, None, None]:
