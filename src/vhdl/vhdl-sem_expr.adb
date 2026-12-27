@@ -349,9 +349,17 @@ package body Vhdl.Sem_Expr is
    function Is_Expr_Compatible (A_Type : Iir; Expr : Iir)
                                return Compatibility_Level
    is
-      Expr_Type : constant Iir := Get_Type (Expr);
+      Expr_Type : Iir;
       Is_Compatible : Boolean;
    begin
+      if Get_Kind (Expr) = Iir_Kind_Subtype_Definition then
+         --  Not an expression but a discrete range, like in:
+         --    f (integer range 0 to 7)
+         --  This can only be a slice of the result of F.
+         return Not_Compatible;
+      end if;
+
+      Expr_Type := Get_Type (Expr);
       if Expr_Type /= Null_Iir then
          return Compatibility_Types1 (A_Type, Expr_Type);
       end if;
