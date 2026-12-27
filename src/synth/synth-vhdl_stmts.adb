@@ -3873,6 +3873,12 @@ package body Synth.Vhdl_Stmts is
             Release_Expr_Pool (Marker);
             return;
          end if;
+         if not Is_Static (Cond_Val.Val) then
+            Error_Msg_Synth (C.Inst, Cond, "condition must be static");
+            Set_Error (C.Inst);
+            Release_Expr_Pool (Marker);
+            return;
+         end if;
          pragma Assert (Is_Static_Val (Cond_Val.Val));
          if Get_Static_Discrete (Cond_Val) = 0 then
             --  Not executed.
@@ -4021,6 +4027,7 @@ package body Synth.Vhdl_Stmts is
             exit when not Valid;
 
             exit when Lc.S_Exit or Lc.S_Quit or C.Nbr_Ret > 0;
+            exit when Is_Error (C.Inst);
          end loop;
       end if;
 
@@ -4098,6 +4105,7 @@ package body Synth.Vhdl_Stmts is
       Marker : Mark_Type;
       Val : Valtyp;
       Cv : Boolean;
+      Iter_Nbr : Natural;
       Lc : aliased Loop_Context (Mode_Static);
    begin
       Lc := (Mode => Mode_Static,
@@ -4107,12 +4115,18 @@ package body Synth.Vhdl_Stmts is
              S_Quit => False);
       C.Cur_Loop := Lc'Unrestricted_Access;
 
+      Iter_Nbr := 0;
       loop
          if Cond /= Null_Node then
             Mark_Expr_Pool (Marker);
             Val := Synth_Expression_With_Type (C.Inst, Cond, Boolean_Type);
             exit when Val = No_Valtyp;
-            pragma Assert (Is_Static (Val.Val));
+            if not Is_Static (Val.Val) then
+               Error_Msg_Synth (C.Inst, Cond, "loop condition must be static");
+               Set_Error (C.Inst);
+               Release_Expr_Pool (Marker);
+               exit;
+            end if;
             Cv := Read_Discrete (Val) = 0;
             Release_Expr_Pool (Marker);
             exit when Cv;
@@ -4124,6 +4138,21 @@ package body Synth.Vhdl_Stmts is
          --  Exit from the loop if S_Exit/S_Quit
          exit when Lc.S_Exit or Lc.S_Quit or C.Nbr_Ret > 0;
          exit when Is_Error (C.Inst);
+
+         --  Detect endless loops.  A loop of static statements may have to
+         --  iterate much more than one which creates netlist gates.  There is
+         --  no limit in simulation.
+         Iter_Nbr := Iter_Nbr + 1;
+         if not Flags.Flag_Simulation
+           and then Flags.Flag_Max_Loop /= 0
+           and then Iter_Nbr / 1000 >= Flags.Flag_Max_Loop
+         then
+            Error_Msg_Synth
+              (C.Inst, Stmt, "maximum number of iterations (%v) reached",
+               +Uns32 (Iter_Nbr));
+            Set_Error (C.Inst);
+            exit;
+         end if;
       end loop;
 
       C.Cur_Loop := Lc.Prev_Loop;
@@ -4554,6 +4583,7 @@ package body Synth.Vhdl_Stmts is
             else
                Error_Msg_Synth (C.Inst, Stmt,
                                 "signal assignment not allowed here");
+               Set_Error (C.Inst);
             end if;
          when Iir_Kind_Conditional_Signal_Assignment_Statement =>
             Synth_Conditional_Signal_Assignment (C.Inst, Stmt);
