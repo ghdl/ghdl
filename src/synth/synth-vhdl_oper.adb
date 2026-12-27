@@ -1036,6 +1036,144 @@ package body Synth.Vhdl_Oper is
          return Create_Value_Net (N, Res_Typ);
       end Synth_Sdivmod;
 
+      --  Narrow or widen a signed value like numeric_std.resize: the sign
+      --  bit is kept when it is narrowed.
+      function Build_Signed_Resize (N : Net; W : Width) return Net
+      is
+         Nw : constant Width := Get_Width (N);
+         Sign, Low, Res : Net;
+      begin
+         if W >= Nw then
+            return Build2_Sresize (Ctxt, N, W, Get_Location (Expr));
+         end if;
+         Sign := Build_Extract (Ctxt, N, Nw - 1, 1);
+         Set_Location (Sign, Expr);
+         if W = 1 then
+            return Sign;
+         end if;
+         Low := Build_Extract (Ctxt, N, 0, W - 1);
+         Set_Location (Low, Expr);
+         Res := Build_Concat2 (Ctxt, Sign, Low);
+         Set_Location (Res, Expr);
+         return Res;
+      end Build_Signed_Resize;
+
+      function Build_Sdiv_Op (Id : Dyadic_Module_Id; L1, R1 : Net)
+                             return Net
+      is
+         N : Net;
+      begin
+         N := Build_Dyadic (Ctxt, Id, L1, R1);
+         Set_Location (N, Expr);
+         return N;
+      end Build_Sdiv_Op;
+
+      --  "/" (signed, integer): the quotient is 0 if the integer doesn't
+      --  fit in the length of the vector.
+      function Synth_Sdiv_Sgn_Int return Valtyp
+      is
+         Lw : constant Width := L.Typ.W;
+         W : constant Width := Width'Max (L.Typ.W, R.Typ.W);
+         L1, R1, N, Zero, Fit, Cond : Net;
+         Res_Typ : Type_Acc;
+         V : Int64;
+      begin
+         Res_Typ := Create_Vec_Type_By_Length (Lw, L.Typ.Arr_El);
+         L1 := Synth_Sresize (Ctxt, L, W, Expr);
+         R1 := Synth_Sresize (Ctxt, R, W, Expr);
+         N := Build2_Sresize
+           (Ctxt, Build_Sdiv_Op (Id_Sdiv, L1, R1), Lw, Get_Location (Expr));
+
+         if W > Lw and then Lw > 0 then
+            Zero := Build2_Const_Uns (Ctxt, 0, Lw);
+            if Is_Static (R.Val) then
+               V := Read_Discrete (R);
+               if Lw < 64
+                 and then (V < -(2 ** Natural (Lw - 1))
+                             or else V >= 2 ** Natural (Lw - 1))
+               then
+                  N := Zero;
+               end if;
+            else
+               Fit := Build_Extract (Ctxt, R1, 0, Lw);
+               Set_Location (Fit, Expr);
+               Fit := Build2_Sresize (Ctxt, Fit, W, Get_Location (Expr));
+               Cond := Build2_Compare (Ctxt, Id_Eq, R1, Fit);
+               Set_Location (Cond, Expr);
+               N := Build_Mux2 (Ctxt, Cond, Zero, N);
+               Set_Location (N, Expr);
+            end if;
+         end if;
+         return Create_Value_Net (N, Res_Typ);
+      end Synth_Sdiv_Sgn_Int;
+
+      --  "/" (integer, signed): the quotient is computed on the length
+      --  needed by both operands, then resized to the length of the vector.
+      function Synth_Sdiv_Int_Sgn return Valtyp
+      is
+         Rw : constant Width := R.Typ.W;
+         W : Width;
+         L1, R1, N, Neg, Cond, C1, C2, Min : Net;
+         Res_Typ : Type_Acc;
+         V : Int64;
+      begin
+         Res_Typ := Create_Vec_Type_By_Length (Rw, R.Typ.Arr_El);
+         if Is_Static (L.Val) then
+            V := Read_Discrete (L);
+            W := 1;
+            while W < 64
+              and then (V < -(2 ** Natural (W - 1))
+                          or else V >= 2 ** Natural (W - 1))
+            loop
+               W := W + 1;
+            end loop;
+            W := Width'Max (W, Rw);
+         else
+            W := Width'Max (L.Typ.W, Rw);
+         end if;
+         L1 := Synth_Sresize (Ctxt, L, W, Expr);
+         R1 := Synth_Sresize (Ctxt, R, W, Expr);
+         N := Build_Signed_Resize (Build_Sdiv_Op (Id_Sdiv, L1, R1), Rw);
+
+         if not Is_Static (L.Val) and then W > Rw and then Rw > 0 then
+            --  The only quotient which overflows the length needed by the
+            --  operands: L = -2**k divided by -1.  The result is then the
+            --  smallest value of the vector.
+            Neg := Build_Monadic (Ctxt, Id_Neg, L1);
+            Set_Location (Neg, Expr);
+            C1 := Build2_Compare
+              (Ctxt, Id_Eq, Build_Sdiv_Op (Id_And, L1, Neg), Neg);
+            Set_Location (C1, Expr);
+            Min := Build2_Const_Int (Ctxt, -(2 ** Natural (Rw - 1)), W);
+            C2 := Build2_Compare (Ctxt, Id_Sle, L1, Min);
+            Set_Location (C2, Expr);
+            Cond := Build_Sdiv_Op (Id_And, C1, C2);
+            C1 := Build2_Compare
+              (Ctxt, Id_Eq, R1, Build2_Const_Int (Ctxt, -1, W));
+            Set_Location (C1, Expr);
+            Cond := Build_Sdiv_Op (Id_And, Cond, C1);
+            Min := Build2_Const_Int (Ctxt, -(2 ** Natural (Rw - 1)), Rw);
+            N := Build_Mux2 (Ctxt, Cond, N, Min);
+            Set_Location (N, Expr);
+         end if;
+         return Create_Value_Net (N, Res_Typ);
+      end Synth_Sdiv_Int_Sgn;
+
+      --  "mod" (signed, integer): the result is computed on the length
+      --  needed by both operands, then resized to the length of the vector.
+      function Synth_Smod_Sgn_Int return Valtyp
+      is
+         W : constant Width := Width'Max (L.Typ.W, R.Typ.W);
+         L1, R1, N : Net;
+         Res_Typ : Type_Acc;
+      begin
+         Res_Typ := Create_Vec_Type_By_Length (L.Typ.W, L.Typ.Arr_El);
+         L1 := Synth_Sresize (Ctxt, L, W, Expr);
+         R1 := Synth_Sresize (Ctxt, R, W, Expr);
+         N := Build_Signed_Resize (Build_Sdiv_Op (Id_Smod, L1, R1), L.Typ.W);
+         return Create_Value_Net (N, Res_Typ);
+      end Synth_Smod_Sgn_Int;
+
       function Synth_Shift (Sh_Pos : Module_Id; Sh_Neg : Module_Id)
                            return Valtyp
       is
@@ -2011,11 +2149,12 @@ package body Synth.Vhdl_Oper is
          when Iir_Predefined_Ieee_Numeric_Std_Div_Nat_Uns =>
             return Synth_Udivmod (Id_Udiv, Oper_Right);
 
-         when Iir_Predefined_Ieee_Numeric_Std_Div_Sgn_Int
-           | Iir_Predefined_Ieee_Numeric_Std_Div_Sgn_Sgn =>
+         when Iir_Predefined_Ieee_Numeric_Std_Div_Sgn_Int =>
+            return Synth_Sdiv_Sgn_Int;
+         when Iir_Predefined_Ieee_Numeric_Std_Div_Sgn_Sgn =>
             return Synth_Sdivmod (Id_Sdiv, Oper_Left);
          when Iir_Predefined_Ieee_Numeric_Std_Div_Int_Sgn =>
-            return Synth_Sdivmod (Id_Sdiv, Oper_Right);
+            return Synth_Sdiv_Int_Sgn;
 
          when Iir_Predefined_Ieee_Numeric_Std_Rem_Uns_Nat =>
             return Synth_Udivmod (Id_Umod, Oper_Left);
@@ -2036,7 +2175,7 @@ package body Synth.Vhdl_Oper is
             return Synth_Udivmod (Id_Umod, Oper_Right);
 
          when Iir_Predefined_Ieee_Numeric_Std_Mod_Sgn_Int =>
-            return Synth_Sdivmod (Id_Smod, Oper_Left);
+            return Synth_Smod_Sgn_Int;
          when Iir_Predefined_Ieee_Numeric_Std_Mod_Sgn_Sgn
            | Iir_Predefined_Ieee_Numeric_Std_Mod_Int_Sgn =>
             return Synth_Sdivmod (Id_Smod, Oper_Right);
