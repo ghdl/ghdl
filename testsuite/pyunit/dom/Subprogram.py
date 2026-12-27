@@ -106,6 +106,36 @@ class Subprograms(TestCase):
         self.assertEqual(2, len(procedure.ParameterItems))
 
 
+class ParameterIdentifierLists(TestCase):
+    """
+    Regression test: a parameter following an identifier list (``L, R : integer; M : integer``) got the further identifiers
+    of the list, too: ``M, R``.
+    """
+
+    _root = Path(__file__).resolve().parent
+
+    def test_IdentifierLists(self):
+        filename = self._root / f"{self.__class__.__name__}.vhdl"
+        sourceCode = dedent("""\
+            package p is
+              procedure q(L, R : integer; M : integer; variable A, B, C : out bit; signal S : in bit);
+              function f(X : integer; Y, Z : bit) return bit;
+            end package;
+            """)
+
+        design = Design()
+        document = Document(filename, sourceCode)
+        design.Documents.append(document)
+
+        procedure, function = document.Packages["p"].DeclaredItems
+
+        self.assertEqual(
+            [("L", "R"), ("M",), ("A", "B", "C"), ("S",)],
+            [parameter.Identifiers for parameter in procedure.ParameterItems],
+        )
+        self.assertEqual([("X",), ("Y", "Z")], [parameter.Identifiers for parameter in function.ParameterItems])
+
+
 class SubprogramBodies(TestCase):
     """
     Regression tests: Function/Procedure bodies (local declarations and sequential statements) were
