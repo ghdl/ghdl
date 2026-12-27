@@ -92,6 +92,12 @@ package Netlists.Utils is
    --  input.
    function Skip_Signal (N : Net) return Net;
 
+   type Const_Bit_Type is (Const_Bit_0, Const_Bit_1, Const_Bit_None);
+
+   --  Return the value of bit OFF of N, or Const_Bit_None if N isn't constant
+   --  or if the bit is neither 0 nor 1.
+   function Get_Const_Bit (N : Net; Off : Uns32) return Const_Bit_Type;
+
    function Clog2 (W : Width) return Width;
    function Is_Pow2 (W : Width) return Boolean;
 
