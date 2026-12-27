@@ -1631,7 +1631,8 @@ package body Netlists.Memories is
 
       Nsig := Sig;
 
-      if Dim.Dim = 1 then
+      --  There are no ports to gather if their dimensions differ.
+      if Dim.Dim = 1 and then Nbr_Ports /= 0 then
          Maybe_Remap_Address (Ctxt, Nsig, Nbr_Ports, Dim.Dim);
       end if;
 
