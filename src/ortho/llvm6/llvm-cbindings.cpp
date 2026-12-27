@@ -67,6 +67,9 @@
 
 #include <llvm/ExecutionEngine/ExecutionEngine.h>
 #include <llvm/ExecutionEngine/MCJIT.h>
+#include <llvm/ExecutionEngine/JITEventListener.h>
+#include <llvm/DebugInfo/DWARF/DWARFContext.h>
+#include <set>
 #if defined (_WIN64)
 #include <llvm/ExecutionEngine/SectionMemoryManager.h>
 #endif
@@ -2927,6 +2930,18 @@ new_assign_stmt (OLnode *Target, OEnode Value)
 }
 
 extern "C" void
+new_debug_filename_decl (const char *Filename, unsigned Length)
+{
+#ifdef USE_DEBUG
+  /* The following subprograms are in that file.  With the JIT, all the files
+     are in the same module.  */
+  if (FlagDebugLines)
+    DebugCurrentFile = DBuilder->createFile(StringRef(Filename, Length),
+                                            StringRef(*DebugCurrentDirectory));
+#endif
+}
+
+extern "C" void
 new_debug_line_decl (unsigned Line)
 {
 #ifdef USE_DEBUG
@@ -2999,6 +3014,80 @@ public:
 };
 #endif
 
+/* The line tables of the JIT code, to symbolize the addresses of the
+   call stack.  */
+class GhdlJitListener : public llvm::JITEventListener {
+  struct Section {
+    uint64_t Start;
+    uint64_t End;
+    uint64_t Index;
+    llvm::DWARFContext *Context;
+  };
+  std::vector<std::unique_ptr<llvm::DWARFContext>> Contexts;
+  std::vector<Section> Sections;
+  /* The returned names must remain valid.  */
+  std::set<std::string> Names;
+
+public:
+  void notifyObjectLoaded(ObjectKey Key, const llvm::object::ObjectFile &Obj,
+                          const llvm::RuntimeDyld::LoadedObjectInfo &Info)
+    override {
+    Contexts.push_back(llvm::DWARFContext::create
+      (Obj, llvm::DWARFContext::ProcessDebugRelocations::Process, &Info));
+    for (const llvm::object::SectionRef &S : Obj.sections()) {
+      uint64_t Addr = Info.getSectionLoadAddress(S);
+      if (S.isText() && Addr != 0)
+        Sections.push_back({Addr, Addr + S.getSize(), S.getIndex(),
+                            Contexts.back().get()});
+    }
+  }
+
+  /* Newer llvm versions return an optional.  */
+  static const llvm::DILineInfo *getInfo(const llvm::DILineInfo &Info) {
+    return &Info;
+  }
+  template <typename T>
+  static const llvm::DILineInfo *getInfo(const T &Info) {
+    return Info ? &*Info : nullptr;
+  }
+
+  void symbolize(uint64_t Pc, const char **Filename, int *Line,
+                 const char **Subprg) {
+    for (const Section &S : Sections) {
+      if (Pc < S.Start || Pc >= S.End)
+        continue;
+      auto Info = S.Context->getLineInfoForAddress
+        ({Pc, S.Index},
+         {llvm::DILineInfoSpecifier::FileLineInfoKind::AbsoluteFilePath,
+          llvm::DINameKind::LinkageName});
+      const llvm::DILineInfo *Res = getInfo(Info);
+      if (Res == nullptr)
+        return;
+      if (Res->FileName != llvm::DILineInfo::BadString && Res->Line != 0) {
+        *Filename = Names.insert(Res->FileName).first->c_str();
+        *Line = Res->Line;
+      }
+      if (Res->FunctionName != llvm::DILineInfo::BadString)
+        *Subprg = Names.insert(Res->FunctionName).first->c_str();
+      return;
+    }
+  }
+};
+
+static GhdlJitListener JitListener;
+
+/* Find the source location of the code just before PC, which is usually a
+   return address.  */
+extern "C" void
+llvm_jit_symbolize (void *Pc, const char **Filename, int *Line,
+                    const char **Subprg)
+{
+  *Filename = nullptr;
+  *Line = 0;
+  *Subprg = nullptr;
+  JitListener.symbolize((uint64_t)(uintptr_t)Pc - 1, Filename, Line, Subprg);
+}
+
 extern "C" int
 llvm_jit_init(void)
 {
@@ -3012,6 +3101,7 @@ llvm_jit_init(void)
 #endif
      .create();
   EE->setProcessAllSections(true);
+  EE->RegisterJITEventListener(&JitListener);
 
   return EE != NULL;
 }
