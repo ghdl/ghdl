@@ -1453,6 +1453,9 @@ package body Translation is
       New_Record_Field (Rec, Ghdl_Signal_Last_Active_Field,
                         Get_Identifier ("last_active"),
                         Std_Time_Otype);
+      New_Record_Field (Rec, Ghdl_Signal_Last_Event_Cycle_Field,
+                        Get_Identifier ("last_event_cycle"),
+                        Std_Time_Otype);
       New_Record_Field (Rec, Ghdl_Signal_Value_Field,
                         Get_Identifier ("value"),
                         Ghdl_Ptr_Type);

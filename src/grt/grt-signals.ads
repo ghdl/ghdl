@@ -315,6 +315,9 @@ package Grt.Signals is
       Last_Value : Value_Union;
       Last_Event : Std_Time;
       Last_Active : Std_Time;
+      --  Number of the simulation cycle of the last event, 0 if there was no
+      --  event.  Unlike Last_Event, it is different for each delta cycle.
+      Last_Event_Cycle : Std_Time;
 
       Value_Ptr : Ghdl_Value_Ptr;
 

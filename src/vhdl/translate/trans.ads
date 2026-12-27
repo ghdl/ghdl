@@ -139,6 +139,7 @@ package Trans is
    Ghdl_Signal_Last_Value_Field    : O_Fnode;
    Ghdl_Signal_Last_Event_Field    : O_Fnode;
    Ghdl_Signal_Last_Active_Field   : O_Fnode;
+   Ghdl_Signal_Last_Event_Cycle_Field : O_Fnode;
    Ghdl_Signal_Value_Field         : O_Fnode;
    Ghdl_Signal_Event_Field         : O_Fnode;
    Ghdl_Signal_Active_Field        : O_Fnode;

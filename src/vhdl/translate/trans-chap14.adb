@@ -652,7 +652,7 @@ package body Trans.Chap14 is
      (Read_Value => Read_Last_Value);
 
    type Last_Value_Data is record
-      Var_Time : O_Dnode;
+      Var_Cycle : O_Dnode;
       Res : Mnode;
    end record;
 
@@ -676,8 +676,8 @@ package body Trans.Chap14 is
         (If_Blk,
          New_Compare_Op (ON_Ge,
                          Read_Last_Time (M2E (Targ1),
-                                         Ghdl_Signal_Last_Event_Field),
-                         New_Obj_Value (Data.Var_Time),
+                                         Ghdl_Signal_Last_Event_Cycle_Field),
+                         New_Obj_Value (Data.Var_Cycle),
                          Ghdl_Bool_Type));
       New_Assign_Stmt (New_Obj (Res),
                        Read_Last_Value (M2E (Targ1), Targ_Type));
@@ -697,7 +697,7 @@ package body Trans.Chap14 is
    end Translate_Last_Value_93_Non_Composite;
 
    type Last_Value_Composite_Data is record
-      Var_Time : O_Dnode;
+      Var_Cycle : O_Dnode;
       Res : Chap3.Composite_With_El;
    end record;
 
@@ -707,7 +707,7 @@ package body Trans.Chap14 is
    is
       pragma Unreferenced (Targ);
    begin
-      return (Var_Time => Data.Var_Time,
+      return (Var_Cycle => Data.Var_Cycle,
               Res => Chap3.Prepare_Array_With_El (Data.Res, Targ_Type));
    end Last_Value_Prepare_Data_Array;
 
@@ -717,7 +717,7 @@ package body Trans.Chap14 is
    is
       pragma Unreferenced (Targ, Targ_Type);
    begin
-      return (Var_Time => Data.Var_Time,
+      return (Var_Cycle => Data.Var_Cycle,
               Res => (Obj => Stabilize (Data.Res), El => Mnode_Null));
    end Last_Value_Prepare_Data_Record;
 
@@ -726,7 +726,7 @@ package body Trans.Chap14 is
       Targ_Type : Iir;
       Index     : O_Dnode) return Last_Value_Data is
    begin
-      return (Var_Time => Data.Var_Time,
+      return (Var_Cycle => Data.Var_Cycle,
               Res => Chap3.Index_Array_With_El (Data.Res, Targ_Type, Index));
    end Last_Value_Update_Data_Array;
 
@@ -737,7 +737,7 @@ package body Trans.Chap14 is
    is
       pragma Unreferenced (Targ_Type);
    begin
-      return (Var_Time => Data.Var_Time,
+      return (Var_Cycle => Data.Var_Cycle,
               Res => Chap6.Translate_Selected_Element (Data.Res.Obj, El));
    end Last_Value_Update_Data_Record;
 
@@ -775,23 +775,24 @@ package body Trans.Chap14 is
          return M2E (Translate_Last_Value_87 (Name, Prefix_Type));
       end if;
 
-      --  For composite: first compute the last_event.
+      --  For composite: first compute the simulation cycle of the last event.
+      --  The time of the last event is not enough, as there can be events in
+      --  several delta cycles of the same time.
+      --  Start with 1, because it is 0 for a signal without event.
       Stabilize (Name);
       Last := Create_Temp (Std_Time_Otype);
       New_Assign_Stmt
         (New_Obj (Last),
-         New_Lit (New_Signed_Literal (Std_Time_Otype, 0)));
-      Data_Time := Last_Time_Data'(Var => Last,
-                                   Field => Ghdl_Signal_Last_Event_Field);
+         New_Lit (New_Signed_Literal (Std_Time_Otype, 1)));
+      Data_Time := Last_Time_Data'
+        (Var => Last, Field => Ghdl_Signal_Last_Event_Cycle_Field);
       Translate_Last_Time (Name, Prefix_Type, Data_Time);
 
       --  Then for each scalar signal:
-      --  * read the last_value if the global last_event is before the
-      --    last_event of the signal
-      --  * read the current value if the global last_event is after the
-      --    last_event of the signal.
+      --  * read the last_value if the signal had an event in that cycle
+      --  * read the current value if the last event of the signal was before.
       Res := Chap7.Allocate_Value_From_Signal (Name, Prefix_Type);
-      Data_Value := (Var_Time => Last, Res => Res);
+      Data_Value := (Var_Cycle => Last, Res => Res);
 
       Translate_Last_Value_93 (Name, Prefix_Type, Data_Value);
       return M2Addr (Res);

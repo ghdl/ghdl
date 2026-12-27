@@ -2514,6 +2514,7 @@ package body Simul.Vhdl_Simul is
    type Read_Signal_Last_Enum is
      (
       Read_Signal_Last_Event,
+      Read_Signal_Last_Event_Cycle,
       Read_Signal_Last_Active
      );
 
@@ -2531,6 +2532,8 @@ package body Simul.Vhdl_Simul is
             case Attr is
                when Read_Signal_Last_Event =>
                   return S.Last_Event;
+               when Read_Signal_Last_Event_Cycle =>
+                  return S.Last_Event_Cycle;
                when Read_Signal_Last_Active =>
                   return S.Last_Active;
             end case;
@@ -2619,7 +2622,7 @@ package body Simul.Vhdl_Simul is
       Read_Signal_Driver_Value
      );
 
-   --  T is used only for last_value.
+   --  T is used only for last_value: the simulation cycle of the last event.
    procedure Exec_Read_Signal (Sig: Memory_Ptr;
                                Val : Memtyp;
                                Attr : Read_Signal_Enum;
@@ -2641,7 +2644,7 @@ package body Simul.Vhdl_Simul is
                   when Read_Signal_Last_Value_87 =>
                      V := S.Last_Value;
                   when Read_Signal_Last_Value =>
-                     if S.Last_Event < T then
+                     if S.Last_Event_Cycle < T then
                         V := S.Value_Ptr.all;
                      else
                         V := S.Last_Value;
@@ -2716,7 +2719,9 @@ package body Simul.Vhdl_Simul is
                             Pfx.Off.Net_Off);
 
             T := Exec_Read_Signal_Last
-              (S, Pfx.Targ_Type, Read_Signal_Last_Event);
+              (S, Pfx.Targ_Type, Read_Signal_Last_Event_Cycle);
+            --  The cycle is 0 for the elements without event.
+            T := Std_Time'Max (T, 1);
 
             Res := Create_Value_Memory (Pfx.Targ_Type, Expr_Pool'Access);
 

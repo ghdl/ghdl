@@ -231,6 +231,7 @@ package body Grt.Signals is
                               --  returns time'high at initialization!
                               Last_Event => -Std_Time'Last,
                               Last_Active => -Std_Time'Last,
+                              Last_Event_Cycle => 0,
                               Event => False,
                               Active => False,
                               Has_Active => False,
@@ -718,6 +719,7 @@ package body Grt.Signals is
                                                     B1 => False),
                                      Last_Event => 0,
                                      Last_Active => 0,
+                                     Last_Event_Cycle => 0,
                                      Event => False,
                                      Active => False,
                                      Has_Active => False,
@@ -3467,6 +3469,9 @@ package body Grt.Signals is
       end if;
    end Delayed_Implicit_Process;
 
+   --  Number of calls to Update_Signals, for Last_Event_Cycle.
+   Update_Cycle : Std_Time := 0;
+
    --  Set the effective value of signal SIG to VAL.
    --  If the value is different from the previous one, resume processes.
    procedure Set_Effective_Value
@@ -3515,6 +3520,7 @@ package body Grt.Signals is
 
       Sig.Event := True;
       Sig.Last_Event := Current_Time;
+      Sig.Last_Event_Cycle := Update_Cycle;
       if not Sig.Flags.RO_Event then
          Sig.Flags.RO_Event := True;
          if Sig.Dump_Table_Idx /= 0 then
@@ -4040,6 +4046,8 @@ package body Grt.Signals is
       --  1) Reset active flag: all signals active in the previous cycle are
       --     not anymore active.
       Reset_Active_Flag;
+
+      Update_Cycle := Update_Cycle + 1;
 
       --  Forced signals.
       --  LRM08 14.7.3 Propagation of signal values
