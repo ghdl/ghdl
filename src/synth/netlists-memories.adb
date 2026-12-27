@@ -3013,6 +3013,59 @@ package body Netlists.Memories is
       end case;
    end Is_Const_Input;
 
+   --  Return False if a port of RAM SIG accesses bits of two words, like a
+   --  slice at a dynamic position: the words of a RAM must not overlap.
+   function Check_Memory_Words (Sig : Instance) return Boolean
+   is
+      type Words_Data is record
+         Sig : Instance;
+         Ok : Boolean;
+      end record;
+
+      procedure Words_Cb (Inst : Instance;
+                          Data : in out Words_Data;
+                          Fail : out Boolean)
+      is
+         Off : constant Uns32 := Get_Param_Uns32 (Inst, 0);
+         Addr : Instance;
+         Wd : Width;
+         Step : Uns32;
+      begin
+         case Get_Id (Inst) is
+            when Id_Dyn_Extract =>
+               Addr := Get_Input_Instance (Inst, 1);
+               Wd := Get_Width (Get_Output (Inst, 0));
+            when Id_Dyn_Insert
+              | Id_Dyn_Insert_En =>
+               Addr := Get_Input_Instance (Inst, 2);
+               Wd := Get_Width (Get_Input_Net (Inst, 1));
+            when others => raise Internal_Error;
+         end case;
+
+         --  The lowest index is the last one.
+         if Get_Id (Addr) = Id_Addidx then
+            Addr := Get_Input_Instance (Addr, 0);
+         end if;
+         Step := Get_Memidx_Step (Addr);
+
+         Fail := Off mod Step + Wd > Step;
+         if Fail then
+            Info_Msg_Synth (+Inst, "overlapping access to memory %n",
+                            (1 => +Data.Sig));
+            Data.Ok := False;
+         end if;
+      end Words_Cb;
+
+      procedure Words_Foreach_Port is new Foreach_Port
+        (Data_Type => Words_Data, Cb => Words_Cb);
+
+      Data : Words_Data;
+   begin
+      Data := (Sig => Sig, Ok => True);
+      Words_Foreach_Port (Sig, Data);
+      return Data.Ok;
+   end Check_Memory_Words;
+
    --  The main entry point.
    procedure Extract_Memories (Ctxt : Context_Acc; M : Module)
    is
@@ -3105,6 +3158,7 @@ package body Netlists.Memories is
             else
                Reduce_Extract_Muxes (Inst);
                if Validate_RAM_Multiple (Inst)
+                 and then Check_Memory_Words (Inst)
                  and then Bypass.Bypass_Writes (Ctxt, Inst)
                then
                   Convert_To_Memory (Ctxt, Inst);
