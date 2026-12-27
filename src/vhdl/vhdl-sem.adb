@@ -1954,6 +1954,8 @@ package body Vhdl.Sem is
          when Iir_Kind_Allocator_By_Expression =>
             return Are_Trees_Equal (Get_Expression (Left),
                                     Get_Expression (Right));
+         when Iir_Kind_Converse_Attribute =>
+            return Are_Trees_Equal (Get_Prefix (Left), Get_Prefix (Right));
          when others =>
             Error_Kind ("are_trees_equal", Left);
       end case;
