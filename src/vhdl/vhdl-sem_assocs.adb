@@ -2440,7 +2440,14 @@ package body Vhdl.Sem_Assocs is
       end if;
 
       if Match = Not_Compatible then
-         if Finish
+         if Get_Kind (Actual) = Iir_Kind_Subtype_Definition then
+            --  Not an expression, so it has no type.
+            if Finish then
+               Error_Msg_Sem
+                 (+Assoc, "can't associate a subtype indication with %n",
+                  +Inter);
+            end if;
+         elsif Finish
            and then not (Is_Error (Actual)
                            or else (Get_Type (Actual) /= Null_Iir
                                       and then Is_Error (Get_Type (Actual))))
