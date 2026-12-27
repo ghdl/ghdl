@@ -9683,6 +9683,13 @@ package body Vhdl.Parse is
 
                   if Current_Token /= Tok_Open then
                      Actual := Parse_Expression;
+
+                     if Current_Token = Tok_Range then
+                        --  LRM08 6.5.7.1 Association lists
+                        --  The actual can be a subtype indication (for a
+                        --  generic type).
+                        Actual := Parse_Subtype_Indication (Actual);
+                     end if;
                   end if;
 
                when others =>

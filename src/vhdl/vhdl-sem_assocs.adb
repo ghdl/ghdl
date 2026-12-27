@@ -2237,6 +2237,14 @@ package body Vhdl.Sem_Assocs is
          --  predefined attribute name that denotes a function, shall be one
          --  of the predefined attributes 'IMAGE, 'VALUE, 'POS, 'VAL, 'SUCC,
          --  'PREV, 'LEFTOF, or 'RIGHTOF.
+         if Get_Kind (Actual) not in Iir_Kinds_Name
+           and then Get_Kind (Actual) /= Iir_Kind_Attribute_Name
+         then
+            Error_Msg_Sem
+              (+Assoc, "actual of association must denote a subprogram");
+            Match := Not_Compatible;
+            return;
+         end if;
          Sem_Name (Actual);
          Res := Get_Named_Entity (Actual);
 

@@ -5816,6 +5816,14 @@ package body Vhdl.Sem_Expr is
                return Create_Error_Expr (Res, A_Type);
             end;
 
+         when Iir_Kind_Subtype_Definition =>
+            --  That's an error.  Can happen for an actual like:
+            --    c => integer range 0 to 7
+            --  when C is not a generic type.
+            Error_Msg_Sem
+              (+Expr, "subtype indication not allowed as an expression");
+            return Create_Error_Expr (Expr, A_Type);
+
          when Iir_Kind_Length_Array_Attribute
             | Iir_Kind_Pos_Attribute =>
             --  Call only be called in the second phase, to adjust the type.
