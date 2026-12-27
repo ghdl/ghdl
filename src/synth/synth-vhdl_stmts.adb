@@ -3563,14 +3563,19 @@ package body Synth.Vhdl_Stmts is
 
       if Lc.Prev_Loop /= null and then Lc.Prev_Loop.Need_Quit then
          --  An exit or next statement that targets an outer loop may suspend
-         --  the execution of this loop.
+         --  the execution of this loop, and of the loops within it.
          Lc.W_Quit := Alloc_Wire (Wire_Variable, (Lc.Loop_Stmt, Bit_Type));
          Set_Wire_Gate (Lc.W_Quit, Build_Control_Signal (C.Inst, 1, Stmt));
          Phi_Assign_Static (Lc.W_Quit, Bit1);
+         Lc.Need_Quit := True;
       end if;
 
       if Get_Exit_Flag (Stmt) or else Get_Next_Flag (Stmt) then
          --  There is an exit or next statement that target this loop.
+         Lc.Need_Quit := True;
+      end if;
+
+      if Lc.Need_Quit then
          --  We need to save W_En, as if the execution is suspended due to
          --  exit or next, it will resume at the end of the loop.
          if Is_Static_Wire (C.W_En) then
@@ -3579,9 +3584,6 @@ package body Synth.Vhdl_Stmts is
          else
             Lc.Saved_En := Get_Current_Value (null, C.W_En);
          end if;
-         --  Subloops may be suspended if there is an exit or a next statement
-         --  for this loop within subloops.
-         Lc.Need_Quit := True;
       end if;
 
       if Get_Exit_Flag (Stmt) then
