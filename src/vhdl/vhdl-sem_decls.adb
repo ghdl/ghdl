@@ -550,8 +550,9 @@ package body Vhdl.Sem_Decls is
 
          --  Move subtype indication from view indication to interface.
          --  This makes interface view more regular.
+         --  The interface is the owner, the view indication has a reference.
          Set_Subtype_Indication (Inter, Get_Subtype_Indication (A_View));
-         Set_Is_Ref (A_View, False);
+         Set_Is_Ref (A_View, True);
       end if;
 
       Set_Name_Staticness (Inter, Locally);

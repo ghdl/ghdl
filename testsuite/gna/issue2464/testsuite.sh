@@ -35,6 +35,10 @@ elab_simulate converse_converse
 analyze converse_param.vhdl
 analyze_failure converse_param_err.vhdl
 
+#  Ownership of the subtype indication of a mode view indication.
+analyze --check-ast view_subtype.vhdl
+elab_simulate view_subtype
+
 clean
 
 echo "Test successful"
