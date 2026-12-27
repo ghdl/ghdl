@@ -4476,6 +4476,8 @@ package body Synth.Vhdl_Stmts is
          when Iir_Kind_Wait_Statement =>
             Error_Msg_Synth
               (C.Inst, Stmt, "wait statement not allowed for synthesis");
+            --  Also stops the loops which only wait to resume.
+            Set_Error (C.Inst);
          when Iir_Kind_Signal_Force_Assignment_Statement
            | Iir_Kind_Signal_Release_Assignment_Statement =>
             Error_Msg_Synth
