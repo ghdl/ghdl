@@ -2548,7 +2548,8 @@ package body Netlists.Memories is
       --   * offsets within the width: when the data is a struct
       --   * offsets larger than the size: multiple memories, which may have
       --     different sizes.
-      Offs := new Off_Array (1 .. 2 * Nbr_Ports);
+      --  Two offsets per port, and the end of the data.
+      Offs := new Off_Array (1 .. 2 * Nbr_Ports + 1);
       Extract_Ports_Offsets (Sig, Offs, Nbr_Offs);
 
       --  2.1 Sort the offsets.
