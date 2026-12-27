@@ -1083,16 +1083,6 @@ package body Synth.Vhdl_Eval is
       return Res;
    end Eval_To_X01;
 
-   procedure Maybe_Use_Function_Body (Imp : Node) is
-   begin
-      if Get_Kind (Imp) = Iir_Kind_Function_Declaration
-        and then Get_Implicit_Definition (Imp) > Iir_Predefined_None
-        and then Get_Subprogram_Body (Imp) /= Null_Node
-      then
-         raise Use_Function_Body;
-      end if;
-   end Maybe_Use_Function_Body;
-
    function Eval_Static_Predefined_Function_Call (Inst : Synth_Instance_Acc;
                                                   Param1 : Memtyp;
                                                   Param2 : Memtyp;
@@ -1926,6 +1916,14 @@ package body Synth.Vhdl_Eval is
          when Iir_Predefined_Ieee_Numeric_Std_Eq_Nat_Uns =>
             Ord := Num_Std.Compare_Uns_Nat (Param2, Param1, Greater, +Expr);
             return Create_Memory_Boolean (Ord = Equal);
+         when Iir_Predefined_Ieee_Numeric_Bit_Eq_Uns_Nat
+            | Iir_Predefined_Ieee_Numeric_Bit_Match_Eq_Uns_Nat =>
+            Ord := Num_Bit.Compare_Uns_Nat (Param1, Param2, Greater, +Expr);
+            return Create_Memory_Boolean (Ord = Equal);
+         when Iir_Predefined_Ieee_Numeric_Bit_Eq_Nat_Uns
+            | Iir_Predefined_Ieee_Numeric_Bit_Match_Eq_Nat_Uns =>
+            Ord := Num_Bit.Compare_Uns_Nat (Param2, Param1, Greater, +Expr);
+            return Create_Memory_Boolean (Ord = Equal);
          when Iir_Predefined_Ieee_Numeric_Std_Eq_Sgn_Sgn
             | Iir_Predefined_Ieee_Std_Logic_Arith_Eq_Sgn_Sgn
             | Iir_Predefined_Ieee_Std_Logic_Signed_Eq_Slv_Slv =>
@@ -1964,6 +1962,22 @@ package body Synth.Vhdl_Eval is
             return Create_Memory_Boolean (Ord /= Equal);
          when Iir_Predefined_Ieee_Numeric_Std_Ne_Nat_Uns =>
             Ord := Num_Std.Compare_Uns_Nat (Param2, Param1, Greater, +Expr);
+            return Create_Memory_Boolean (Ord /= Equal);
+         when Iir_Predefined_Ieee_Numeric_Bit_Ne_Uns_Nat
+            | Iir_Predefined_Ieee_Numeric_Bit_Match_Ne_Uns_Nat =>
+            Ord := Num_Bit.Compare_Uns_Nat (Param1, Param2, Greater, +Expr);
+            return Create_Memory_Boolean (Ord /= Equal);
+         when Iir_Predefined_Ieee_Numeric_Bit_Ne_Nat_Uns
+            | Iir_Predefined_Ieee_Numeric_Bit_Match_Ne_Nat_Uns =>
+            Ord := Num_Bit.Compare_Uns_Nat (Param2, Param1, Greater, +Expr);
+            return Create_Memory_Boolean (Ord /= Equal);
+         when Iir_Predefined_Ieee_Numeric_Bit_Ne_Sgn_Int
+            | Iir_Predefined_Ieee_Numeric_Bit_Match_Ne_Sgn_Int =>
+            Ord := Num_Bit.Compare_Sgn_Int (Param1, Param2, Greater, +Expr);
+            return Create_Memory_Boolean (Ord /= Equal);
+         when Iir_Predefined_Ieee_Numeric_Bit_Ne_Int_Sgn
+            | Iir_Predefined_Ieee_Numeric_Bit_Match_Ne_Int_Sgn =>
+            Ord := Num_Bit.Compare_Sgn_Int (Param2, Param1, Greater, +Expr);
             return Create_Memory_Boolean (Ord /= Equal);
          when Iir_Predefined_Ieee_Numeric_Std_Ne_Sgn_Sgn
             | Iir_Predefined_Ieee_Std_Logic_Arith_Ne_Sgn_Sgn
@@ -2009,7 +2023,8 @@ package body Synth.Vhdl_Eval is
          when Iir_Predefined_Ieee_Numeric_Std_Gt_Uns_Nat =>
             Ord := Num_Std.Compare_Uns_Nat (Param1, Param2, Less, +Expr);
             return Create_Memory_Boolean (Ord = Greater);
-         when Iir_Predefined_Ieee_Numeric_Bit_Gt_Uns_Nat =>
+         when Iir_Predefined_Ieee_Numeric_Bit_Gt_Uns_Nat
+            | Iir_Predefined_Ieee_Numeric_Bit_Match_Gt_Uns_Nat =>
             Ord := Num_Bit.Compare_Uns_Nat (Param1, Param2, Less, +Expr);
             return Create_Memory_Boolean (Ord = Greater);
          when Iir_Predefined_Ieee_Numeric_Std_Gt_Sgn_Int =>
@@ -2797,6 +2812,66 @@ package body Synth.Vhdl_Eval is
          when Iir_Predefined_Ieee_Numeric_Std_Match_Ge_Sgn_Sgn =>
             return Num_Std.Match_Cmp_Vec_Vec
               (Param1, Param2, Num_Std.Map_Ge, True, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Eq_Nat_Uns =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param2, Param1, Num_Std.Map_Eq, False, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Ne_Nat_Uns =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param2, Param1, Num_Std.Map_Ne, False, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Lt_Nat_Uns =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param2, Param1, Num_Std.Map_Gt, False, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Le_Nat_Uns =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param2, Param1, Num_Std.Map_Ge, False, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Gt_Nat_Uns =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param2, Param1, Num_Std.Map_Lt, False, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Ge_Nat_Uns =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param2, Param1, Num_Std.Map_Le, False, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Lt_Uns_Nat =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param1, Param2, Num_Std.Map_Lt, False, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Le_Uns_Nat =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param1, Param2, Num_Std.Map_Le, False, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Gt_Uns_Nat =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param1, Param2, Num_Std.Map_Gt, False, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Eq_Sgn_Int =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param1, Param2, Num_Std.Map_Eq, True, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Ne_Sgn_Int =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param1, Param2, Num_Std.Map_Ne, True, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Lt_Sgn_Int =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param1, Param2, Num_Std.Map_Lt, True, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Le_Sgn_Int =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param1, Param2, Num_Std.Map_Le, True, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Gt_Sgn_Int =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param1, Param2, Num_Std.Map_Gt, True, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Eq_Int_Sgn =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param2, Param1, Num_Std.Map_Eq, True, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Ne_Int_Sgn =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param2, Param1, Num_Std.Map_Ne, True, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Lt_Int_Sgn =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param2, Param1, Num_Std.Map_Gt, True, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Le_Int_Sgn =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param2, Param1, Num_Std.Map_Ge, True, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Gt_Int_Sgn =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param2, Param1, Num_Std.Map_Lt, True, +Expr);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Ge_Int_Sgn =>
+            return Num_Std.Match_Cmp_Vec_Int
+              (Param2, Param1, Num_Std.Map_Le, True, +Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Match_Ge_Uns_Nat =>
             return Num_Std.Match_Cmp_Vec_Int
               (Param1, Param2, Num_Std.Map_Ge, False, +Expr);
@@ -3020,7 +3095,9 @@ package body Synth.Vhdl_Eval is
             --  UNSIGNED to Natural.
             return Create_Memory_Discrete
               (Eval_Bit_Unsigned_To_Integer (Param1), Res_Typ);
-         when Iir_Predefined_Ieee_Numeric_Std_Toint_Sgn_Int =>
+         when Iir_Predefined_Ieee_Numeric_Std_Toint_Sgn_Int
+            | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Integer_Sgn
+            | Iir_Predefined_Ieee_Std_Logic_Signed_Conv_Integer =>
             --  SIGNED to Integer
             return Create_Memory_Discrete
               (Eval_Std_Signed_To_Integer (Param1, Expr), Res_Typ);
@@ -3109,12 +3186,22 @@ package body Synth.Vhdl_Eval is
                return Num_Std.Resize_Vec (Param1, Uns32 (Len), True);
             end;
 
-         when Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Vector_Sgn =>
+         when Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Vector_Sgn
+            | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Unsigned_Sgn
+            | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Signed_Sgn =>
             return Conv_Slv
-              (Param1, Uns32 (Read_Discrete (Param2)), True, +Expr);
-         when Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Vector_Uns =>
+              (Param1, Uns32 (Int64'Max (Read_Discrete (Param2), 0)), True, +Expr);
+         when Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Vector_Uns
+            | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Unsigned_Uns
+            | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Signed_Uns =>
             return Conv_Slv
-              (Param1, Uns32 (Read_Discrete (Param2)), False, +Expr);
+              (Param1, Uns32 (Int64'Max (Read_Discrete (Param2), 0)), False, +Expr);
+
+         when Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Vector_Log
+            | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Unsigned_Log
+            | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Signed_Log =>
+            return Conv_Slv (Num_Std.Log_To_Vec1 (Param1),
+                             Uns32 (Int64'Max (Read_Discrete (Param2), 0)), False, +Expr);
 
          when Iir_Predefined_Ieee_1164_To_Stdulogic =>
             declare
@@ -3353,6 +3440,90 @@ package body Synth.Vhdl_Eval is
          when Iir_Predefined_Ieee_Numeric_Bit_Min_Sgn_Sgn =>
             return Num_Bit.Minmax (Param1, Param2, True, False);
 
+         when Iir_Predefined_Ieee_Numeric_Std_Min_Uns_Nat =>
+            return Num_Std.Minmax
+              (Param1,
+               Eval_Unsigned_To_Log_Vector
+                (Uns64 (Read_Discrete (Param2)),
+                 Int64 (Param1.Typ.Abound.Len), Param1.Typ, Expr),
+               False, False);
+         when Iir_Predefined_Ieee_Numeric_Std_Min_Nat_Uns =>
+            return Num_Std.Minmax
+              (Param2,
+               Eval_Unsigned_To_Log_Vector
+                (Uns64 (Read_Discrete (Param1)),
+                 Int64 (Param2.Typ.Abound.Len), Param2.Typ, Expr),
+               False, False);
+         when Iir_Predefined_Ieee_Numeric_Std_Max_Uns_Nat =>
+            return Num_Std.Minmax
+              (Param1,
+               Eval_Unsigned_To_Log_Vector
+                (Uns64 (Read_Discrete (Param2)),
+                 Int64 (Param1.Typ.Abound.Len), Param1.Typ, Expr),
+               False, True);
+         when Iir_Predefined_Ieee_Numeric_Std_Max_Nat_Uns =>
+            return Num_Std.Minmax
+              (Param2,
+               Eval_Unsigned_To_Log_Vector
+                (Uns64 (Read_Discrete (Param1)),
+                 Int64 (Param2.Typ.Abound.Len), Param2.Typ, Expr),
+               False, True);
+         when Iir_Predefined_Ieee_Numeric_Bit_Min_Uns_Nat =>
+            return Num_Bit.Minmax
+              (Param1,
+               Eval_To_Bit_Vector
+                (Uns64 (Read_Discrete (Param2)),
+                 Int64 (Param1.Typ.Abound.Len), Res_Typ),
+               False, False);
+         when Iir_Predefined_Ieee_Numeric_Bit_Min_Nat_Uns =>
+            return Num_Bit.Minmax
+              (Param2,
+               Eval_To_Bit_Vector
+                (Uns64 (Read_Discrete (Param1)),
+                 Int64 (Param2.Typ.Abound.Len), Res_Typ),
+               False, False);
+         when Iir_Predefined_Ieee_Numeric_Bit_Min_Sgn_Int =>
+            return Num_Bit.Minmax
+              (Param1,
+               Eval_Signed_To_Bit_Vector
+                (To_Uns64 (Read_Discrete (Param2)),
+                 Int64 (Param1.Typ.Abound.Len), Param1.Typ, Expr),
+               True, False);
+         when Iir_Predefined_Ieee_Numeric_Bit_Min_Int_Sgn =>
+            return Num_Bit.Minmax
+              (Param2,
+               Eval_Signed_To_Bit_Vector
+                (To_Uns64 (Read_Discrete (Param1)),
+                 Int64 (Param2.Typ.Abound.Len), Param2.Typ, Expr),
+               True, False);
+         when Iir_Predefined_Ieee_Numeric_Bit_Max_Uns_Nat =>
+            return Num_Bit.Minmax
+              (Param1,
+               Eval_To_Bit_Vector
+                (Uns64 (Read_Discrete (Param2)),
+                 Int64 (Param1.Typ.Abound.Len), Res_Typ),
+               False, True);
+         when Iir_Predefined_Ieee_Numeric_Bit_Max_Nat_Uns =>
+            return Num_Bit.Minmax
+              (Param2,
+               Eval_To_Bit_Vector
+                (Uns64 (Read_Discrete (Param1)),
+                 Int64 (Param2.Typ.Abound.Len), Res_Typ),
+               False, True);
+         when Iir_Predefined_Ieee_Numeric_Bit_Max_Sgn_Int =>
+            return Num_Bit.Minmax
+              (Param1,
+               Eval_Signed_To_Bit_Vector
+                (To_Uns64 (Read_Discrete (Param2)),
+                 Int64 (Param1.Typ.Abound.Len), Param1.Typ, Expr),
+               True, True);
+         when Iir_Predefined_Ieee_Numeric_Bit_Max_Int_Sgn =>
+            return Num_Bit.Minmax
+              (Param2,
+               Eval_Signed_To_Bit_Vector
+                (To_Uns64 (Read_Discrete (Param1)),
+                 Int64 (Param2.Typ.Abound.Len), Param2.Typ, Expr),
+               True, True);
          when Iir_Predefined_Ieee_Numeric_Std_Find_Rightmost_Uns
             | Iir_Predefined_Ieee_Numeric_Std_Find_Rightmost_Sgn
             | Iir_Predefined_Ieee_Numeric_Std_Unsigned_Find_Rightmost =>
@@ -3676,7 +3847,6 @@ package body Synth.Vhdl_Eval is
 
          --  GCOV_EXCL_START (never called)
          when others =>
-            Maybe_Use_Function_Body (Imp);
             Error_Msg_Synth (Inst, Expr, "unhandled (static) function: "
                                & Iir_Predefined_Functions'Image (Def));
             return Null_Memtyp;

@@ -42,6 +42,7 @@ with Synth.Vhdl_Expr; use Synth.Vhdl_Expr;
 with Synth.Source;
 with Synth.Vhdl_Eval; use Synth.Vhdl_Eval;
 with Synth.Vhdl_Context; use Synth.Vhdl_Context;
+with Synth.Ieee.Std_Logic_1164;
 
 package body Synth.Vhdl_Oper is
    procedure Set_Location (N : Net; Loc : Node)
@@ -1756,6 +1757,7 @@ package body Synth.Vhdl_Oper is
             | Iir_Predefined_Ieee_Numeric_Std_Add_Uns_Log
             | Iir_Predefined_Ieee_Numeric_Std_Add_Sgn_Log
             | Iir_Predefined_Ieee_Numeric_Std_Add_Log_Sgn
+            | Iir_Predefined_Ieee_Numeric_Std_Add_Log_Uns
             | Iir_Predefined_Ieee_Numeric_Bit_Add_Uns_Uns
             | Iir_Predefined_Ieee_Numeric_Bit_Add_Uns_Bit
             | Iir_Predefined_Ieee_Numeric_Bit_Add_Sgn_Bit
@@ -1830,6 +1832,7 @@ package body Synth.Vhdl_Oper is
             | Iir_Predefined_Ieee_Numeric_Std_Sub_Uns_Log
             | Iir_Predefined_Ieee_Numeric_Std_Sub_Sgn_Log
             | Iir_Predefined_Ieee_Numeric_Std_Sub_Log_Sgn
+            | Iir_Predefined_Ieee_Numeric_Std_Sub_Log_Uns
             | Iir_Predefined_Ieee_Numeric_Std_Unsigned_Sub_Slv_Slv
             | Iir_Predefined_Ieee_Std_Logic_Unsigned_Sub_Slv_Slv
             | Iir_Predefined_Ieee_Std_Logic_Unsigned_Sub_Log_Slv
@@ -2366,6 +2369,49 @@ package body Synth.Vhdl_Oper is
             begin
                return Synth_Resize (Ctxt, L, B.Len, False, Expr);
             end;
+         when Iir_Predefined_Ieee_Numeric_Std_Tosgn_Int_Sgn_Sgn =>
+            declare
+               B : constant Bound_Type := Get_Array_Bound (R.Typ);
+            begin
+               return Synth_Resize (Ctxt, L, B.Len, True, Expr);
+            end;
+         when Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Integer_Int =>
+            --  Note: L itself is released after the call.
+            return Create_Value_Net (Get_Net (Ctxt, L), Res_Typ);
+         when Iir_Predefined_Ieee_Numeric_Std_Match_Log =>
+            --  std_match of two bits: '-' matches any value.
+            declare
+               Cst, Oper : Valtyp;
+               Res : Net;
+            begin
+               if Is_Static (L.Val) then
+                  Cst := L;
+                  Oper := R;
+               else
+                  Cst := R;
+                  Oper := L;
+               end if;
+               if Is_Static (Cst.Val) then
+                  Strip_Const (Cst);
+                  case Synth.Ieee.Std_Logic_1164.Std_Ulogic'Val (Read_Discrete (Cst)) is
+                     when '1' | 'H' =>
+                        Res := Get_Net (Ctxt, Oper);
+                     when '0' | 'L' =>
+                        Res := Build_Monadic
+                          (Ctxt, Id_Not, Get_Net (Ctxt, Oper));
+                        Set_Location (Res, Expr);
+                     when '-' =>
+                        return Create_Value_Discrete (1, Boolean_Type);
+                     when 'U' | 'X' | 'Z' | 'W' =>
+                        return Create_Value_Discrete (0, Boolean_Type);
+                  end case;
+               else
+                  Res := Build2_Compare
+                    (Ctxt, Id_Eq, Get_Net (Ctxt, L), Get_Net (Ctxt, R));
+                  Set_Location (Res, Expr);
+               end if;
+               return Create_Value_Net (Res, Boolean_Type);
+            end;
          when Iir_Predefined_Ieee_Numeric_Std_Tosgn_Int_Nat_Sgn
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Vector_Int
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Signed_Int =>
@@ -2390,6 +2436,7 @@ package body Synth.Vhdl_Oper is
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Vector_Uns
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Unsigned_Uns
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Unsigned_Log
+            | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Vector_Log
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Signed_Log
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Signed_Uns
             | Iir_Predefined_Ieee_Std_Logic_Arith_Ext =>
@@ -2403,7 +2450,7 @@ package body Synth.Vhdl_Oper is
                      "size must be constant");
                   return No_Valtyp;
                end if;
-               W := Uns32 (Read_Discrete (R));
+               W := Uns32 (Int64'Max (Read_Discrete (R), 0));
                return Create_Value_Net
                  (Synth_Uresize (Ctxt, L, W, Expr),
                   Create_Vec_Type_By_Length (W, Logic_Type));
@@ -2432,7 +2479,7 @@ package body Synth.Vhdl_Oper is
                return No_Valtyp;
             end if;
             return Synth_Resize
-              (Ctxt, L, Uns32 (Read_Discrete (R)), True, Expr);
+              (Ctxt, L, Uns32 (Int64'Max (Read_Discrete (R), 0)), True, Expr);
          when Iir_Predefined_Ieee_Numeric_Std_Resize_Sgn_Nat =>
             if not Is_Static (R.Val) then
                Error_Msg_Synth
@@ -2570,7 +2617,6 @@ package body Synth.Vhdl_Oper is
 
          --  GCOV_EXCL_START (not called)
          when others =>
-            Maybe_Use_Function_Body (Imp);
             Error_Msg_Synth
               (Get_Caller_Instance (Syn_Inst), Expr,
               "unhandled dyn operation: "
@@ -2775,11 +2821,6 @@ package body Synth.Vhdl_Oper is
       Areapools.Release (M, Instance_Pool.all);
 
       return Res;
-   exception
-      when Use_Function_Body =>
-         Free_Instance (Subprg_Inst);
-         Areapools.Release (M, Instance_Pool.all);
-         return Synth_User_Function_Call (Syn_Inst, Expr, Imp);
    end Synth_Predefined_Function_Call;
 
    function Synth_Monadic_Operation (Syn_Inst : Synth_Instance_Acc;
@@ -2816,9 +2857,6 @@ package body Synth.Vhdl_Oper is
          return Synth_Dynamic_Predefined_Call
            (Syn_Inst, Imp, Operand, No_Valtyp, Expr);
       end if;
-   exception
-      when Use_Function_Body =>
-         return Synth_User_Operator (Syn_Inst, Operand_Expr, Null_Node, Expr);
    end Synth_Monadic_Operation;
 
    function Synth_Dyadic_Operation (Syn_Inst : Synth_Instance_Acc;
@@ -2867,9 +2905,6 @@ package body Synth.Vhdl_Oper is
          return Synth_Dynamic_Predefined_Call
            (Syn_Inst, Imp, Left, Right, Expr);
       end if;
-   exception
-      when Use_Function_Body =>
-         return Synth_User_Operator (Syn_Inst, Left_Expr, Right_Expr, Expr);
    end Synth_Dyadic_Operation;
 
    function Synth_Operator_Function_Call
