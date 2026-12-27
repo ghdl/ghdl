@@ -1139,7 +1139,8 @@ package body Netlists.Memories is
    end Copy_Const_Content;
 
    --  Copy DEPTH*DST_WD bits from SRC, starting from SRC_OFF and every SRC_WD
-   --  bits to DST.
+   --  bits to DST.  The bits after the end of SRC are not copied: DST is
+   --  initially 0.
    procedure Copy_Sub_Content (Src : Instance;
                                  Src_Off : Width;
                                  Src_Wd : Width;
@@ -1150,11 +1151,26 @@ package body Netlists.Memories is
    is
       Soff : Uns32;
       Doff : Uns32;
+      Len : Uns32;
    begin
+      --  Number of bits held by SRC.
+      Len := Get_Width (Get_Output (Src, 0));
+      case Get_Id (Src) is
+         when Id_Const_UB32
+           | Id_Const_UL32 =>
+            --  The other bits are 0.
+            Len := Width'Min (Len, 32);
+         when others =>
+            null;
+      end case;
+
       Soff := Src_Off;
       Doff := 0;
       for I in 0 .. Depth - 1 loop
-         Copy_Const_Content (Src, Soff, Dst, Doff, Dst_Wd, Mode);
+         if Soff < Len then
+            Copy_Const_Content
+              (Src, Soff, Dst, Doff, Width'Min (Dst_Wd, Len - Soff), Mode);
+         end if;
          Soff := Soff + Src_Wd;
          Doff := Doff + Dst_Wd;
       end loop;
@@ -1191,6 +1207,15 @@ package body Netlists.Memories is
             Copy_Sub_Content (Cst, Off, Cst_Wd, Res, Wd, Depth, Copy_Mode_Zx);
             return Get_Output (Res, 0);
          when Id_Const_UB32 =>
+            if Mem_Wd > 32
+              and then Get_Param_Uns32 (Cst, 0) /= 0
+            then
+               --  UB32 holds only 32 bits.
+               Res := Build_Const_Bit (Ctxt, Mem_Wd);
+               Copy_Sub_Content (Cst, Off, Cst_Wd, Res, Wd, Depth,
+                                 Copy_Mode_Bit);
+               return Get_Output (Res, 0);
+            end if;
             declare
                N : Net;
             begin
@@ -1204,6 +1229,15 @@ package body Netlists.Memories is
                return N;
             end;
          when Id_Const_UL32 =>
+            if Mem_Wd > 32 then
+               --  UL32 holds only 32 bits.
+               Res := Build_Const_Log (Ctxt, Mem_Wd);
+               Copy_Sub_Content (Cst, Off, Cst_Wd, Res, Wd, Depth,
+                                 Copy_Mode_Val);
+               Copy_Sub_Content (Cst, Off, Cst_Wd, Res, Wd, Depth,
+                                 Copy_Mode_Zx);
+               return Get_Output (Res, 0);
+            end if;
             declare
                N : Net;
             begin
