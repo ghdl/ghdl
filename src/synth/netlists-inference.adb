@@ -1758,4 +1758,63 @@ package body Netlists.Inference is
       end loop;
    end Infere_Pass;
 
+   --  Whether N, a clock edge or a condition on it, only drives clocks (or
+   --  assertions).
+   function Only_Drives_Clocks (N : Net) return Boolean
+   is
+      Inp : Input;
+      Inst : Instance;
+   begin
+      Inp := Get_First_Sink (N);
+      while Inp /= No_Input loop
+         Inst := Get_Input_Parent (Inp);
+         case Get_Id (Inst) is
+            when Dff_Module_Id
+              | Id_Mdff
+              | Id_Midff =>
+               if Get_Input_Idx (Inp) /= 0 then
+                  return False;
+               end if;
+            when Id_Mem_Rd_Sync
+              | Id_Mem_Wr_Sync =>
+               if Get_Input_Idx (Inp) /= 2 then
+                  return False;
+               end if;
+            when Id_Assert
+              | Id_Assume
+              | Id_Cover
+              | Id_Assert_Cover =>
+               null;
+            when Dyadic_Module_Id
+              | Monadic_Module_Id
+              | Compare_Module_Id =>
+               --  A condition: clock and enable, or part of an assertion.
+               if not Only_Drives_Clocks (Get_Output (Inst, 0)) then
+                  return False;
+               end if;
+            when others =>
+               return False;
+         end case;
+         Inp := Get_Next_Sink (Inp);
+      end loop;
+      return True;
+   end Only_Drives_Clocks;
+
+   procedure Check_Clock_Edges (M : Module)
+   is
+      Inst : Instance;
+   begin
+      Inst := Get_First_Instance (M);
+      while Inst /= No_Instance loop
+         if Get_Id (Inst) in Edge_Module_Id
+           and then not Only_Drives_Clocks (Get_Output (Inst, 0))
+         then
+            Error_Msg_Netlist
+              (Get_Location (Inst),
+               "cannot infer a flip-flop for this clock edge");
+         end if;
+         Inst := Get_Next_Instance (Inst);
+      end loop;
+   end Check_Clock_Edges;
+
 end Netlists.Inference;

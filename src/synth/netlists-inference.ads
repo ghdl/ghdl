@@ -38,4 +38,9 @@ package Netlists.Inference is
    function Infere_Tri (Ctxt : Context_Acc; Val : Net) return Net;
 
    procedure Infere_Pass (Ctxt : Context_Acc; M : Module);
+
+   --  Report the clock edges which are still used by something else than a
+   --  flip-flop or a memory port.  To be called once all of them have been
+   --  inferred and the unused gates removed.
+   procedure Check_Clock_Edges (M : Module);
 end Netlists.Inference;

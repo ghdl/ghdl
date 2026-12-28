@@ -123,6 +123,17 @@ package body Synthesis is
          Netlists.Memories.Check_Multiports (M);
       end if;
 
+      --  A clock edge which is not the clock of a flip-flop or of a memory
+      --  would silently give a wrong netlist.  Unused gates must have been
+      --  removed; do not add messages after another error.
+      if not Synth.Flags.Flag_Debug_Noinference
+        and then not Synth.Flags.Flag_Debug_Nocleanup
+        and then not Synth.Flags.Flag_Debug_Nomemory2
+        and then Errorout.Nbr_Errors = 0
+      then
+         Netlists.Inference.Check_Clock_Edges (M);
+      end if;
+
       if not Synth.Flags.Flag_Debug_Noexpand then
          Netlists.Expands.Expand_Gates (Ctxt, M);
          --  Remove unused dyn_expand inputs.
