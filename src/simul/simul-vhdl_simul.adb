@@ -1503,6 +1503,8 @@ package body Simul.Vhdl_Simul is
                   Synth.Vhdl_Stmts.Init_For_Loop_Statement (Inst, Stmt, Val);
                   if Elab.Vhdl_Objtypes.In_Range (Val.Typ.Drange,
                                                   Read_Discrete (Val))
+                    and then
+                    Get_Sequential_Statement_Chain (Stmt) /= Null_Node
                   then
                      Stmt := Get_Sequential_Statement_Chain (Stmt);
                   else
@@ -1512,7 +1514,12 @@ package body Simul.Vhdl_Simul is
                end;
             when Iir_Kind_While_Loop_Statement =>
                if Execute_Condition (Inst, Get_Condition (Stmt)) then
-                  Stmt := Get_Sequential_Statement_Chain (Stmt);
+                  if Get_Sequential_Statement_Chain (Stmt) /= Null_Node then
+                     Stmt := Get_Sequential_Statement_Chain (Stmt);
+                  else
+                     --  Empty body: evaluate the condition again.
+                     null;
+                  end if;
                else
                   Next_Statement (Process, Stmt);
                end if;
@@ -1610,7 +1617,13 @@ package body Simul.Vhdl_Simul is
                   Els := Stmt;
                   loop
                      if Execute_Condition (Inst, Get_Condition (Els)) then
-                        Stmt := Get_Sequential_Statement_Chain (Els);
+                        if Get_Sequential_Statement_Chain (Els) /= Null_Node
+                        then
+                           Stmt := Get_Sequential_Statement_Chain (Els);
+                        else
+                           --  No statements in this branch.
+                           Next_Statement (Process, Stmt);
+                        end if;
                         exit;
                      end if;
 
@@ -1627,12 +1640,19 @@ package body Simul.Vhdl_Simul is
                   Expr : constant Node := Get_Expression (Stmt);
                   Marker : Mark_Type;
                   Sel : Valtyp;
+                  First : Node;
                begin
                   Mark_Expr_Pool (Marker);
                   Sel := Synth_Expression_With_Basetype (Inst, Expr);
-                  Stmt := Synth.Vhdl_Stmts.Execute_Static_Case_Statement
+                  First := Synth.Vhdl_Stmts.Execute_Static_Case_Statement
                     (Inst, Stmt, Sel);
                   Release_Expr_Pool (Marker);
+                  if First /= Null_Node then
+                     Stmt := First;
+                  else
+                     --  No statements in this alternative.
+                     Next_Statement (Process, Stmt);
+                  end if;
                end;
 
             when Iir_Kind_Assertion_Statement =>
