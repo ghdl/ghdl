@@ -3101,7 +3101,10 @@ llvm_jit_init(void)
 #endif
      .create();
   EE->setProcessAllSections(true);
+#ifndef __APPLE__
+  /* The relocations of the line tables cannot be processed on macOS.  */
   EE->RegisterJITEventListener(&JitListener);
+#endif
 
   return EE != NULL;
 }
