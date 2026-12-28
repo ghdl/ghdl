@@ -26,6 +26,7 @@ with Netlists;
 with Vhdl.Errors; use Vhdl.Errors;
 with Vhdl.Chars;
 with Vhdl.Utils; use Vhdl.Utils;
+with Vhdl.Nodes_Meta;
 with Vhdl.Evaluation; use Vhdl.Evaluation;
 with Vhdl.Sem_Expr;
 
@@ -110,16 +111,13 @@ package body Elab.Vhdl_Expr is
    begin
       Item := Get_Declaration_Chain (Parent);
       while Item /= Null_Node loop
-         case Get_Kind (Item) is
-            when Iir_Kinds_Specification
-              | Iir_Kind_Attribute_Implicit_Declaration
-              | Iir_Kinds_Subprogram_Body =>
-               null;
-            when others =>
-               if Get_Identifier (Item) = Id then
-                  return Item;
-               end if;
-         end case;
+         --  Some items of a declarative part have no name, like use clauses
+         --  or specifications.
+         if Vhdl.Nodes_Meta.Has_Identifier (Get_Kind (Item))
+           and then Get_Identifier (Item) = Id
+         then
+            return Item;
+         end if;
          Item := Get_Chain (Item);
       end loop;
       return Null_Node;
