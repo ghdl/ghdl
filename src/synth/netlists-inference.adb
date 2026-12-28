@@ -673,6 +673,13 @@ package body Netlists.Inference is
       return Res;
    end Infere_FF;
 
+   --  Whether N is the value of an inout port.  It is used by the port even
+   --  if nothing else reads it.
+   function Is_Inout_Value (N : Net) return Boolean is
+   begin
+      return Get_Id (Get_Net_Parent (N)) in Id_Inout | Id_Iinout | Id_Ioport;
+   end Is_Inout_Value;
+
    --  Detect false combinational loop.  They can easily appear when variables
    --  are only used in one branch:
    --    process (all)
@@ -748,6 +755,10 @@ package body Netlists.Inference is
 
       Res : Boolean;
    begin
+      if Is_Inout_Value (Prev_Val) then
+         return False;
+      end if;
+
       Inst_Interning.Init (T);
 
       Res := Walk_Nets (Prev_Val);
@@ -906,6 +917,15 @@ package body Netlists.Inference is
                end if;
                Inp := Get_Next_Sink (Inp);
             end loop;
+         end;
+      elsif Get_Id (Get_Net_Parent (Prev_Val)) in Id_Inout | Id_Iinout then
+         --  Input 1 of the gate is the port of the module.
+         declare
+            Port : constant Net :=
+              Get_Input_Net (Get_Net_Parent (Prev_Val), 1);
+         begin
+            Name := Get_Input_Desc (Get_Module (Get_Net_Parent (Port)),
+                                    Get_Output_Idx (Port)).Name;
          end;
       else
          Name := Get_Instance_Name (Get_Net_Parent (Prev_Val));
@@ -1241,11 +1261,14 @@ package body Netlists.Inference is
 
       First_Mux := Get_Net_Parent (Val);
 
-      if Has_One_Connection (Prev_Val) and then not Is_Connected (Val) then
+      if Has_One_Connection (Prev_Val) and then not Is_Connected (Val)
+        and then not Is_Inout_Value (Prev_Val)
+      then
          --  Value is not used, to be removed.  Do not try to infere anything.
          --  Conditions:
          --   * Prev_val must be connected once (to create a loop).
          --   * Val must not be connected (for variables).
+         --   * Not an inout port.
          return Val;
       end if;
 
