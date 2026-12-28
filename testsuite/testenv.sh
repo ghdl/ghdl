@@ -215,6 +215,17 @@ ghdl_is_preelaboration ()
   "$GHDL" --version | grep -q "static elaboration"
 }
 
+# Check if the call stack of an error has files and lines: only with mcode and
+# llvm-jit, not on Windows, and not with llvm-jit on macOS.
+ghdl_has_call_stack_lines ()
+{
+  backends="mcode JIT|LLVM JIT"
+  if [ "$(uname)" = "Darwin" ]; then
+    backends="mcode JIT"
+  fi
+  [ "$OS" != "Windows_NT" ] && "$GHDL" --version | grep -q -E "$backends"
+}
+
 # Run a program
 run ()
 {
