@@ -3101,8 +3101,9 @@ llvm_jit_init(void)
 #endif
      .create();
   EE->setProcessAllSections(true);
-#ifndef __APPLE__
-  /* The relocations of the line tables cannot be processed on macOS.  */
+#if !(defined (__APPLE__) && defined (__aarch64__))
+  /* The relocations of the line tables cannot be processed for arm64 Mach-O
+     objects.  */
   EE->RegisterJITEventListener(&JitListener);
 #endif
 
