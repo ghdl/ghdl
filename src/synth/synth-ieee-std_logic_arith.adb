@@ -460,17 +460,22 @@ package body Synth.Ieee.Std_Logic_Arith is
          --   -2**n + (Rn-1 Rn-2 ... R0).
          --  Compute res := res - 2**n * l.
          Carry := '1';
-         for I in 1 .. Llen loop
-            --  Start at len - (rlen - 1) = llen + 1
-            Vb := Read_Std_Logic (Res, Llen - I + 1);
-            Lb := Not_Table (Read_Std_Logic (L, Llen - I));
-            Write_Std_Logic (Res, Llen - I + 1, Compute_Sum (Carry, Vb, Lb));
+         for I in 1 .. Res_Len - (Rlen - 1) loop
+            --  Start at bit n = rlen - 1.
+            Vb := Read_Std_Logic (Res, Res_Len - (Rlen - 1) - I);
+            if I <= Llen then
+               Lb := Read_Std_Logic (L, Llen - I);
+            elsif L_Sign then
+               --  Sign extend.
+               Lb := Read_Std_Logic (L, 0);
+            else
+               Lb := '0';
+            end if;
+            Lb := Not_Table (Lb);
+            Write_Std_Logic (Res, Res_Len - (Rlen - 1) - I,
+                             Compute_Sum (Carry, Vb, Lb));
             Carry := Compute_Carry (Carry, Vb, Lb);
          end loop;
-         --  The last bit.
-         Vb := Read_Std_Logic (Res, 0);
-         Lb := Not_Table (Read_Std_Logic (L, 0));
-         Write_Std_Logic (Res, 0, Compute_Sum (Carry, Vb, Lb));
       end if;
    end Mul_Vec;
 
