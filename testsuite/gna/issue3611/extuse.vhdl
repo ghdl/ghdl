@@ -12,6 +12,7 @@ end entity;
 architecture a of extuse_leaf is
   --  Items without a name before the declaration which is looked for.
   use work.extuse_pkg.all;
+  default clock is rising_edge (clk);
   attribute mark : boolean;
   signal state : std_logic := '0';
   attribute mark of state : signal is true;
