@@ -1063,6 +1063,19 @@ package body Trans.Chap5 is
               (Assoc, Formal,
                Get_Port_Map_Aspect_Chain (Map), Get_Port_Chain (Header));
 
+            if Get_Kind (Header) = Iir_Kind_Block_Header
+              and then Get_Kind (Formal_Base)
+                = Iir_Kind_Interface_Signal_Declaration
+              and then Get_Mode (Formal_Base)
+                in Iir_Buffer_Mode | Iir_Out_Modes
+            then
+               --  The port may be a source with its default value.  Contrary
+               --  to entities, the drivers of a block are not created
+               --  separately from those of the enclosing architecture, so it
+               --  wouldn't be possible to know that the port has no driver.
+               Collapsed := False;
+            end if;
+
             Set_Map_Env (Formal_Env);
 
             --  Set bounds of unbounded ports.
