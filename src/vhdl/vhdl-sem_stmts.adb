@@ -21,6 +21,7 @@ with Std_Names;
 
 with Vhdl.Errors; use Vhdl.Errors;
 with Vhdl.Sem_Specs; use Vhdl.Sem_Specs;
+with Vhdl.Ieee.Std_Logic_1164;
 with Vhdl.Std_Package; use Vhdl.Std_Package;
 with Vhdl.Sem; use Vhdl.Sem;
 with Vhdl.Sem_Decls; use Vhdl.Sem_Decls;
@@ -47,6 +48,33 @@ package body Vhdl.Sem_Stmts is
    procedure Sem_Simultaneous_Statements (First : Iir);
    procedure Sem_Case_Choices
      (Choice : Iir; Chain : in out Iir; Loc : Location_Type);
+
+   --  Check the type of EXPR if STMT is a matching case statement or a
+   --  matching selected assignment.
+   procedure Check_Matching_Case (Stmt : Iir; Expr : Iir)
+   is
+      Expr_Type : Iir;
+   begin
+      if not Get_Matching_Flag (Stmt) then
+         return;
+      end if;
+      --  LRM08 10.9 Case statement
+      --  In a matching case statement, the expression shall be of type BIT or
+      --  STD_ULOGIC, or a one-dimensional array type whose element type is
+      --  BIT or STD_ULOGIC.
+      Expr_Type := Get_Base_Type (Get_Type (Expr));
+      if Is_One_Dimensional_Array_Type (Expr_Type) then
+         Expr_Type := Get_Base_Type (Get_Element_Subtype (Expr_Type));
+      end if;
+      if Expr_Type /= Bit_Type_Definition
+        and then Expr_Type /= Ieee.Std_Logic_1164.Std_Ulogic_Type
+        and then not Is_Error (Expr_Type)
+      then
+         Error_Msg_Sem
+           (+Expr, "expression of a matching case must be of type bit or"
+              & " std_ulogic, or an array of them");
+      end if;
+   end Check_Matching_Case;
 
    -- Access to the current subprogram or process.
    Current_Subprogram: Iir := Null_Iir;
@@ -890,6 +918,7 @@ package body Vhdl.Sem_Stmts is
       if Expr /= Null_Iir then
          Check_Read (Expr);
          Set_Expression (Stmt, Expr);
+         Check_Matching_Case (Stmt, Expr);
          Sem_Case_Choices (Expr, Chain, Get_Location (Stmt));
       end if;
    end Sem_Selected_Assignment_Expressions;
@@ -1623,6 +1652,7 @@ package body Vhdl.Sem_Stmts is
          Check_Read (Expr);
          Set_Expression (Stmt, Expr);
 
+         Check_Matching_Case (Stmt, Expr);
          Sem_Case_Choices (Expr, Chain, Get_Location (Stmt));
          Set_Case_Statement_Alternative_Chain (Stmt, Chain);
       end if;

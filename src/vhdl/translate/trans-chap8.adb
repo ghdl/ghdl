@@ -2092,7 +2092,7 @@ package body Trans.Chap8 is
    is
       Func_Def : Iir_Predefined_Functions;
    begin
-      if Get_Matching_Flag (Stmt) then
+      if Is_Std_Ulogic_Matching_Case (Stmt) then
          Func_Def := Iir_Predefined_Std_Ulogic_Array_Match_Equality;
       else
          Func_Def := Iir_Predefined_Array_Equality;
@@ -2100,7 +2100,8 @@ package body Trans.Chap8 is
       return Chap7.Find_Predefined_Function (Base_Type, Func_Def);
    end Find_String_Case_Statement_Equality;
 
-   --  Case statement whose expression is an unidim array.
+   --  Case statement whose expression is an unidim array, or matching case
+   --  statement whose expression is a std_ulogic.
    --  Translate into if/elsif statements (linear search).
    procedure Translate_String_Case_Statement_Linear
      (Stmt : Iir; Choices : Iir; Handler : in out Case_Handler'Class)
@@ -2115,6 +2116,47 @@ package body Trans.Chap8 is
       Cond_Var : O_Dnode;
 
       Func : Iir;
+
+      --  For a std_ulogic: the value of the selector.
+      Is_Scalar : constant Boolean :=
+        Get_Kind (Get_Type (Get_Expression (Stmt)))
+        not in Iir_Kinds_Array_Type_Definition;
+      Sel_Var : O_Dnode;
+
+      --  Return the condition: SEL ?= VAL = '1'
+      function Translate_Std_Ulogic_Choice (Val : O_Enode) return O_Enode
+      is
+         Assoc : O_Assoc_List;
+      begin
+         Start_Association (Assoc, Ghdl_Std_Ulogic_Match_Eq);
+         New_Association (Assoc, New_Obj_Value (Sel_Var));
+         New_Association (Assoc, New_Convert_Ov (Val, Ghdl_I32_Type));
+         return New_Compare_Op
+           (ON_Eq,
+            New_Function_Call (Assoc),
+            New_Lit (New_Signed_Literal
+                       (Ghdl_I32_Type,
+                        Vhdl.Ieee.Std_Logic_1164.Std_Logic_1_Pos)),
+            Ghdl_Bool_Type);
+      end Translate_Std_Ulogic_Choice;
+
+      --  Return True iff SEL matches one of the values of range choice CH.
+      function Translate_Std_Ulogic_Range_Choice (Ch : Iir) return O_Enode
+      is
+         L, H : Iir;
+         Res : O_Enode;
+         Cond : O_Enode;
+      begin
+         Get_Low_High_Limit
+           (Get_Range_From_Discrete_Range (Get_Choice_Range (Ch)), L, H);
+         Res := New_Lit (Ghdl_Bool_False_Node);
+         for V in Eval_Pos (L) .. Eval_Pos (H) loop
+            Cond := Translate_Std_Ulogic_Choice
+              (New_Lit (New_Signed_Literal (Ghdl_I32_Type, Integer_64 (V))));
+            Res := New_Dyadic_Op (ON_Or, Res, Cond);
+         end loop;
+         return Res;
+      end Translate_Std_Ulogic_Range_Choice;
 
       procedure Translate_String_Choice (Choice : Iir)
       is
@@ -2136,11 +2178,20 @@ package body Trans.Chap8 is
             case Get_Kind (Ch) is
                when Iir_Kind_Choice_By_Expression =>
                   Ch_Expr := Get_Choice_Expression (Ch);
-                  Cond := Translate_Simple_String_Choice
-                    (Expr_Node,
-                     Chap7.Translate_Expression
-                       (Ch_Expr, Get_Base_Type (Get_Type (Ch_Expr))),
-                     Func);
+                  if Is_Scalar then
+                     Cond := Translate_Std_Ulogic_Choice
+                       (Chap7.Translate_Expression
+                          (Ch_Expr, Get_Base_Type (Get_Type (Ch_Expr))));
+                  else
+                     Cond := Translate_Simple_String_Choice
+                       (Expr_Node,
+                        Chap7.Translate_Expression
+                          (Ch_Expr, Get_Base_Type (Get_Type (Ch_Expr))),
+                        Func);
+                  end if;
+               when Iir_Kind_Choice_By_Range =>
+                  --  Only for a scalar.
+                  Cond := Translate_Std_Ulogic_Range_Choice (Ch);
                when Iir_Kind_Choice_By_Others =>
                   Case_Association_Cb (Stmt_Chain, Handler);
                   return;
@@ -2172,10 +2223,18 @@ package body Trans.Chap8 is
       end Translate_String_Choice;
    begin
       Open_Temp;
-      Translate_String_Case_Statement_Common
-        (Stmt, Choices, Len_Type, Base_Type, Expr_Node, Val_Node);
+      if Is_Scalar then
+         Sel_Var := Create_Temp_Init
+           (Ghdl_I32_Type,
+            New_Convert_Ov
+              (Chap7.Translate_Expression (Get_Expression (Stmt)),
+               Ghdl_I32_Type));
+      else
+         Translate_String_Case_Statement_Common
+           (Stmt, Choices, Len_Type, Base_Type, Expr_Node, Val_Node);
 
-      Func := Find_String_Case_Statement_Equality (Stmt, Base_Type);
+         Func := Find_String_Case_Statement_Equality (Stmt, Base_Type);
+      end if;
 
       Cond_Var := Create_Temp (Std_Boolean_Type_Node);
 
@@ -2279,6 +2338,9 @@ package body Trans.Chap8 is
                end;
             end if;
          end;
+      elsif Is_Std_Ulogic_Matching_Case (Stmt) then
+         --  'L' and 'H' also match '0' and '1'.
+         Translate_String_Case_Statement_Linear (Stmt, Choices, Handler);
       else
          --  Normal case statement: expression is discrete.
          declare
