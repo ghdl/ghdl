@@ -1014,8 +1014,9 @@ package body Trans.Chap7 is
                   Do_Copy, Failure_Label);
             end;
          when Iir_Kind_Record_Type_Definition =>
-            --  Not derived by definition
-            raise Internal_Error;
+            --  Two copies of the same type, one of them through an interface
+            --  package: all the constraints are the same.
+            null;
          when Iir_Kind_Record_Subtype_Definition =>
             declare
                Expr_Els : constant Iir_Flist :=
