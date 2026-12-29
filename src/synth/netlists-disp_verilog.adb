@@ -980,6 +980,55 @@ package body Netlists.Disp_Verilog is
       end if;
    end Disp_Multiclock_Dff;
 
+   --  Return the state register of the PSL directive which created the check
+   --  INST, or No_Instance for another check.  Its condition reads bits of
+   --  the next states, which are the input of a register created by the same
+   --  directive.
+   function Find_Psl_States (Inst : Instance) return Instance
+   is
+      Loc : constant Location_Type := Locations.Get_Location (Inst);
+      N : Net := Get_Input_Net (Inst, 0);
+      Parent : Instance;
+      Sink : Input;
+   begin
+      --  Look through the logic added around the next states.
+      loop
+         Parent := Get_Net_Parent (N);
+         exit when Get_Id (Parent)
+           not in Id_Not | Id_And | Id_Red_Or | Id_Extract;
+         N := Get_Input_Net (Parent, 0);
+         exit when Get_Id (Parent) in Id_Red_Or | Id_Extract;
+      end loop;
+
+      Sink := Get_First_Sink (N);
+      while Sink /= No_Input loop
+         Parent := Get_Input_Parent (Sink);
+         if Get_Id (Parent) in Id_Dff | Id_Idff | Id_Adff | Id_Iadff
+           and then Sink = Get_Input (Parent, 1)
+           and then Locations.Get_Location (Parent) = Loc
+         then
+            return Parent;
+         end if;
+         Sink := Get_Next_Sink (Sink);
+      end loop;
+      return No_Instance;
+   end Find_Psl_States;
+
+   --  Display the always statement of the check INST.  A PSL directive is
+   --  checked at the edge of its clock: before the edge, the inputs may still
+   --  change.
+   procedure Disp_Check_Always (Inst : Instance)
+   is
+      States : constant Instance := Find_Psl_States (Inst);
+   begin
+      if States = No_Instance then
+         Disp_Template ("  \a0always @*" & NL, Inst);
+      else
+         Disp_Template ("  \a0", Inst);
+         Disp_Template ("always @(\ei0)" & NL, States);
+      end if;
+   end Disp_Check_Always;
+
    procedure Disp_Instance_Inline (Inst : Instance)
    is
       Imod : constant Module := Get_Module (Inst);
@@ -1326,26 +1375,26 @@ package body Netlists.Disp_Verilog is
             Disp_Template ("  assign \o0 = \i0 ? \a0\i1 : \n0'bz;" & NL,
                            Inst, (0 => Get_Width (Get_Output (Inst, 0))));
          when Id_Assert =>
+            Disp_Check_Always (Inst);
             Disp_Template
-              ("  \a0always @*" & NL &
-               "    if (!\i0)" & NL &
+              ("    if (!\i0)" & NL &
                "      $fatal(1, ""assertion failure \l0"");" & NL, Inst);
          when Id_Assume =>
+            Disp_Check_Always (Inst);
             Disp_Template
-              ("  \a0always @*" & NL &
-               "    if (!\i0)" & NL &
+              ("    if (!\i0)" & NL &
                "      $warning(""assumption failure \l0"");" & NL, Inst);
          when Id_Cover =>
+            Disp_Check_Always (Inst);
             Disp_Template
-              ("  \a0always @*" & NL &
-               "    if (\i0)" & NL &
+              ("    if (\i0)" & NL &
                "      $info(""cover \l0"");" & NL, Inst);
          when Id_Assert_Cover =>
+            --  The assertion was activated, which is not a failure.
+            Disp_Check_Always (Inst);
             Disp_Template
-              ("  \a0always @*" & NL &
-               "    if (!\i0)" & NL &
-               "      $fatal(1, ""assertion(cover) failure \l0"");" & NL,
-               Inst);
+              ("    if (\i0)" & NL &
+               "      $info(""assertion(cover) \l0"");" & NL, Inst);
          when Id_Resolver =>
             Disp_Template
               ("  assign \o0 = \i0; // resolver" & NL, Inst);
