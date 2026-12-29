@@ -3085,6 +3085,16 @@ package body Synth.Vhdl_Stmts is
                Val := Synth_Expression (Subprg_Inst, Formal);
             end if;
 
+            --  Keep the value static (it may be used as a range bound).
+            W := No_Wire_Id;
+            if Val /= No_Valtyp
+              and then Val.Val.Kind = Value_Wire
+              and then Is_Static_Val (Val.Val)
+            then
+               W := Get_Value_Wire (Val.Val);
+               Val := Create_Value_Memtyp (Get_Value_Memtyp (Val));
+            end if;
+
             if Conv /= Null_Node then
                Val := Synth_Association_Conversion
                  (Caller_Inst, Conv, Val, Targ.Typ);
@@ -3113,12 +3123,12 @@ package body Synth.Vhdl_Stmts is
             Release_Expr_Pool (Marker);
 
             --  Free wire used for out/inout interface variables.
-            if Val /= No_Valtyp then
-               if Val.Val.Kind = Value_Wire then
-                  W := Get_Value_Wire (Val.Val);
-                  Phi_Discard_Wires (W, No_Wire_Id);
-                  Free_Wire (W);
-               end if;
+            if Val /= No_Valtyp and then Val.Val.Kind = Value_Wire then
+               W := Get_Value_Wire (Val.Val);
+            end if;
+            if W /= No_Wire_Id then
+               Phi_Discard_Wires (W, No_Wire_Id);
+               Free_Wire (W);
             end if;
 
             Destroy_Object (D, Assoc);
@@ -4578,16 +4588,7 @@ package body Synth.Vhdl_Stmts is
      (C : in out Seq_Context; Stmt : Node; Stop : out Boolean)
    is
       Is_Dyn : constant Boolean := not Get_Instance_Const (C.Inst);
-      Has_Phi : Boolean;
    begin
-      if Is_Dyn then
-         pragma Assert (not Is_Static_Bit0 (C.W_En));
-         Has_Phi := not Is_Static_Bit1 (C.W_En);
-         if Has_Phi then
-            Push_Phi;
-         end if;
-      end if;
-
       if Flags.Flag_Trace_Statements then
          Elab.Vhdl_Debug.Put_Stmt_Trace (Stmt); -- GCOV_EXCL_LINE
       end if;
@@ -4677,25 +4678,6 @@ package body Synth.Vhdl_Stmts is
          when others => Error_Kind ("synth_sequential_statements", Stmt);
       end case;
       if Is_Dyn then
-         if Has_Phi then
-            declare
-               Ctxt : constant Context_Acc := Get_Build (C.Inst);
-               --  The statement was executed only if W_En.  If it always
-               --  clears W_En, W_En is now constant 0: this must be known,
-               --  or else recursive calls after a return never stop.
-               Stopped : constant Boolean := Is_Static_Bit0 (C.W_En);
-               Phi_T, Phi_F : Phi_Type;
-            begin
-               Pop_Phi (Phi_T);
-               Push_Phi;
-               Pop_Phi (Phi_F);
-               Merge_Phis (Ctxt, Get_Current_Value (Ctxt, C.W_En),
-                           Phi_T, Phi_F, Get_Location (Stmt));
-               if Stopped then
-                  Phi_Assign_Static (C.W_En, Bit0);
-               end if;
-            end;
-         end if;
          --  Not more execution.
          Stop := Is_Static_Bit0 (C.W_En);
       else
@@ -4703,14 +4685,54 @@ package body Synth.Vhdl_Stmts is
       end if;
    end Synth_Sequential_Statement;
 
+   --  Synthesize STMTS, which are executed only if W_En (after a return,
+   --  exit or next statement which depends on a signal).  They are all
+   --  guarded at once, so that a variable assigned a static value remains
+   --  static for the following ones.
+   procedure Synth_Guarded_Statements
+     (C : in out Seq_Context; Stmts : Node)
+   is
+      Ctxt : constant Context_Acc := Get_Build (C.Inst);
+      En : constant Net := Get_Current_Value (Ctxt, C.W_En);
+      Stopped : Boolean;
+      Phi_T, Phi_F : Phi_Type;
+   begin
+      Push_Phi;
+      Phi_Assign_Static (C.W_En, Bit1);
+      if C.W_Ret /= No_Wire_Id then
+         Phi_Assign_Static (C.W_Ret, Bit1);
+      end if;
+
+      Synth_Sequential_Statements (C, Stmts);
+
+      --  If the statements always clear W_En, W_En is now constant 0: this
+      --  must be known, or else recursive calls after a return never stop.
+      Stopped := Is_Static_Bit0 (C.W_En);
+      Pop_Phi (Phi_T);
+      Push_Phi;
+      Pop_Phi (Phi_F);
+      Merge_Phis (Ctxt, En, Phi_T, Phi_F, Get_Location (Stmts));
+      if Stopped then
+         Phi_Assign_Static (C.W_En, Bit0);
+      end if;
+   end Synth_Guarded_Statements;
+
    procedure Synth_Sequential_Statements
      (C : in out Seq_Context; Stmts : Node)
    is
+      Is_Dyn : constant Boolean := not Get_Instance_Const (C.Inst);
       Stmt : Node;
       Stop : Boolean;
    begin
       Stmt := Stmts;
       while Is_Valid (Stmt) loop
+         if Is_Dyn then
+            pragma Assert (not Is_Static_Bit0 (C.W_En));
+            if not Is_Static_Bit1 (C.W_En) then
+               Synth_Guarded_Statements (C, Stmt);
+               exit;
+            end if;
+         end if;
          Synth_Sequential_Statement (C, Stmt, Stop);
          exit when Stop or else Is_Error (C.Inst);
          Stmt := Get_Chain (Stmt);
