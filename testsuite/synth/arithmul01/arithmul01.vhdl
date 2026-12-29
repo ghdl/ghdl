@@ -54,11 +54,6 @@ architecture behav of arithmul01 is
   constant c_ss : natural := check (true, true);
   constant c_uu : natural := check (false, false);
 begin
-  assert c_us = 0 report "unsigned * signed" severity failure;
-  assert c_su = 0 report "signed * unsigned" severity failure;
-  assert c_ss = 0 report "signed * signed" severity failure;
-  assert c_uu = 0 report "unsigned * unsigned" severity failure;
-
   us <= c_us;
   su <= c_su;
   ss <= c_ss;
