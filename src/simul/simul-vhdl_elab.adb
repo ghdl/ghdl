@@ -1365,7 +1365,7 @@ package body Simul.Vhdl_Elab is
             E : Signal_Entry renames Signals_Table.Table (I);
             Is_Out : constant Boolean :=
               Get_Kind (E.Decl) = Iir_Kind_Interface_Signal_Declaration
-              and then Get_Mode (E.Decl) in Iir_Out_Modes;
+              and then Get_Mode (E.Decl) in Iir_Buffer_Mode | Iir_Out_Modes;
             Collapsed_By : Signal_Index_Type;
          begin
             --  Propagate Has_Active flag.
