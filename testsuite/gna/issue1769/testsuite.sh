@@ -25,7 +25,7 @@ if ghdl_has_feature repro ghw; then
       opt=--time-resolution=$res
     fi
     simulate $opt repro --wave=repro-$res.ghw
-    $GHWDUMP -s repro-$res.ghw | grep "^Time is" > repro-$res.txt
+    ghw_dump repro-$res
     grep "^Time is 3000000 fs" repro-$res.txt
     grep "^Time is 8000000 fs" repro-$res.txt
   done
