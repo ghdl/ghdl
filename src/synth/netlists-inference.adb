@@ -1240,11 +1240,11 @@ package body Netlists.Inference is
 
    --  Whether N, through muxes and concatenations, depends on PREV_VAL.  SEEN
    --  contains the instances already walked.
-   function Has_Feedback (N : Net;
-                          Prev_Val : Net;
-                          Seen : in out
-                            Netlists.Internings.Dyn_Instance_Interning.Instance)
-                          return Boolean
+   function Has_Feedback
+     (N : Net;
+      Prev_Val : Net;
+      Seen : in out Netlists.Internings.Dyn_Instance_Interning.Instance)
+     return Boolean
    is
       use Netlists.Internings.Dyn_Instance_Interning;
       Inst : constant Instance := Get_Net_Parent (N);

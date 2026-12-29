@@ -3669,8 +3669,8 @@ package body Trans.Chap7 is
             Aggr);
       end Check_Choice_Direction;
 
-      --  If the choice of ASSOC (whose expression is a vector) is a null range,
-      --  check the direction and the length.
+      --  If the choice of ASSOC (whose expression is a vector) is a null
+      --  range, check the direction and the length.
       procedure Check_Null_Choice (Assoc : Iir)
       is
          Rng : constant Iir :=

@@ -72,7 +72,8 @@ package body Trans.Chap6 is
    is
       Constr : O_Assoc_List;
    begin
-      if Get_Kind (Get_Base_Type (Val_Type)) /= Iir_Kind_Integer_Type_Definition
+      if Get_Kind (Get_Base_Type (Val_Type))
+            /= Iir_Kind_Integer_Type_Definition
         or else Get_Info (Val_Type).Type_Mode /= Type_Mode_I32
         or else Ghdl_Integer_Value_Check_Failed = O_Dnode_Null
       then

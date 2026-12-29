@@ -3191,18 +3191,21 @@ package body Synth.Vhdl_Eval is
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Unsigned_Sgn
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Signed_Sgn =>
             return Conv_Slv
-              (Param1, Uns32 (Int64'Max (Read_Discrete (Param2), 0)), True, +Expr);
+              (Param1, Uns32 (Int64'Max (Read_Discrete (Param2), 0)),
+               True, +Expr);
          when Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Vector_Uns
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Unsigned_Uns
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Signed_Uns =>
             return Conv_Slv
-              (Param1, Uns32 (Int64'Max (Read_Discrete (Param2), 0)), False, +Expr);
+              (Param1, Uns32 (Int64'Max (Read_Discrete (Param2), 0)),
+               False, +Expr);
 
          when Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Vector_Log
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Unsigned_Log
             | Iir_Predefined_Ieee_Std_Logic_Arith_Conv_Signed_Log =>
             return Conv_Slv (Num_Std.Log_To_Vec1 (Param1),
-                             Uns32 (Int64'Max (Read_Discrete (Param2), 0)), False, +Expr);
+                             Uns32 (Int64'Max (Read_Discrete (Param2), 0)),
+                             False, +Expr);
 
          when Iir_Predefined_Ieee_1164_To_Stdulogic =>
             declare

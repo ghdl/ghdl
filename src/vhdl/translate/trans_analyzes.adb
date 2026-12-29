@@ -302,7 +302,8 @@ package body Trans_Analyzes is
             return Has_Access (Get_Element_Subtype (Base));
          when Iir_Kind_Record_Type_Definition =>
             declare
-               Els : constant Iir_Flist := Get_Elements_Declaration_List (Base);
+               Els : constant Iir_Flist :=
+                 Get_Elements_Declaration_List (Base);
             begin
                for I in Flist_First .. Flist_Last (Els) loop
                   if Has_Access (Get_Type (Get_Nth_Element (Els, I))) then

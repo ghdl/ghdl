@@ -14,10 +14,9 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <gnu.org/licenses>.
 
-with Types; use Types;
 with Filesystem; use Filesystem;
 
-with Ghdllocal; use Ghdllocal;
+with Ghdllocal;
 with Ghdlmain; use Ghdlmain;
 with Version;
 with Default_Paths;

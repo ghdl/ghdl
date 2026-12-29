@@ -715,6 +715,8 @@ package body Elab.Vhdl_Expr is
                      S : String (1 .. Natural (Len));
                      C : Character;
                   begin
+                     --  Avoid an invalid warning on read before write.
+                     S (1) := ' ';
                      for I in S'Range loop
                         C := Read_Char (M + First + Size_Type (I - 1));
                         if I = 1 or else S (1) /= '\' then

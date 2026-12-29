@@ -217,7 +217,6 @@ package body Netlists.Disp_Common is
 
    function Need_Name (Inst : Instance) return Boolean
    is
-      use Netlists.Utils;
       Id : constant Module_Id := Get_Id (Inst);
    begin
       case Id is
@@ -237,7 +236,6 @@ package body Netlists.Disp_Common is
 
    function Need_Edge (Inst : Instance) return Boolean
    is
-      use Netlists.Utils;
       I : Input;
       Parent : Instance;
    begin
@@ -269,7 +267,6 @@ package body Netlists.Disp_Common is
 
    function Direct_Conn_Input (I : Input) return Boolean
    is
-      use Netlists.Utils;
       Drv : constant Net := Get_Driver (I);
       D_Inst : Instance;
    begin

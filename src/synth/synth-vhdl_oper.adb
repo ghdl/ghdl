@@ -2608,6 +2608,7 @@ package body Synth.Vhdl_Oper is
          when Iir_Predefined_Ieee_Numeric_Std_Match_Log =>
             --  std_match of two bits: '-' matches any value.
             declare
+               use Synth.Ieee.Std_Logic_1164;
                Cst, Oper : Valtyp;
                Res : Net;
             begin
@@ -2620,7 +2621,7 @@ package body Synth.Vhdl_Oper is
                end if;
                if Is_Static (Cst.Val) then
                   Strip_Const (Cst);
-                  case Synth.Ieee.Std_Logic_1164.Std_Ulogic'Val (Read_Discrete (Cst)) is
+                  case Std_Ulogic'Val (Read_Discrete (Cst)) is
                      when '1' | 'H' =>
                         Res := Get_Net (Ctxt, Oper);
                      when '0' | 'L' =>

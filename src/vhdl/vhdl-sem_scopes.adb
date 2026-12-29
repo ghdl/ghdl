@@ -915,8 +915,9 @@ package body Vhdl.Sem_Scopes is
             --  other if and only if both declarations have the same
             --  designator; and they denote different named entities, [...]
             if Flags.Vhdl_Std >= Vhdl_08
-              and then (Flag_Relaxed_Rules
-                          or else Get_Parent (Decl) = Get_Parent (Current_Decl))
+              and then
+                 (Flag_Relaxed_Rules
+                  or else Get_Parent (Decl) = Get_Parent (Current_Decl))
             then
                if Strip_Non_Object_Alias (Decl)
                  = Strip_Non_Object_Alias (Current_Decl)

@@ -17,7 +17,6 @@
 --  along with this program.  If not, see <gnu.org/licenses>.
 
 with Name_Table;
-with Hash; use Hash;
 with Dyn_Maps;
 with Std_Names;
 

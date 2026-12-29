@@ -202,10 +202,8 @@ package body Synth.Vhdl_Environment is
    --  Return True if all the scalar subelements within the bits OFF to
    --  OFF + WD - 1 of an object of type ATYPE are resolved.
    function Is_Part_Resolved
-     (Atype : Vhdl.Nodes.Node; Typ : Type_Acc; Off : Width; Wd : Width)
-     return Boolean
-   is
-      use Vhdl.Nodes;
+     (Atype : Node; Typ : Type_Acc; Off : Width; Wd : Width)
+     return Boolean is
    begin
       if Get_Resolved_Flag (Atype) then
          --  All the subelements are resolved.
