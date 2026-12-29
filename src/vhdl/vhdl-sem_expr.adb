@@ -996,8 +996,13 @@ package body Vhdl.Sem_Expr is
                   --  Predefined functions such as Now, Endfile are not static.
                   Staticness := None;
                when Iir_Predefined_Explicit =>
+                  --  The functions of these packages which are not
+                  --  recognized cannot be evaluated by the analyzer: keep
+                  --  them globally static.
                   if Vhdl_Std >= Vhdl_08
                     and then Is_Ieee_Operation (Imp)
+                    and then
+                    Get_Implicit_Definition (Imp) /= Iir_Predefined_None
                   then
                      null;
                   elsif Get_Pure_Flag (Imp) then
