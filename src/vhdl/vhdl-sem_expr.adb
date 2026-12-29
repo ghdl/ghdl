@@ -4599,9 +4599,13 @@ package body Vhdl.Sem_Expr is
                Rng : Iir;
             begin
                if St /= Null_Iir then
-                  Rng := Get_Range_Constraint (St);
-                  Free_Iir (Get_Right_Limit_Expr (Rng));
-                  Free_Iir (Rng);
+                  --  The range is not owned if it is referenced, like
+                  --  X'range.
+                  if not Get_Is_Ref (St) then
+                     Rng := Get_Range_Constraint (St);
+                     Free_Iir (Get_Right_Limit_Expr (Rng));
+                     Free_Iir (Rng);
+                  end if;
                   Free_Iir (St);
                end if;
             end;
