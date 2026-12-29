@@ -95,7 +95,9 @@ package body Synthesis is
       return Base;
    end Synth_Design;
 
-   procedure Instance_Passes (Ctxt : Context_Acc; M : Module) is
+   procedure Instance_Passes (Ctxt : Context_Acc; M : Module)
+   is
+      Changed : Boolean;
    begin
       if not Synth.Flags.Flag_Debug_Nonull then
          Netlists.Cleanup.Replace_Null_Inputs (Ctxt, M);
@@ -106,6 +108,16 @@ package body Synthesis is
       --  the one created for 'rising_egde (clk) and not rst'.
       if not Synth.Flags.Flag_Debug_Nocleanup then
          Netlists.Cleanup.Mark_And_Sweep (M);
+      end if;
+
+      if not Synth.Flags.Flag_Debug_Nomemory1
+        and then not Synth.Flags.Flag_Debug_Noinference
+      then
+         Netlists.Memories.Split_Memory_Arrays (Ctxt, M, Changed);
+         if Changed then
+            --  Remove the previous signals.
+            Netlists.Cleanup.Mark_And_Sweep (M);
+         end if;
       end if;
 
       if not Synth.Flags.Flag_Debug_Noinference then

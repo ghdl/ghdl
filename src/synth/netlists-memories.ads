@@ -33,6 +33,13 @@ package Netlists.Memories is
    --  Try to convert dyn_insert/dyn_extract to memory ports.
    procedure Extract_Memories (Ctxt : Context_Acc; M : Module);
 
+   --  Split the signals which are arrays of memories, when each memory is
+   --  accessed separately.
+   --  To be called before the inference.  CHANGED is set if a signal was split
+   --  (and in that case unused gates have to be removed).
+   procedure Split_Memory_Arrays
+     (Ctxt : Context_Acc; M : Module; Changed : out Boolean);
+
    --  Count the number of memidx in a memory address.
    function Count_Memidx (Addr : Net) return Natural;
 
