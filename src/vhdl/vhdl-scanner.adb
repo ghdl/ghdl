@@ -1643,6 +1643,24 @@ package body Vhdl.Scanner is
                Scan_Comment_Pragma;
                return False;
             end if;
+         when Name_Rtl_Synthesis =>
+            --  IEEE 1076.6-2004 7.2.2 Metacomments
+            --  -- RTL_SYNTHESIS OFF
+            --  -- RTL_SYNTHESIS ON
+            if Flag_Pragma_Comment then
+               Scan_Comment_Identifier (Id);
+               case Id is
+                  when Name_On =>
+                     Scan_Translate_On;
+                  when Name_Off =>
+                     Scan_Translate_Off;
+                  when others =>
+                     Warning_Msg_Scan
+                       (Warnid_Pragma,
+                        "'rtl_synthesis' must be followed by 'on' or 'off'");
+               end case;
+               return False;
+            end if;
          when others =>
             null;
       end case;

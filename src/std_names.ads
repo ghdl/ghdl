@@ -1022,7 +1022,8 @@ package Std_Names is
    Name_Off :            constant Name_Id := Name_First_Comment + 9;
    Name_Full_Case :      constant Name_Id := Name_First_Comment + 10;
    Name_Parallel_Case :  constant Name_Id := Name_First_Comment + 11;
-   Name_Last_Comment :   constant Name_Id := Name_Parallel_Case;
+   Name_Rtl_Synthesis :  constant Name_Id := Name_First_Comment + 12;
+   Name_Last_Comment :   constant Name_Id := Name_Rtl_Synthesis;
 
    --  PSL words.
    Name_First_PSL :          constant Name_Id := Name_Last_Comment + 1;
