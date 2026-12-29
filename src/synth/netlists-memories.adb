@@ -1376,6 +1376,62 @@ package body Netlists.Memories is
       end if;
    end Remove_Reverse_Sub;
 
+   --  Return True if the address net N is used only by marked ports, maybe
+   --  through addidx gates.
+   function Is_Used_By_Marked_Ports (N : Net) return Boolean
+   is
+      Inp  : Input;
+      Inst : Instance;
+   begin
+      Inp := Get_First_Sink (N);
+      while Inp /= No_Input loop
+         Inst := Get_Input_Parent (Inp);
+         if Get_Id (Inst) = Id_Addidx then
+            if not Is_Used_By_Marked_Ports (Get_Output (Inst, 0)) then
+               return False;
+            end if;
+         elsif not Get_Mark_Flag (Inst) then
+            return False;
+         end if;
+         Inp := Get_Next_Sink (Inp);
+      end loop;
+      return True;
+   end Is_Used_By_Marked_Ports;
+
+   --  Return True if the addresses of PORTS are not used by another gate (like
+   --  the write for an inout parameter, when the read is a ROM).
+   function Are_Addresses_Private (Ports : Instance_Array) return Boolean
+   is
+      Res  : Boolean;
+      Addr : Instance;
+      Inp  : Input;
+   begin
+      for I in Ports'Range loop
+         Set_Mark_Flag (Ports (I), True);
+      end loop;
+
+      Res := True;
+      for I in Ports'Range loop
+         if Get_Id (Ports (I)) = Id_Dyn_Extract then
+            Inp := Get_Input (Ports (I), 1);
+         else
+            Inp := Get_Input (Ports (I), 2);
+         end if;
+         Addr := Get_Net_Parent (Get_Driver (Inp));
+         while Get_Id (Addr) = Id_Addidx loop
+            Res := Res and Is_Used_By_Marked_Ports
+              (Get_Output (Get_Input_Instance (Addr, 0), 0));
+            Addr := Get_Input_Instance (Addr, 1);
+         end loop;
+         Res := Res and Is_Used_By_Marked_Ports (Get_Output (Addr, 0));
+      end loop;
+
+      for I in Ports'Range loop
+         Set_Mark_Flag (Ports (I), False);
+      end loop;
+      return Res;
+   end Are_Addresses_Private;
+
    --  Direction TO in address port generates a sub (as vectors are normalized
    --  on the DOWNTO direction).  Simply remap the memory by removing all the
    --  subs.
@@ -1393,11 +1449,13 @@ package body Netlists.Memories is
 
       Ports : Instance_Array_Acc;
       Cell : Cell_Type;
+      Is_Private : Boolean;
    begin
       Ports := new Instance_Array (1 .. Nbr_Ports);
 
       --  1. Gather all ports.
       Gather_Ports (Sig, Ports);
+      Is_Private := Are_Addresses_Private (Ports.all);
 
       --  2. From ports, get the memidx instance.
       for I in Ports'Range loop
@@ -1473,6 +1531,12 @@ package body Netlists.Memories is
               and then (Uns64 (Step) * (Uns64 (Max) + 1)
                         /= Uns64 (Get_Width (Get_Output (Sig, 0))))
             then
+               Is_Reverse := False;
+               Cell.Reversed := False;
+            end if;
+
+            --  An address also used outside of the memory must be kept.
+            if not Is_Private then
                Is_Reverse := False;
                Cell.Reversed := False;
             end if;
