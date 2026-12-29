@@ -2038,6 +2038,7 @@ package body Trans.Chap2 is
       Pkg_Info       : constant Ortho_Info_Acc := Get_Info (Spec);
       Info           : constant Ortho_Info_Acc := Get_Info (Inst);
       Constr         : O_Assoc_List;
+      Parent         : Iir;
    begin
       --  Macro-expanded instances are handled like a regular package.
       if Get_Macro_Expand_Flag (Spec) then
@@ -2081,6 +2082,21 @@ package body Trans.Chap2 is
       Chap5.Elab_Generic_Map_Aspect
         (Get_Package_Header (Spec), Inst,
          (Pkg_Info.Package_Body_Scope'Access, Pkg_Info.Package_Body_Scope));
+
+      --  An instance in a subprogram (maybe through packages) is elaborated
+      --  at each call, and its memory is not initialized.
+      Parent := Get_Parent (Inst);
+      while Get_Kind (Parent) in Iir_Kind_Package_Declaration
+        | Iir_Kind_Package_Body
+      loop
+         Parent := Get_Parent (Parent);
+      end loop;
+      if Get_Kind (Parent) in Iir_Kinds_Subprogram_Body
+        and then Pkg_Info.Package_Elab_Var /= Null_Var
+      then
+         New_Assign_Stmt (Get_Var (Pkg_Info.Package_Elab_Var),
+                          New_Lit (Ghdl_Bool_False_Node));
+      end if;
 
       --  Call the elaborator of the generic.  The generic must be
       --  temporary associated with the instance variable.
