@@ -933,6 +933,12 @@ package body Trans.Chap2 is
          Elab_Package_Internal (Decl, Header);
 
          Clear_Scope (Info.Package_Spec_Scope);
+
+         --  Without elaboration code, the body elaboration procedure isn't
+         --  created by the elaborator.
+         if not Flag_Elaboration then
+            Elab_Package_Body (Decl, Null_Iir);
+         end if;
       end if;
 
       Save_Local_Identifier (Info.Package_Local_Id);
