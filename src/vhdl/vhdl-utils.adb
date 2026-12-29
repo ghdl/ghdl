@@ -2436,6 +2436,20 @@ package body Vhdl.Utils is
       end case;
    end Get_Mode_View_From_Name;
 
+   function Is_Std_Ulogic_Matching_Case (Stmt : Iir) return Boolean
+   is
+      Expr_Type : Iir;
+   begin
+      if not Get_Matching_Flag (Stmt) then
+         return False;
+      end if;
+      Expr_Type := Get_Base_Type (Get_Type (Get_Expression (Stmt)));
+      if Get_Kind (Expr_Type) in Iir_Kinds_Array_Type_Definition then
+         Expr_Type := Get_Base_Type (Get_Element_Subtype (Expr_Type));
+      end if;
+      return Expr_Type /= Vhdl.Std_Package.Bit_Type_Definition;
+   end Is_Std_Ulogic_Matching_Case;
+
    function Get_Source_Identifier (Decl : Iir) return Name_Id
    is
       use Files_Map;

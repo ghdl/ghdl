@@ -215,14 +215,22 @@ package body Synth.Vhdl_Oper is
       Nv : Net;
       Nm : Net;
       Res : Net;
+      Len : Iir_Index32;
    begin
+      if Cst.Typ.Kind = Type_Logic then
+         --  A scalar.
+         Len := 1;
+      else
+         Len := Vec_Length (Cst.Typ);
+      end if;
+
       --  Flatten 0/1 DC.
       Mask := new Uns32_Arr'(0 .. Nwords - 1 => 0);
       Vals := new Uns32_Arr'(0 .. Nwords - 1 => 0);
 
       Boff := 0;
       Woff := 0;
-      for I in reverse 1 .. Vec_Length (Cst.Typ) loop
+      for I in reverse 1 .. Len loop
          case Read_U8 (Cst.Val.Mem + Size_Type (I - 1)) is
             when Std_Logic_0_Pos
               |  Std_Logic_L_Pos =>

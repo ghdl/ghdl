@@ -1709,7 +1709,7 @@ package body Synth.Vhdl_Stmts is
       Ctxt : constant Context_Acc := Get_Build (C.Inst);
 
       Choices : constant Node := Get_Case_Statement_Alternative_Chain (Stmt);
-      Matching : constant Boolean := Get_Matching_Flag (Stmt);
+      Matching : constant Boolean := Is_Std_Ulogic_Matching_Case (Stmt);
 
       Case_Info : Choice_Info_Type;
 
@@ -1961,8 +1961,24 @@ package body Synth.Vhdl_Stmts is
    end Execute_Static_Choices_Array;
 
    function Execute_Static_Choices_Scalar
-     (Inst : Synth_Instance_Acc; Choices : Node; Sel : Int64) return Node
+     (Inst : Synth_Instance_Acc;
+      Choices : Node;
+      Sel : Int64;
+      Matching : Boolean) return Node
    is
+      use Synth.Ieee.Std_Logic_1164;
+
+      --  Return True iff SEL is the value V of a choice (or matches it).
+      function Is_Choice (V : Int64) return Boolean is
+      begin
+         if Matching then
+            return Match_Eq_Table (Std_Ulogic'Val (V), Std_Ulogic'Val (Sel))
+              = '1';
+         else
+            return V = Sel;
+         end if;
+      end Is_Choice;
+
       Choice : Node;
       Res : Node;
       Sel_Expr : Node;
@@ -1979,7 +1995,7 @@ package body Synth.Vhdl_Stmts is
          case Get_Kind (Choice) is
             when Iir_Kind_Choice_By_Expression =>
                Sel_Expr := Get_Choice_Expression (Choice);
-               if Vhdl.Evaluation.Eval_Pos (Sel_Expr) = Sel then
+               if Is_Choice (Vhdl.Evaluation.Eval_Pos (Sel_Expr)) then
                   return Res;
                end if;
             when Iir_Kind_Choice_By_Others =>
@@ -1989,7 +2005,15 @@ package body Synth.Vhdl_Stmts is
                   Bnd : Discrete_Range_Type;
                begin
                   Synth_Discrete_Range (Inst, Get_Choice_Range (Choice), Bnd);
-                  if In_Range (Bnd, Sel) then
+                  if Matching then
+                     for V in 0 .. Std_Ulogic'Pos (Std_Ulogic'Last) loop
+                        if In_Range (Bnd, Int64 (V))
+                          and then Is_Choice (Int64 (V))
+                        then
+                           return Res;
+                        end if;
+                     end loop;
+                  elsif In_Range (Bnd, Sel) then
                      return Res;
                   end if;
                end;
@@ -2008,9 +2032,8 @@ package body Synth.Vhdl_Stmts is
          when Type_Bit
            | Type_Logic
            | Type_Discrete =>
-            pragma Assert (not Matching);
-            return Execute_Static_Choices_Scalar (Inst, Choices,
-                                                  Read_Discrete (Sel));
+            return Execute_Static_Choices_Scalar
+              (Inst, Choices, Read_Discrete (Sel), Matching);
          when Type_Vector
            | Type_Array =>
             return Execute_Static_Choices_Array (Inst, Choices, Sel, Matching);
@@ -2022,7 +2045,7 @@ package body Synth.Vhdl_Stmts is
      (Inst : Synth_Instance_Acc; Stmt : Node; Sel : Valtyp) return Node
    is
       Choices : constant Node := Get_Case_Statement_Alternative_Chain (Stmt);
-      Matching : constant Boolean := Get_Matching_Flag (Stmt);
+      Matching : constant Boolean := Is_Std_Ulogic_Matching_Case (Stmt);
       Choice : Node;
    begin
       Choice := Execute_Static_Choices (Inst, Choices, Sel, Matching);
@@ -2088,7 +2111,7 @@ package body Synth.Vhdl_Stmts is
       Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
       Kind : constant Iir_Kind := Get_Kind (Stmt);
       Expr : constant Node := Get_Expression (Stmt);
-      Matching : constant Boolean := Get_Matching_Flag (Stmt);
+      Matching : constant Boolean := Is_Std_Ulogic_Matching_Case (Stmt);
 
       Marker : Mark_Type;
 
@@ -2123,7 +2146,7 @@ package body Synth.Vhdl_Stmts is
             Choice : Node;
          begin
             Choice := Execute_Static_Choices
-              (Syn_Inst, Choices, Sel, Get_Matching_Flag (Stmt));
+              (Syn_Inst, Choices, Sel, Matching);
             Asgn := Synth_Selected_Assignment_Choice
               (Syn_Inst, Kind, Choice, Targ);
          end;

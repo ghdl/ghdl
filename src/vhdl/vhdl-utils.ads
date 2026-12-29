@@ -525,6 +525,11 @@ package Vhdl.Utils is
    procedure Get_Mode_View_From_Name
      (Name : Iir; View : out Iir; Reversed : out Boolean);
 
+   --  Return True iff STMT (a case statement or a selected assignment) is a
+   --  matching one and its expression has std_ulogic values.  For type bit,
+   --  there is no difference with an ordinary statement.
+   function Is_Std_Ulogic_Matching_Case (Stmt : Iir) return Boolean;
+
    --  Like Get_Identifier but return a Name_Id for the same casing as it
    --  appears in the source file.
    --  Not useful for analysis as VHDL is case insensitive, but could be
