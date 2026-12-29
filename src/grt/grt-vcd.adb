@@ -71,6 +71,9 @@ package body Grt.Vcd is
    --  Last simulation time written to VCD.  Used to output final timestamp.
    Last_Time_Written : Std_Time := 0;
 
+   --  Time of the last simulation cycle.
+   Last_Cycle_Time : Std_Time := 0;
+
    procedure My_Vcd_Put (Str : String)
    is
       R : size_t;
@@ -992,13 +995,13 @@ package body Grt.Vcd is
       return False;
    end Verilog_Wire_Event;
 
-   procedure Vcd_Put_Time
+   procedure Vcd_Put_Time (T : Std_Time)
    is
       Str : String (1 .. 21);
       First : Natural;
    begin
       Vcd_Putc ('#');
-      To_Strings.To_String (Str, First, Ghdl_I64 (Current_Time));
+      To_Strings.To_String (Str, First, Ghdl_I64 (T));
       Vcd_Put (Str (First .. Str'Last));
       Vcd_Newline;
    end Vcd_Put_Time;
@@ -1059,9 +1062,13 @@ package body Grt.Vcd is
    is
       Time_Displayed : Boolean := False;
    begin
+      if Current_Time /= Std_Time'Last then
+         Last_Cycle_Time := Current_Time;
+      end if;
+
       if Current_Time = 0 then
          --  Disp all values.
-         Vcd_Put_Time;
+         Vcd_Put_Time (Current_Time);
          Last_Time_Written := Current_Time;
          for I in Vcd_Table.First .. Vcd_Table.Last loop
             Vcd_Put_Var (I);
@@ -1072,7 +1079,7 @@ package body Grt.Vcd is
          for I in Vcd_Table.First .. Vcd_Table.Last loop
             if Verilog_Wire_Changed (Vcd_Table.Table (I), Current_Time) then
                if not Time_Displayed then
-                  Vcd_Put_Time;
+                  Vcd_Put_Time (Current_Time);
                   Last_Time_Written := Current_Time;
                   Time_Displayed := True;
                end if;
@@ -1087,12 +1094,14 @@ package body Grt.Vcd is
    begin
       if Vcd_Close /= null then
          --  Output final timestamp to mark end of simulation, but only if
-         --  it differs from the last written time and is not Std_Time'Last
-         --  (which indicates simulation ended due to no more events).
-         if Current_Time /= Last_Time_Written
-           and then Current_Time /= Std_Time'Last
-         then
-            Vcd_Put_Time;
+         --  it differs from the last written time.
+         --  The current time is Std_Time'Last if the simulation ended due to
+         --  no more events; in that case use the time of the last cycle.
+         if Current_Time /= Std_Time'Last then
+            Last_Cycle_Time := Current_Time;
+         end if;
+         if Last_Cycle_Time /= Last_Time_Written then
+            Vcd_Put_Time (Last_Cycle_Time);
          end if;
          Vcd_Close.all;
       end if;

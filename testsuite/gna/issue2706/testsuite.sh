@@ -19,6 +19,12 @@ if ghdl_has_feature tb1 vcd; then
   # VCD only records non-delta cycles)
   grep "#30000000" tb3.vcd
 
+  # No event during the last cycle.
+  analyze tb4.vhdl
+  elab_simulate tb4 --vcd=tb4.vcd
+  grep "#8000000" tb4.vcd
+  rm -f tb4.vcd
+
   clean
 fi
 
