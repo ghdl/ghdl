@@ -591,15 +591,20 @@ package body Vhdl.Evaluation is
       end if;
    end Free_Eval_Static_Expr;
 
-   --  Free the result RES of Eval_String_Literal called with ORIG, if created.
-   procedure Free_Eval_String_Literal (Res : Iir; Orig : Iir)
+   procedure Free_Simple_Aggregate (Aggr : Iir)
    is
       L : Iir_Flist;
    begin
+      L := Get_Simple_Aggregate_List (Aggr);
+      Destroy_Iir_Flist (L);
+      Free_Iir (Aggr);
+   end Free_Simple_Aggregate;
+
+   --  Free the result RES of Eval_String_Literal called with ORIG, if created.
+   procedure Free_Eval_String_Literal (Res : Iir; Orig : Iir) is
+   begin
       if Res /= Orig then
-         L := Get_Simple_Aggregate_List (Res);
-         Destroy_Iir_Flist (L);
-         Free_Iir (Res);
+         Free_Simple_Aggregate (Res);
       end if;
    end Free_Eval_String_Literal;
 
@@ -3756,6 +3761,22 @@ package body Vhdl.Evaluation is
       end case;
    end Eval_Indexed_Name;
 
+   function Eval_Slice_Simple_Aggregate
+     (Saggr : Iir; Len : Uns64; Pos : Iir_Index32; Orig : Iir) return Iir
+   is
+      Plist : constant Iir_Flist := Get_Simple_Aggregate_List (Saggr);
+      Rlist : Iir_Flist;
+      El : Iir;
+   begin
+      Rlist := Create_Iir_Flist (Natural (Len));
+
+      for I in 0 .. Natural (Len - 1) loop
+         El := Get_Nth_Element (Plist, Natural (Pos) + I);
+         Set_Nth_Element (Rlist, Natural (I), El);
+      end loop;
+      return Build_Simple_Aggregate (Rlist, Orig, Get_Type (Orig));
+   end Eval_Slice_Simple_Aggregate;
+
    function Eval_Slice_Name (Expr : Iir) return Iir
    is
       --  The suffix can be a subtype indication.
@@ -3795,19 +3816,16 @@ package body Vhdl.Evaluation is
                  Nat32 (Len), Expr);
             end;
          when Iir_Kind_Simple_Aggregate =>
+            return Eval_Slice_Simple_Aggregate (Prefix, Len, Pos, Expr);
+         when Iir_Kind_Aggregate =>
             declare
-               Plist : constant Iir_Flist :=
-                 Get_Simple_Aggregate_List (Prefix);
-               Rlist : Iir_Flist;
-               El : Iir;
+               Aggr : Iir;
+               Res : Iir;
             begin
-               Rlist := Create_Iir_Flist (Natural (Len));
-
-               for I in 0 .. Natural (Len - 1) loop
-                  El := Get_Nth_Element (Plist, Natural (Pos) + I);
-                  Set_Nth_Element (Rlist, Natural (I), El);
-               end loop;
-               return Build_Simple_Aggregate (Rlist, Expr, Get_Type (Expr));
+               Aggr := Array_Aggregate_To_Simple_Aggregate (Prefix);
+               Res := Eval_Slice_Simple_Aggregate (Aggr, Len, Pos, Expr);
+               Free_Simple_Aggregate (Aggr);
+               return Res;
             end;
          when Iir_Kind_Overflow_Literal =>
             return Build_Overflow (Expr, Get_Type (Expr));
