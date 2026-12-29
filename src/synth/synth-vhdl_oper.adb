@@ -55,8 +55,9 @@ package body Synth.Vhdl_Oper is
    begin
       if Is_Static (Val.Val) and then Val.Typ.Kind = Type_Discrete then
          if Val.Typ.Drange.Is_Signed and then Read_Discrete (Val) < 0 then
-            --  TODO.
-            raise Internal_Error;
+            --  Possible with the synopsys packages, which use the two's
+            --  complement of a negative value.
+            Res := Build2_Const_Int (Ctxt, Read_Discrete (Val), W);
          else
             Res := Build2_Const_Uns
               (Ctxt, To_Uns64 (Read_Discrete (Val)), W);
