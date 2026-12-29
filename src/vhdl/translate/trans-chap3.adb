@@ -2862,6 +2862,10 @@ package body Trans.Chap3 is
    function Record_Bounds_To_Element_Bounds (B : Mnode; El : Iir)
                                             return Mnode is
    begin
+      if Get_Info (El).Field_Bound = O_Fnode_Null then
+         --  The bounds of a bounded element are not in the record bounds.
+         return Get_Composite_Type_Bounds (Get_Type (El));
+      end if;
       return Layout_To_Bounds (Record_Layout_To_Element_Layout (B, El));
    end Record_Bounds_To_Element_Bounds;
 
