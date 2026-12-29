@@ -882,6 +882,7 @@ package body Std_Names is
       Def ("off",                   Name_Off);
       Def ("full_case",             Name_Full_Case);
       Def ("parallel_case",         Name_Parallel_Case);
+      Def ("rtl_synthesis",         Name_Rtl_Synthesis);
 
       --  PSL keywords
       Def ("a",                  Name_A);
