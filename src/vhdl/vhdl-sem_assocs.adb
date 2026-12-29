@@ -20,6 +20,8 @@ with Flags; use Flags;
 with Types; use Types;
 with Vhdl.Utils; use Vhdl.Utils;
 with Vhdl.Parse;
+with Libraries;
+with Vhdl.Sem_Lib;
 with Std_Names;
 with Vhdl.Sem_Names; use Vhdl.Sem_Names;
 with Vhdl.Sem_Types;
@@ -1751,6 +1753,63 @@ package body Vhdl.Sem_Assocs is
       Match := Fully_Compatible;
    end Sem_Association_Open;
 
+   --  Return True iff the declarations of CHAIN do not create a state, so
+   --  that two instances of the enclosing package are equivalent.
+   function Is_Stateless (Chain : Iir) return Boolean
+   is
+      Decl : Iir;
+   begin
+      Decl := Chain;
+      while Decl /= Null_Iir loop
+         case Get_Kind (Decl) is
+            when Iir_Kind_Signal_Declaration
+              | Iir_Kind_Variable_Declaration
+              | Iir_Kind_File_Declaration
+              | Iir_Kind_Package_Declaration
+              | Iir_Kind_Package_Instantiation_Declaration =>
+               return False;
+            when others =>
+               null;
+         end case;
+         Decl := Get_Chain (Decl);
+      end loop;
+      return True;
+   end Is_Stateless;
+
+   --  Return True iff a new instance of PKG with the same generic values is
+   --  equivalent to any other one: only constant generics and no state.
+   function Can_Copy_Package (Pkg : Iir) return Boolean
+   is
+      Unit : constant Iir := Get_Parent (Pkg);
+      Bod : Iir;
+      Inter : Iir;
+   begin
+      Inter := Get_Generic_Chain (Get_Package_Header (Pkg));
+      while Inter /= Null_Iir loop
+         if Get_Kind (Inter) /= Iir_Kind_Interface_Constant_Declaration then
+            return False;
+         end if;
+         Inter := Get_Chain (Inter);
+      end loop;
+
+      Bod := Get_Package_Body (Pkg);
+      if Bod = Null_Iir and then Get_Kind (Unit) = Iir_Kind_Design_Unit then
+         --  The body may not yet be loaded.
+         Bod := Libraries.Find_Secondary_Unit (Unit, Null_Identifier);
+         if Bod /= Null_Iir then
+            Bod := Sem_Lib.Load_Secondary_Unit
+              (Unit, Null_Identifier, Pkg);
+            if Bod /= Null_Iir then
+               Bod := Get_Library_Unit (Bod);
+            end if;
+         end if;
+      end if;
+
+      return Is_Stateless (Get_Declaration_Chain (Pkg))
+        and then (Bod = Null_Iir
+                    or else Is_Stateless (Get_Declaration_Chain (Bod)));
+   end Can_Copy_Package;
+
    procedure Sem_Association_Package_Type_Not_Finish
      (Assoc : Iir;
       Inter : Iir;
@@ -1845,19 +1904,19 @@ package body Vhdl.Sem_Assocs is
       --     then the instantiated package denotes by the actual may be any
       --     instance of the uninstantiated package named in the formal
       --     generic package declaration.
-      if Get_Generic_Map_Aspect_Chain (Inter) = Null_Iir then
-         null;
-      else
-         --  LRM08 6.5.7.2 Generic map aspects
-         --  a) If the formal generic package declaration includes an
-         --     interface generic map aspect that is not in the form that
-         --     includes the box (<>) symbol, [the actual's generics must
-         --     match the ones computed from that aspect].
-         --  Other cases (i.e. this one) not yet handled: report a clean
-         --  error instead of crashing.
+      --  a) If the formal generic package declaration includes an interface
+      --     generic map aspect that is not in the form that includes the box
+      --     (<>) symbol, the actual's generics must match the ones computed
+      --     from that aspect.
+      --  The formal is then a package instantiated by that aspect, and the
+      --  values of its generics are checked during elaboration.  This is
+      --  possible only if the two instances cannot be distinguished.
+      if Get_Generic_Map_Aspect_Chain (Inter) /= Null_Iir
+        and then not Can_Copy_Package (Package_Inter)
+      then
          Error_Msg_Sem
            (+Assoc, "matching a formal generic package with an explicit "
-              & "generic map aspect is not supported");
+              & "generic map aspect is not supported for %n", +Package_Inter);
          return;
       end if;
 

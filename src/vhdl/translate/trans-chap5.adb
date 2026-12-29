@@ -1147,6 +1147,42 @@ package body Trans.Chap5 is
       Restore_Map_Env (Actual_Env);
    end Elab_Port_Map_Aspect;
 
+   procedure Check_Package_Generics (Formal : Iir;
+                                     Actual : Iir;
+                                     Loc : Iir;
+                                     Formal_Env : Map_Env;
+                                     Actual_Env : Map_Env)
+   is
+      Formal_Gen : Iir;
+      Actual_Gen : Iir;
+      Formal_Node : Mnode;
+      Actual_Node : Mnode;
+      If_Blk : O_If_Block;
+   begin
+      Formal_Gen := Get_Generic_Chain (Formal);
+      Actual_Gen := Get_Generic_Chain (Actual);
+      while Formal_Gen /= Null_Iir loop
+         Open_Temp;
+         Set_Map_Env (Formal_Env);
+         Formal_Node := Chap6.Translate_Name (Formal_Gen, Mode_Value);
+         Stabilize (Formal_Node);
+         Set_Map_Env (Actual_Env);
+         Actual_Node := Chap6.Translate_Name (Actual_Gen, Mode_Value);
+         Stabilize (Actual_Node);
+         Start_If_Stmt
+           (If_Blk,
+            New_Monadic_Op
+              (ON_Not,
+               Chap7.Translate_Equality
+                 (Formal_Node, Actual_Node, Get_Type (Formal_Gen))));
+         Chap6.Gen_Bound_Error (Loc);
+         Finish_If_Stmt (If_Blk);
+         Close_Temp;
+         Formal_Gen := Get_Chain (Formal_Gen);
+         Actual_Gen := Get_Chain (Actual_Gen);
+      end loop;
+   end Check_Package_Generics;
+
    procedure Elab_Generic_Map_Aspect
      (Header : Iir; Map : Iir; Formal_Env : Map_Env)
    is
@@ -1246,7 +1282,16 @@ package body Trans.Chap5 is
                                 Iir_Kind_Interface_Package_Declaration);
                --  Note: there is no object for the formal if the package is
                --  macro-expanded, as the actual is directly referenced.
-               if not Get_Macro_Expand_Flag
+               if Get_Generic_Map_Aspect_Chain (Formal) /= Null_Iir then
+                  --  The formal is instantiated by its generic map aspect:
+                  --  check that the generics of the actual match.
+                  Set_Map_Env (Formal_Env);
+                  Chap2.Elab_Package_Instantiation_Declaration (Formal);
+                  Set_Map_Env (Actual_Env);
+                  Check_Package_Generics
+                    (Formal, Get_Named_Entity (Get_Actual (Assoc)),
+                     Assoc, Formal_Env, Actual_Env);
+               elsif not Get_Macro_Expand_Flag
                  (Get_Uninstantiated_Package_Decl (Formal))
                then
                   declare
