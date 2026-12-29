@@ -2506,7 +2506,9 @@ package body Trans.Rtis is
                | Iir_Kind_Group_Declaration =>
                null;
             when Iir_Kind_Package_Declaration
-              | Iir_Kind_Package_Body =>
+              | Iir_Kind_Package_Body
+              | Iir_Kind_Package_Instantiation_Declaration
+              | Iir_Kind_Package_Instantiation_Body =>
                null;
             when others =>
                Error_Kind ("rti.generate_declaration_chain_depleted", Decl);
