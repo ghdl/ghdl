@@ -3,7 +3,7 @@
 . ../../testenv.sh
 
 export GHDL_STD_FLAGS=--std=08
-for t in nobody01; do
+for t in nobody01 constport01; do
   analyze $t.vhdl
   elab_simulate $t
 done
