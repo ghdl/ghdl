@@ -148,6 +148,9 @@ package Trans.Chap7 is
      (Target : Mnode;
       Val    : O_Enode; Expr : Iir; Target_Type : Iir; Loc : Iir);
 
+   --  Return the result of L = R, for two values of type ETYPE.
+   function Translate_Equality (L, R : Mnode; Etype : Iir) return O_Enode;
+
    --  Find the declaration of the predefined function IMP in type
    --  definition BASE_TYPE.
    function Find_Predefined_Function

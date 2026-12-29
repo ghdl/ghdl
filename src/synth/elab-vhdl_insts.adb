@@ -109,6 +109,41 @@ package body Elab.Vhdl_Insts is
          Get_Subtype_Object (Syn_Inst, Universal_Real_Type_Definition));
    end Elab_Convertible_Declarations;
 
+   --  Check that the generics of the actual package PKG_INST match the ones
+   --  of the formal INTER, which has a generic map aspect.
+   procedure Check_Package_Generics (Sub_Inst : Synth_Instance_Acc;
+                                     Inter : Node;
+                                     Pkg_Inst : Synth_Instance_Acc;
+                                     Assoc : Node)
+   is
+      Formal_Inst : constant Synth_Instance_Acc :=
+        Get_Package_Object (Sub_Inst, Inter);
+      Formal_Gen : Node;
+      Actual_Gen : Node;
+      Formal_Val : Valtyp;
+      Actual_Val : Valtyp;
+   begin
+      Formal_Gen := Get_Generic_Chain (Inter);
+      --  The declarations of the instance, which is not the name of the
+      --  actual if the latter is also a formal package.
+      Actual_Gen := Get_Generic_Chain (Get_Source_Scope (Pkg_Inst));
+      while Formal_Gen /= Null_Node loop
+         Formal_Val := Get_Value (Formal_Inst, Formal_Gen);
+         Actual_Val := Get_Value (Pkg_Inst, Actual_Gen);
+         if Formal_Val /= No_Valtyp
+           and then Actual_Val /= No_Valtyp
+           and then not Is_Equal (Formal_Val, Actual_Val)
+         then
+            Error_Msg_Elab
+              (Sub_Inst, Assoc,
+               "generic %i of the actual package doesn't match", +Formal_Gen);
+            Set_Error (Sub_Inst);
+         end if;
+         Formal_Gen := Get_Chain (Formal_Gen);
+         Actual_Gen := Get_Chain (Actual_Gen);
+      end loop;
+   end Check_Package_Generics;
+
    procedure Elab_Generics_Association (Sub_Inst : Synth_Instance_Acc;
                                         Syn_Inst : Synth_Instance_Acc;
                                         Inter_Chain : Node;
@@ -210,7 +245,13 @@ package body Elab.Vhdl_Insts is
                   else
                      Actual := Strip_Denoting_Name (Get_Actual (Assoc));
                      Pkg_Inst := Get_Package_Object (Sub_Inst, Actual);
-                     Create_Package_Interface (Sub_Inst, Inter, Pkg_Inst);
+                     if Get_Generic_Map_Aspect_Chain (Inter) = Null_Node then
+                        Create_Package_Interface (Sub_Inst, Inter, Pkg_Inst);
+                     else
+                        Elab_Package_Instantiation (Sub_Inst, Inter);
+                        Check_Package_Generics
+                          (Sub_Inst, Inter, Pkg_Inst, Assoc);
+                     end if;
                   end if;
                end;
 
