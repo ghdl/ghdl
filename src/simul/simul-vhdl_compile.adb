@@ -1809,7 +1809,8 @@ package body Simul.Vhdl_Compile is
                end if;
             end;
          when Iir_Kind_Psl_Default_Clock
-            | Iir_Kind_Psl_Declaration =>
+            | Iir_Kind_Psl_Declaration
+            | Iir_Kind_Psl_Restrict_Directive =>
             null;
          when Iir_Kind_Psl_Assert_Directive
             | Iir_Kind_Psl_Assume_Directive
