@@ -1020,6 +1020,42 @@ package body Translation is
       Finish_Subprogram_Decl (Interfaces, Subprg);
    end Create_Numeric_Std_Subprogram;
 
+   --  A run-time routine for a function of an ieee library.  PARAMS are
+   --  'v' for a vector (elements and length) and 's' for a scalar, followed
+   --  by the operation.  RESULT is 'v' for a vector, else 's'.
+   procedure Create_Ieee_Subprogram (Name : String;
+                                     Params : String;
+                                     Result : Character;
+                                     Subprg : out O_Dnode)
+   is
+      Interfaces : O_Inter_List;
+      Param : O_Dnode;
+   begin
+      if Result = 'v' then
+         Start_Procedure_Decl
+           (Interfaces, Get_Identifier ("__ghdl_" & Name),
+            O_Storage_External);
+         New_Interface_Decl
+           (Interfaces, Param, Wki_Res, Ghdl_Str_Len_Ptr_Node);
+      else
+         Start_Function_Decl
+           (Interfaces, Get_Identifier ("__ghdl_" & Name),
+            O_Storage_External, Ghdl_I32_Type);
+      end if;
+      for I in Params'Range loop
+         if Params (I) = 'v' then
+            New_Interface_Decl
+              (Interfaces, Param, Wki_Left, Ghdl_Ptr_Type);
+            New_Interface_Decl
+              (Interfaces, Param, Wki_L_Len, Ghdl_Index_Type);
+         else
+            New_Interface_Decl (Interfaces, Param, Wki_Val, Ghdl_I32_Type);
+         end if;
+      end loop;
+      New_Interface_Decl (Interfaces, Param, Wki_Val, Ghdl_I32_Type);
+      Finish_Subprogram_Decl (Interfaces, Subprg);
+   end Create_Ieee_Subprogram;
+
    --  procedure NAME (res : ghdl_str_len_ptr_node;
    --                  val : VAL_TYPE;
    --                  ARG2_NAME : ARG2_TYPE);
@@ -2201,6 +2237,15 @@ package body Translation is
       Create_Numeric_Std_Subprogram ("rem_uns", Ghdl_Numeric_Std_Rem_Uns);
       Create_Numeric_Std_Subprogram ("rem_sgn", Ghdl_Numeric_Std_Rem_Sgn);
       Create_Numeric_Std_Subprogram ("mod_sgn", Ghdl_Numeric_Std_Mod_Sgn);
+
+      Create_Ieee_Subprogram
+        ("std_logic_vector_logic", "vv", 'v', Ghdl_Std_Logic_Vector_Logic);
+      Create_Ieee_Subprogram
+        ("std_logic_vector_map", "v", 'v', Ghdl_Std_Logic_Vector_Map);
+      Create_Ieee_Subprogram
+        ("std_logic_scalar_logic", "ss", 's', Ghdl_Std_Logic_Scalar_Logic);
+      Create_Ieee_Subprogram
+        ("std_logic_scalar_map", "s", 's', Ghdl_Std_Logic_Scalar_Map);
 
       --  Create To_String subprograms.
       Create_To_String_Subprogram

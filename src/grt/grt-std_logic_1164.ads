@@ -56,7 +56,7 @@ package Grt.Std_Logic_1164 is
 
    And_Table : constant Stdlogic_Table_2d :=
      --UX01ZWLH-
-     ("UU0UUU0UX",  -- U
+     ("UU0UUU0UU",  -- U
       "UX0XXX0XX",  -- X
       "000000000",  -- 0
       "UX01XX01X",  -- 1
@@ -111,7 +111,39 @@ package Grt.Std_Logic_1164 is
                                             R_Len : Ghdl_Index_Type)
                                            return Ghdl_I32;
 
+   --  Logical operators on two vectors, computed as by the bodies of
+   --  ieee.std_logic_1164.  OP is 0: and, 1: nand, 2: or, 3: nor, 4: xor,
+   --  5: xnor.  The result, allocated on the secondary stack, has the length
+   --  of the operands.  RES.STR is null if the lengths differ: the body has to
+   --  be called, for its message.
+   procedure Ghdl_Std_Logic_Vector_Logic (Res : Ghdl_Str_Len_Ptr;
+                                          L : Ghdl_Ptr;
+                                          L_Len : Ghdl_Index_Type;
+                                          R : Ghdl_Ptr;
+                                          R_Len : Ghdl_Index_Type;
+                                          Op : Ghdl_I32);
+
+   --  Apply a function to every element of A.  OP is 0: not.
+   procedure Ghdl_Std_Logic_Vector_Map (Res : Ghdl_Str_Len_Ptr;
+                                        A : Ghdl_Ptr;
+                                        A_Len : Ghdl_Index_Type;
+                                        Op : Ghdl_I32);
+
+   --  Likewise for scalars, returning the position of the result.
+   function Ghdl_Std_Logic_Scalar_Logic (L, R : Ghdl_I32; Op : Ghdl_I32)
+                                        return Ghdl_I32;
+   function Ghdl_Std_Logic_Scalar_Map (A : Ghdl_I32; Op : Ghdl_I32)
+                                      return Ghdl_I32;
+
 private
+   pragma Export (C, Ghdl_Std_Logic_Vector_Logic,
+                  "__ghdl_std_logic_vector_logic");
+   pragma Export (C, Ghdl_Std_Logic_Vector_Map,
+                  "__ghdl_std_logic_vector_map");
+   pragma Export (C, Ghdl_Std_Logic_Scalar_Logic,
+                  "__ghdl_std_logic_scalar_logic");
+   pragma Export (C, Ghdl_Std_Logic_Scalar_Map,
+                  "__ghdl_std_logic_scalar_map");
    pragma Export (C, Ghdl_Std_Ulogic_Match_Eq, "__ghdl_std_ulogic_match_eq");
    pragma Export (C, Ghdl_Std_Ulogic_Match_Ne, "__ghdl_std_ulogic_match_ne");
    pragma Export (C, Ghdl_Std_Ulogic_Match_Lt, "__ghdl_std_ulogic_match_lt");

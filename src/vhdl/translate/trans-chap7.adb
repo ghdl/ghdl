@@ -846,90 +846,175 @@ package body Trans.Chap7 is
         (Res, Get_Return_Type (Imp), Res_Type, Mode_Value, Left);
    end Translate_Operator_Function_Call;
 
-   --  Return the run-time routine which computes the same as the function
-   --  IMP of an ieee library, or O_Dnode_Null if there is none.
-   function Get_Ieee_Runtime_Function (Imp : Iir) return O_Dnode is
+   --  A run-time routine which computes the same as a function of an ieee
+   --  library.  Its parameters are those of the function, preceded by the
+   --  result if it is a vector: a vector is passed as its elements and its
+   --  length, a scalar as an i32.  Then comes OP, unless it is negative.  A
+   --  scalar is returned as an i32.
+   type Ieee_Routine is record
+      Subprg : O_Dnode;
+      Op : Integer;
+      --  The routine may not compute a result: then the body of the function
+      --  is called.
+      May_Need_Body : Boolean;
+      --  Range of a vector result: (length - 1 downto 0), else (1 to length).
+      Is_Downto : Boolean;
+   end record;
+
+   No_Ieee_Routine : constant Ieee_Routine :=
+     (O_Dnode_Null, -1, False, False);
+
+   --  Return the run-time routine for the function IMP.
+   function Get_Ieee_Runtime_Function (Imp : Iir) return Ieee_Routine
+   is
+      --  For numeric_std.
+      function Numeric (Subprg : O_Dnode; May_Need_Body : Boolean := False)
+                       return Ieee_Routine is
+      begin
+         return (Subprg, -1, May_Need_Body, True);
+      end Numeric;
+
+      --  For std_logic_1164.
+      function Logic (Subprg : O_Dnode; Op : Natural;
+                      May_Need_Body : Boolean := False)
+                     return Ieee_Routine is
+      begin
+         return (Subprg, Op, May_Need_Body, False);
+      end Logic;
    begin
       --  Not an interface function (generic).
       if Get_Kind (Imp) /= Iir_Kind_Function_Declaration then
-         return O_Dnode_Null;
+         return No_Ieee_Routine;
       end if;
 
       case Get_Implicit_Definition (Imp) is
          when Iir_Predefined_Ieee_Numeric_Std_Add_Uns_Uns =>
-            return Ghdl_Numeric_Std_Add_Uns;
+            return Numeric (Ghdl_Numeric_Std_Add_Uns);
          when Iir_Predefined_Ieee_Numeric_Std_Add_Sgn_Sgn =>
-            return Ghdl_Numeric_Std_Add_Sgn;
+            return Numeric (Ghdl_Numeric_Std_Add_Sgn);
          when Iir_Predefined_Ieee_Numeric_Std_Sub_Uns_Uns =>
-            return Ghdl_Numeric_Std_Sub_Uns;
+            return Numeric (Ghdl_Numeric_Std_Sub_Uns);
          when Iir_Predefined_Ieee_Numeric_Std_Sub_Sgn_Sgn =>
-            return Ghdl_Numeric_Std_Sub_Sgn;
+            return Numeric (Ghdl_Numeric_Std_Sub_Sgn);
          when Iir_Predefined_Ieee_Numeric_Std_Mul_Uns_Uns =>
-            return Ghdl_Numeric_Std_Mul_Uns;
+            return Numeric (Ghdl_Numeric_Std_Mul_Uns);
          when Iir_Predefined_Ieee_Numeric_Std_Mul_Sgn_Sgn =>
-            return Ghdl_Numeric_Std_Mul_Sgn;
+            return Numeric (Ghdl_Numeric_Std_Mul_Sgn);
+         --  The body is called for a division by zero.
          when Iir_Predefined_Ieee_Numeric_Std_Div_Uns_Uns =>
-            return Ghdl_Numeric_Std_Div_Uns;
+            return Numeric (Ghdl_Numeric_Std_Div_Uns, True);
          when Iir_Predefined_Ieee_Numeric_Std_Div_Sgn_Sgn =>
-            return Ghdl_Numeric_Std_Div_Sgn;
+            return Numeric (Ghdl_Numeric_Std_Div_Sgn, True);
          when Iir_Predefined_Ieee_Numeric_Std_Rem_Uns_Uns
            | Iir_Predefined_Ieee_Numeric_Std_Mod_Uns_Uns =>
-            return Ghdl_Numeric_Std_Rem_Uns;
+            return Numeric (Ghdl_Numeric_Std_Rem_Uns, True);
          when Iir_Predefined_Ieee_Numeric_Std_Rem_Sgn_Sgn =>
-            return Ghdl_Numeric_Std_Rem_Sgn;
+            return Numeric (Ghdl_Numeric_Std_Rem_Sgn, True);
          when Iir_Predefined_Ieee_Numeric_Std_Mod_Sgn_Sgn =>
-            return Ghdl_Numeric_Std_Mod_Sgn;
+            return Numeric (Ghdl_Numeric_Std_Mod_Sgn, True);
+
+         --  The body is called if the lengths differ.
+         when Iir_Predefined_Ieee_1164_Vector_And =>
+            return Logic (Ghdl_Std_Logic_Vector_Logic, 0, True);
+         when Iir_Predefined_Ieee_1164_Vector_Nand =>
+            return Logic (Ghdl_Std_Logic_Vector_Logic, 1, True);
+         when Iir_Predefined_Ieee_1164_Vector_Or =>
+            return Logic (Ghdl_Std_Logic_Vector_Logic, 2, True);
+         when Iir_Predefined_Ieee_1164_Vector_Nor =>
+            return Logic (Ghdl_Std_Logic_Vector_Logic, 3, True);
+         when Iir_Predefined_Ieee_1164_Vector_Xor =>
+            return Logic (Ghdl_Std_Logic_Vector_Logic, 4, True);
+         when Iir_Predefined_Ieee_1164_Vector_Xnor =>
+            return Logic (Ghdl_Std_Logic_Vector_Logic, 5, True);
+         when Iir_Predefined_Ieee_1164_Vector_Not =>
+            return Logic (Ghdl_Std_Logic_Vector_Map, 0);
+         when Iir_Predefined_Ieee_1164_Scalar_And =>
+            return Logic (Ghdl_Std_Logic_Scalar_Logic, 0);
+         when Iir_Predefined_Ieee_1164_Scalar_Nand =>
+            return Logic (Ghdl_Std_Logic_Scalar_Logic, 1);
+         when Iir_Predefined_Ieee_1164_Scalar_Or =>
+            return Logic (Ghdl_Std_Logic_Scalar_Logic, 2);
+         when Iir_Predefined_Ieee_1164_Scalar_Nor =>
+            return Logic (Ghdl_Std_Logic_Scalar_Logic, 3);
+         when Iir_Predefined_Ieee_1164_Scalar_Xor =>
+            return Logic (Ghdl_Std_Logic_Scalar_Logic, 4);
+         when Iir_Predefined_Ieee_1164_Scalar_Xnor =>
+            return Logic (Ghdl_Std_Logic_Scalar_Logic, 5);
+         when Iir_Predefined_Ieee_1164_Scalar_Not =>
+            return Logic (Ghdl_Std_Logic_Scalar_Map, 0);
          when others =>
-            return O_Dnode_Null;
+            return No_Ieee_Routine;
       end case;
    end Get_Ieee_Runtime_Function;
 
-   --  True if the run-time routine for IMP may set no result, when the body
-   --  of IMP has to be called.
-   function May_Need_Body (Imp : Iir) return Boolean is
-   begin
-      case Get_Implicit_Definition (Imp) is
-         when Iir_Predefined_Ieee_Numeric_Std_Div_Uns_Uns
-           | Iir_Predefined_Ieee_Numeric_Std_Div_Sgn_Sgn
-           | Iir_Predefined_Ieee_Numeric_Std_Rem_Uns_Uns
-           | Iir_Predefined_Ieee_Numeric_Std_Rem_Sgn_Sgn
-           | Iir_Predefined_Ieee_Numeric_Std_Mod_Uns_Uns
-           | Iir_Predefined_Ieee_Numeric_Std_Mod_Sgn_Sgn =>
-            --  Division by zero.
-            return True;
-         when others =>
-            return False;
-      end case;
-   end May_Need_Body;
-
-   --  Call SUBPRG instead of the dyadic function IMP.  The routine returns
-   --  the elements of a vector, whose range is (length - 1 downto 0), or
-   --  (0 downto 1) for a null array, as in ieee.numeric_std.
-   function Translate_Ieee_Runtime_Call (Subprg : O_Dnode;
+   --  Call ROUTINE instead of the function IMP, whose parameters are LEFT
+   --  and, if not Null_Iir, RIGHT.  A null vector has the range (0 downto 1)
+   --  in ieee.numeric_std and (1 to 0) in ieee.std_logic_1164.
+   function Translate_Ieee_Runtime_Call (Routine : Ieee_Routine;
                                          Imp : Iir;
                                          Left, Right : Iir;
                                          Res_Type : Iir)
                                         return O_Enode
    is
-      Arg_Type : constant Iir := Get_Base_Type
-        (Get_Type (Get_Interface_Declaration_Chain (Imp)));
+      type Arg_Type is record
+         Expr : Iir;
+         Is_Array : Boolean;
+         Val : Mnode;
+         Scal : O_Dnode;
+      end record;
+      Args : array (1 .. 2) of Arg_Type;
+      Nbr_Args : constant Positive := (if Right = Null_Iir then 1 else 2);
+
       Ret_Type : constant Iir := Get_Base_Type (Get_Return_Type (Imp));
-      Arg_Info : constant Type_Info_Acc := Get_Info (Arg_Type);
-      Res_Info : constant Type_Info_Acc := Get_Info (Ret_Type);
-      L, R, Str_Len, Bnd, Rng, Res : Mnode;
-      Len : O_Dnode;
+      Is_Vector : constant Boolean :=
+        Get_Kind (Ret_Type) = Iir_Kind_Array_Type_Definition;
+      Res_Info : Type_Info_Acc;
+      Str_Len, Bnd, Rng, Res : Mnode;
+      Len, Scal_Res : O_Dnode;
       If_Blk, If_Body : O_If_Block;
       Assoc : O_Assoc_List;
+      Inter : Iir;
 
-      procedure New_Array_Association (Arr : Mnode) is
+      procedure Associate_Args is
       begin
-         New_Association
-           (Assoc, New_Convert_Ov (M2Addr (Chap3.Get_Composite_Base (Arr)),
-                                   Ghdl_Ptr_Type));
-         New_Association
-           (Assoc, M2E (Chap3.Range_To_Length
-                          (Chap3.Get_Array_Range (Arr, Arg_Type, 1))));
-      end New_Array_Association;
+         for I in 1 .. Nbr_Args loop
+            if Args (I).Is_Array then
+               New_Association
+                 (Assoc,
+                  New_Convert_Ov
+                    (M2Addr (Chap3.Get_Composite_Base (Args (I).Val)),
+                     Ghdl_Ptr_Type));
+               New_Association
+                 (Assoc,
+                  M2E (Chap3.Range_To_Length
+                         (Chap3.Get_Array_Range
+                            (Args (I).Val,
+                             Get_Base_Type (Get_Type (Args (I).Expr)), 1))));
+            else
+               New_Association
+                 (Assoc, New_Convert_Ov (New_Obj_Value (Args (I).Scal),
+                                         Ghdl_I32_Type));
+            end if;
+         end loop;
+         if Routine.Op >= 0 then
+            New_Association
+              (Assoc, New_Lit (New_Signed_Literal
+                                 (Ghdl_I32_Type, Integer_64 (Routine.Op))));
+         end if;
+      end Associate_Args;
+
+      procedure Associate_Body_Args is
+         Info : constant Subprg_Info_Acc := Get_Info (Imp);
+      begin
+         Subprgs.Add_Subprg_Instance_Assoc (Assoc, Info.Subprg_Instance);
+         for I in 1 .. Nbr_Args loop
+            if Args (I).Is_Array then
+               New_Association (Assoc, M2E (Args (I).Val));
+            else
+               New_Association (Assoc, New_Obj_Value (Args (I).Scal));
+            end if;
+         end loop;
+      end Associate_Body_Args;
 
       procedure Set_Bounds (Left, Right : O_Enode) is
       begin
@@ -941,31 +1026,68 @@ package body Trans.Chap7 is
       begin
          return New_Lit (New_Signed_Literal (Std_Integer_Otype, V));
       end Int_Lit;
+
+      function Len_Value return O_Enode is
+      begin
+         return New_Convert_Ov (New_Obj_Value (Len), Std_Integer_Otype);
+      end Len_Value;
    begin
-      L := Stabilize (E2M (Translate_Expression (Left, Arg_Type),
-                           Arg_Info, Mode_Value));
-      R := Stabilize (E2M (Translate_Expression (Right, Arg_Type),
-                           Arg_Info, Mode_Value));
+      --  Evaluate the parameters.
+      Inter := Get_Interface_Declaration_Chain (Imp);
+      Args (1).Expr := Left;
+      Args (2).Expr := Right;
+      for I in 1 .. Nbr_Args loop
+         declare
+            Atype : constant Iir := Get_Type (Inter);
+            Btype : constant Iir := Get_Base_Type (Atype);
+            Expr : constant Iir := Args (I).Expr;
+            Val : O_Enode;
+         begin
+            Args (I).Is_Array :=
+              Get_Kind (Btype) = Iir_Kind_Array_Type_Definition;
+            Val := Translate_Expression (Expr, Btype);
+            if Args (I).Is_Array then
+               Args (I).Val := Stabilize
+                 (E2M (Val, Get_Info (Btype), Mode_Value));
+            else
+               Args (I).Scal :=
+                 Create_Temp (Get_Ortho_Type (Btype, Mode_Value));
+               New_Assign_Stmt
+                 (New_Obj (Args (I).Scal),
+                  Chap3.Insert_Scalar_Check (Val, Expr, Atype, Expr));
+            end if;
+         end;
+         Inter := Get_Chain (Inter);
+      end loop;
 
-      Str_Len := Dv2M (Create_Temp (Ghdl_Str_Len_Type_Node),
-                       null, Mode_Value,
-                       Ghdl_Str_Len_Type_Node, Ghdl_Str_Len_Ptr_Node);
       --  All the temporaries are declared before the 'if' statements.
-      Res := Create_Temp (Res_Info);
-      Bnd := Dv2M (Create_Temp (Res_Info.B.Bounds_Type),
-                   null, Mode_Value,
-                   Res_Info.B.Bounds_Type, Res_Info.B.Bounds_Ptr_Type);
-      Rng := Stabilize (Chap3.Bounds_To_Range (Bnd, Ret_Type, 1));
-      Len := Create_Temp (Ghdl_Index_Type);
-      Create_Temp_Stack2_Mark;
+      if Is_Vector then
+         Res_Info := Get_Info (Ret_Type);
+         Str_Len := Dv2M (Create_Temp (Ghdl_Str_Len_Type_Node),
+                          null, Mode_Value,
+                          Ghdl_Str_Len_Type_Node, Ghdl_Str_Len_Ptr_Node);
+         Res := Create_Temp (Res_Info);
+         Bnd := Dv2M (Create_Temp (Res_Info.B.Bounds_Type),
+                      null, Mode_Value,
+                      Res_Info.B.Bounds_Type, Res_Info.B.Bounds_Ptr_Type);
+         Rng := Stabilize (Chap3.Bounds_To_Range (Bnd, Ret_Type, 1));
+         Len := Create_Temp (Ghdl_Index_Type);
+         Create_Temp_Stack2_Mark;
 
-      Start_Association (Assoc, Subprg);
-      New_Association (Assoc, M2Addr (Str_Len));
-      New_Array_Association (L);
-      New_Array_Association (R);
-      New_Procedure_Call (Assoc);
+         Start_Association (Assoc, Routine.Subprg);
+         New_Association (Assoc, M2Addr (Str_Len));
+         Associate_Args;
+         New_Procedure_Call (Assoc);
+      else
+         Scal_Res := Create_Temp (Ghdl_I32_Type);
+         Start_Association (Assoc, Routine.Subprg);
+         Associate_Args;
+         New_Assign_Stmt (New_Obj (Scal_Res), New_Function_Call (Assoc));
+         return New_Convert_Ov (New_Obj_Value (Scal_Res),
+                                Get_Ortho_Type (Ret_Type, Mode_Value));
+      end if;
 
-      if May_Need_Body (Imp) then
+      if Routine.May_Need_Body then
          --  A null pointer is returned when the body has to be called.
          Start_If_Stmt
            (If_Body,
@@ -980,9 +1102,7 @@ package body Trans.Chap7 is
          begin
             Start_Association (Assoc, Info.Subprg_Node);
             New_Association (Assoc, M2E (Res));
-            Subprgs.Add_Subprg_Instance_Assoc (Assoc, Info.Subprg_Instance);
-            New_Association (Assoc, M2E (L));
-            New_Association (Assoc, M2E (R));
+            Associate_Body_Args;
             New_Procedure_Call (Assoc);
          end;
          New_Else_Stmt (If_Body);
@@ -1004,22 +1124,24 @@ package body Trans.Chap7 is
                                           Ghdl_Str_Len_Type_Len_Field)));
       New_Assign_Stmt (M2Lv (Chap3.Range_To_Length (Rng)),
                        New_Obj_Value (Len));
-      New_Assign_Stmt (M2Lv (Chap3.Range_To_Dir (Rng)),
-                       New_Lit (Ghdl_Dir_Downto_Node));
-      Start_If_Stmt (If_Blk, New_Compare_Op (ON_Eq, New_Obj_Value (Len),
-                                             New_Lit (Ghdl_Index_0),
-                                             Ghdl_Bool_Type));
-      Set_Bounds (Int_Lit (0), Int_Lit (1));
-      New_Else_Stmt (If_Blk);
-      Set_Bounds
-        (New_Dyadic_Op (ON_Sub_Ov,
-                        New_Convert_Ov (New_Obj_Value (Len),
-                                        Std_Integer_Otype),
-                        Int_Lit (1)),
-         Int_Lit (0));
-      Finish_If_Stmt (If_Blk);
+      if Routine.Is_Downto then
+         New_Assign_Stmt (M2Lv (Chap3.Range_To_Dir (Rng)),
+                          New_Lit (Ghdl_Dir_Downto_Node));
+         Start_If_Stmt (If_Blk, New_Compare_Op (ON_Eq, New_Obj_Value (Len),
+                                                New_Lit (Ghdl_Index_0),
+                                                Ghdl_Bool_Type));
+         Set_Bounds (Int_Lit (0), Int_Lit (1));
+         New_Else_Stmt (If_Blk);
+         Set_Bounds (New_Dyadic_Op (ON_Sub_Ov, Len_Value, Int_Lit (1)),
+                     Int_Lit (0));
+         Finish_If_Stmt (If_Blk);
+      else
+         New_Assign_Stmt (M2Lv (Chap3.Range_To_Dir (Rng)),
+                          New_Lit (Ghdl_Dir_To_Node));
+         Set_Bounds (Int_Lit (1), Len_Value);
+      end if;
 
-      if May_Need_Body (Imp) then
+      if Routine.May_Need_Body then
          Finish_If_Stmt (If_Body);
       end if;
 
@@ -5964,7 +6086,7 @@ package body Trans.Chap7 is
             if Is_Implicit_Subprogram (Imp) then
                return Translate_Predefined_Operator
                  (Expr, Get_Left (Expr), Get_Right (Expr), Res_Type);
-            elsif Get_Ieee_Runtime_Function (Imp) /= O_Dnode_Null then
+            elsif Get_Ieee_Runtime_Function (Imp) /= No_Ieee_Routine then
                return Translate_Ieee_Runtime_Call
                  (Get_Ieee_Runtime_Function (Imp), Imp,
                   Get_Left (Expr), Get_Right (Expr), Res_Type);
@@ -5977,6 +6099,10 @@ package body Trans.Chap7 is
             if Is_Implicit_Subprogram (Imp) then
                return Translate_Predefined_Operator
                  (Expr, Get_Operand (Expr), Null_Iir, Res_Type);
+            elsif Get_Ieee_Runtime_Function (Imp) /= No_Ieee_Routine then
+               return Translate_Ieee_Runtime_Call
+                 (Get_Ieee_Runtime_Function (Imp), Imp,
+                  Get_Operand (Expr), Null_Iir, Res_Type);
             else
                return Translate_Operator_Function_Call
                  (Expr, Get_Operand (Expr), Null_Iir, Res_Type);
@@ -6011,16 +6137,25 @@ package body Trans.Chap7 is
                   Trans.Update_Node_Infos;
                   Assoc_Chain := Get_Parameter_Association_Chain (Expr);
                   --  Such as "+" (L, R), unless associated by element.
-                  if Get_Ieee_Runtime_Function (Imp) /= O_Dnode_Null
+                  if Get_Ieee_Runtime_Function (Imp) /= No_Ieee_Routine
                     and then (Get_Kind (Assoc_Chain)
                                 = Iir_Kind_Association_Element_By_Expression)
-                    and then (Get_Kind (Get_Chain (Assoc_Chain))
+                    and then (Get_Chain (Assoc_Chain) = Null_Iir
+                                or else
+                                Get_Kind (Get_Chain (Assoc_Chain))
                                 = Iir_Kind_Association_Element_By_Expression)
                   then
-                     return Translate_Ieee_Runtime_Call
-                       (Get_Ieee_Runtime_Function (Imp), Imp,
-                        Get_Actual (Assoc_Chain),
-                        Get_Actual (Get_Chain (Assoc_Chain)), Res_Type);
+                     declare
+                        Second : constant Iir := Get_Chain (Assoc_Chain);
+                        Right : Iir := Null_Iir;
+                     begin
+                        if Second /= Null_Iir then
+                           Right := Get_Actual (Second);
+                        end if;
+                        return Translate_Ieee_Runtime_Call
+                          (Get_Ieee_Runtime_Function (Imp), Imp,
+                           Get_Actual (Assoc_Chain), Right, Res_Type);
+                     end;
                   end if;
                   Res := Chap8.Translate_Subprogram_Call
                     (Expr, Assoc_Chain, Get_Method_Object (Expr));

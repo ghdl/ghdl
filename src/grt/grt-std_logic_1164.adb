@@ -21,6 +21,9 @@
 --  however invalidate any other reasons why the executable file might be
 --  covered by the GNU Public License.
 
+with Ada.Unchecked_Conversion;
+with System;
+with Grt.Processes; use Grt.Processes;
 with Grt.Vhdl_Types; use Grt.Vhdl_Types;
 with Grt.Lib;
 with Grt.Errors; use Grt.Errors;
@@ -146,4 +149,95 @@ package body Grt.Std_Logic_1164 is
         (Not_Table (Std_Ulogic'Val
                       (Ghdl_Std_Ulogic_Array_Match_Eq (L, L_Len, R, R_Len))));
    end Ghdl_Std_Ulogic_Array_Match_Ne;
+
+   --  Allocate a result of LEN elements on the secondary stack.
+   function Allocate_Result (Res : Ghdl_Str_Len_Ptr; Len : Ghdl_Index_Type)
+                            return Ghdl_E8_Array_Base_Ptr
+   is
+      function To_Ghdl_Ptr is new Ada.Unchecked_Conversion
+        (System.Address, Ghdl_Ptr);
+      Ptr : constant System.Address := Ghdl_Stack2_Allocate (Len);
+   begin
+      Res.Len := Len;
+      Res.Str := To_Ghdl_C_String (Ptr);
+      return To_Ghdl_E8_Array_Base_Ptr (To_Ghdl_Ptr (Ptr));
+   end Allocate_Result;
+
+   function Logic (L, R : Std_Ulogic; Op : Ghdl_I32) return Std_Ulogic
+   is
+      Res : Std_Ulogic;
+   begin
+      case Op / 2 is
+         when 0 =>
+            Res := And_Table (L, R);
+         when 1 =>
+            Res := Or_Table (L, R);
+         when others =>
+            Res := Xor_Table (L, R);
+      end case;
+      --  Odd operations are negated.
+      if Op mod 2 = 1 then
+         Res := Not_Table (Res);
+      end if;
+      return Res;
+   end Logic;
+
+   function Map (A : Std_Ulogic; Op : Ghdl_I32) return Std_Ulogic is
+   begin
+      pragma Assert (Op = 0);
+      return Not_Table (A);
+   end Map;
+
+   procedure Ghdl_Std_Logic_Vector_Logic (Res : Ghdl_Str_Len_Ptr;
+                                          L : Ghdl_Ptr;
+                                          L_Len : Ghdl_Index_Type;
+                                          R : Ghdl_Ptr;
+                                          R_Len : Ghdl_Index_Type;
+                                          Op : Ghdl_I32)
+   is
+      L_Arr : constant Ghdl_E8_Array_Base_Ptr :=
+        To_Ghdl_E8_Array_Base_Ptr (L);
+      R_Arr : constant Ghdl_E8_Array_Base_Ptr :=
+        To_Ghdl_E8_Array_Base_Ptr (R);
+      V : Ghdl_E8_Array_Base_Ptr;
+   begin
+      if L_Len /= R_Len then
+         Res.Str := null;
+         return;
+      end if;
+      V := Allocate_Result (Res, L_Len);
+      for I in 1 .. L_Len loop
+         V (I - 1) := Std_Ulogic'Pos
+           (Logic (Std_Ulogic'Val (L_Arr (I - 1)),
+                   Std_Ulogic'Val (R_Arr (I - 1)), Op));
+      end loop;
+   end Ghdl_Std_Logic_Vector_Logic;
+
+   procedure Ghdl_Std_Logic_Vector_Map (Res : Ghdl_Str_Len_Ptr;
+                                        A : Ghdl_Ptr;
+                                        A_Len : Ghdl_Index_Type;
+                                        Op : Ghdl_I32)
+   is
+      A_Arr : constant Ghdl_E8_Array_Base_Ptr :=
+        To_Ghdl_E8_Array_Base_Ptr (A);
+      V : constant Ghdl_E8_Array_Base_Ptr := Allocate_Result (Res, A_Len);
+   begin
+      for I in 1 .. A_Len loop
+         V (I - 1) := Std_Ulogic'Pos
+           (Map (Std_Ulogic'Val (A_Arr (I - 1)), Op));
+      end loop;
+   end Ghdl_Std_Logic_Vector_Map;
+
+   function Ghdl_Std_Logic_Scalar_Logic (L, R : Ghdl_I32; Op : Ghdl_I32)
+                                        return Ghdl_I32 is
+   begin
+      return Std_Ulogic'Pos
+        (Logic (Std_Ulogic'Val (L), Std_Ulogic'Val (R), Op));
+   end Ghdl_Std_Logic_Scalar_Logic;
+
+   function Ghdl_Std_Logic_Scalar_Map (A : Ghdl_I32; Op : Ghdl_I32)
+                                      return Ghdl_I32 is
+   begin
+      return Std_Ulogic'Pos (Map (Std_Ulogic'Val (A), Op));
+   end Ghdl_Std_Logic_Scalar_Map;
 end Grt.Std_Logic_1164;
