@@ -22,6 +22,7 @@
 --  covered by the GNU Public License.
 
 with Grt.Types; use Grt.Types;
+with Grt.Signals; use Grt.Signals;
 
 package Grt.Std_Logic_1164 is
    type Std_Ulogic is ('U', 'X', '0', '1', 'Z', 'W', 'L', 'H', '-');
@@ -123,13 +124,29 @@ package Grt.Std_Logic_1164 is
                                           R_Len : Ghdl_Index_Type;
                                           Op : Ghdl_I32);
 
-   --  Apply a function to every element of A.  OP is 0: not.
+   --  Apply a function to every element of A.  OP is 0: not, 1: to_x01,
+   --  2: to_x01z, 3: to_ux01.
    procedure Ghdl_Std_Logic_Vector_Map (Res : Ghdl_Str_Len_Ptr;
                                         A : Ghdl_Ptr;
                                         A_Len : Ghdl_Index_Type;
                                         Op : Ghdl_I32);
 
-   --  Likewise for scalars, returning the position of the result.
+   --  to_01 of a vector, with XMAP for every element if there is a
+   --  metavalue.  For numeric_std (OP = 1), RES.STR is null if A is a null
+   --  array: the body has to be called, for its warning.
+   procedure Ghdl_Std_Logic_Vector_To_01 (Res : Ghdl_Str_Len_Ptr;
+                                          A : Ghdl_Ptr;
+                                          A_Len : Ghdl_Index_Type;
+                                          Xmap : Ghdl_I32;
+                                          Op : Ghdl_I32);
+
+   --  rising_edge (OP = 0) or falling_edge (OP = 1) of signal SIG, whose
+   --  value is VAL.  Return 1 if true.
+   function Ghdl_Std_Logic_Edge
+     (Sig : Ghdl_Signal_Ptr; Val : Ghdl_I32; Op : Ghdl_I32) return Ghdl_I32;
+
+   --  Likewise for scalars, returning the position of the result.  For
+   --  Scalar_Logic, OP 6 is to_01 with xmap R.
    function Ghdl_Std_Logic_Scalar_Logic (L, R : Ghdl_I32; Op : Ghdl_I32)
                                         return Ghdl_I32;
    function Ghdl_Std_Logic_Scalar_Map (A : Ghdl_I32; Op : Ghdl_I32)
@@ -140,6 +157,9 @@ private
                   "__ghdl_std_logic_vector_logic");
    pragma Export (C, Ghdl_Std_Logic_Vector_Map,
                   "__ghdl_std_logic_vector_map");
+   pragma Export (C, Ghdl_Std_Logic_Vector_To_01,
+                  "__ghdl_std_logic_vector_to_01");
+   pragma Export (C, Ghdl_Std_Logic_Edge, "__ghdl_std_logic_edge");
    pragma Export (C, Ghdl_Std_Logic_Scalar_Logic,
                   "__ghdl_std_logic_scalar_logic");
    pragma Export (C, Ghdl_Std_Logic_Scalar_Map,

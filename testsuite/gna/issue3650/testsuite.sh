@@ -13,6 +13,9 @@ for std in 93 08; do
     analyze logic.vhdl
 elab_simulate logic
 
+analyze conv.vhdl
+elab_simulate conv
+
 clean
 done
 
