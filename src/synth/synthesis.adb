@@ -22,6 +22,7 @@ with Name_Table; use Name_Table;
 with Netlists.Cleanup;
 with Netlists.Inference;
 with Netlists.Memories;
+with Netlists.Memarray;
 with Netlists.Expands;
 
 with Elab.Vhdl_Values.Debug;
@@ -113,7 +114,7 @@ package body Synthesis is
       if not Synth.Flags.Flag_Debug_Nomemory1
         and then not Synth.Flags.Flag_Debug_Noinference
       then
-         Netlists.Memories.Split_Memory_Arrays (Ctxt, M, Changed);
+         Netlists.Memarray.Split_Memory_Arrays (Ctxt, M, Changed);
          if Changed then
             --  Remove the previous signals.
             Netlists.Cleanup.Mark_And_Sweep (M);
