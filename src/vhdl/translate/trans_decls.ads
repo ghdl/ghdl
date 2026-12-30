@@ -281,6 +281,12 @@ package Trans_Decls is
    Ghdl_Std_Ulogic_Array_Match_Eq : O_Dnode;
    Ghdl_Std_Ulogic_Array_Match_Ne : O_Dnode;
 
+   --  Operators of ieee.numeric_std.
+   Ghdl_Numeric_Std_Add_Uns : O_Dnode;
+   Ghdl_Numeric_Std_Add_Sgn : O_Dnode;
+   Ghdl_Numeric_Std_Sub_Uns : O_Dnode;
+   Ghdl_Numeric_Std_Sub_Sgn : O_Dnode;
+
    --  For To_String (vhdl 2008).
    Ghdl_To_String_I32 : O_Dnode;
    Ghdl_To_String_I64 : O_Dnode;
