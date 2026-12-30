@@ -868,10 +868,39 @@ package body Trans.Chap7 is
             return Ghdl_Numeric_Std_Mul_Uns;
          when Iir_Predefined_Ieee_Numeric_Std_Mul_Sgn_Sgn =>
             return Ghdl_Numeric_Std_Mul_Sgn;
+         when Iir_Predefined_Ieee_Numeric_Std_Div_Uns_Uns =>
+            return Ghdl_Numeric_Std_Div_Uns;
+         when Iir_Predefined_Ieee_Numeric_Std_Div_Sgn_Sgn =>
+            return Ghdl_Numeric_Std_Div_Sgn;
+         when Iir_Predefined_Ieee_Numeric_Std_Rem_Uns_Uns
+           | Iir_Predefined_Ieee_Numeric_Std_Mod_Uns_Uns =>
+            return Ghdl_Numeric_Std_Rem_Uns;
+         when Iir_Predefined_Ieee_Numeric_Std_Rem_Sgn_Sgn =>
+            return Ghdl_Numeric_Std_Rem_Sgn;
+         when Iir_Predefined_Ieee_Numeric_Std_Mod_Sgn_Sgn =>
+            return Ghdl_Numeric_Std_Mod_Sgn;
          when others =>
             return O_Dnode_Null;
       end case;
    end Get_Ieee_Runtime_Function;
+
+   --  True if the run-time routine for IMP may set no result, when the body
+   --  of IMP has to be called.
+   function May_Need_Body (Imp : Iir) return Boolean is
+   begin
+      case Get_Implicit_Definition (Imp) is
+         when Iir_Predefined_Ieee_Numeric_Std_Div_Uns_Uns
+           | Iir_Predefined_Ieee_Numeric_Std_Div_Sgn_Sgn
+           | Iir_Predefined_Ieee_Numeric_Std_Rem_Uns_Uns
+           | Iir_Predefined_Ieee_Numeric_Std_Rem_Sgn_Sgn
+           | Iir_Predefined_Ieee_Numeric_Std_Mod_Uns_Uns
+           | Iir_Predefined_Ieee_Numeric_Std_Mod_Sgn_Sgn =>
+            --  Division by zero.
+            return True;
+         when others =>
+            return False;
+      end case;
+   end May_Need_Body;
 
    --  Call SUBPRG instead of the dyadic function IMP.  The routine returns
    --  the elements of a vector, whose range is (length - 1 downto 0), or
@@ -889,7 +918,7 @@ package body Trans.Chap7 is
       Res_Info : constant Type_Info_Acc := Get_Info (Ret_Type);
       L, R, Str_Len, Bnd, Rng, Res : Mnode;
       Len : O_Dnode;
-      If_Blk : O_If_Block;
+      If_Blk, If_Body : O_If_Block;
       Assoc : O_Assoc_List;
 
       procedure New_Array_Association (Arr : Mnode) is
@@ -921,18 +950,45 @@ package body Trans.Chap7 is
       Str_Len := Dv2M (Create_Temp (Ghdl_Str_Len_Type_Node),
                        null, Mode_Value,
                        Ghdl_Str_Len_Type_Node, Ghdl_Str_Len_Ptr_Node);
+      --  All the temporaries are declared before the 'if' statements.
+      Res := Create_Temp (Res_Info);
+      Bnd := Dv2M (Create_Temp (Res_Info.B.Bounds_Type),
+                   null, Mode_Value,
+                   Res_Info.B.Bounds_Type, Res_Info.B.Bounds_Ptr_Type);
+      Rng := Stabilize (Chap3.Bounds_To_Range (Bnd, Ret_Type, 1));
+      Len := Create_Temp (Ghdl_Index_Type);
       Create_Temp_Stack2_Mark;
+
       Start_Association (Assoc, Subprg);
       New_Association (Assoc, M2Addr (Str_Len));
       New_Array_Association (L);
       New_Array_Association (R);
       New_Procedure_Call (Assoc);
 
+      if May_Need_Body (Imp) then
+         --  A null pointer is returned when the body has to be called.
+         Start_If_Stmt
+           (If_Body,
+            New_Compare_Op
+              (ON_Eq,
+               New_Value (New_Selected_Element (M2Lv (Str_Len),
+                                                Ghdl_Str_Len_Type_Str_Field)),
+               New_Lit (New_Null_Access (Char_Ptr_Type)),
+               Ghdl_Bool_Type));
+         declare
+            Info : constant Subprg_Info_Acc := Get_Info (Imp);
+         begin
+            Start_Association (Assoc, Info.Subprg_Node);
+            New_Association (Assoc, M2E (Res));
+            Subprgs.Add_Subprg_Instance_Assoc (Assoc, Info.Subprg_Instance);
+            New_Association (Assoc, M2E (L));
+            New_Association (Assoc, M2E (R));
+            New_Procedure_Call (Assoc);
+         end;
+         New_Else_Stmt (If_Body);
+      end if;
+
       --  Build the fat pointer of the result.
-      Res := Create_Temp (Res_Info);
-      Bnd := Dv2M (Create_Temp (Res_Info.B.Bounds_Type),
-                   null, Mode_Value,
-                   Res_Info.B.Bounds_Type, Res_Info.B.Bounds_Ptr_Type);
       New_Assign_Stmt
         (M2Lp (Chap3.Get_Composite_Base (Res)),
          New_Convert_Ov
@@ -942,11 +998,10 @@ package body Trans.Chap7 is
       New_Assign_Stmt
         (M2Lp (Chap3.Get_Composite_Bounds (Res)), M2Addr (Bnd));
 
-      Len := Create_Temp_Init
-        (Ghdl_Index_Type,
+      New_Assign_Stmt
+        (New_Obj (Len),
          New_Value (New_Selected_Element (M2Lv (Str_Len),
                                           Ghdl_Str_Len_Type_Len_Field)));
-      Rng := Stabilize (Chap3.Bounds_To_Range (Bnd, Ret_Type, 1));
       New_Assign_Stmt (M2Lv (Chap3.Range_To_Length (Rng)),
                        New_Obj_Value (Len));
       New_Assign_Stmt (M2Lv (Chap3.Range_To_Dir (Rng)),
@@ -963,6 +1018,10 @@ package body Trans.Chap7 is
                         Int_Lit (1)),
          Int_Lit (0));
       Finish_If_Stmt (If_Blk);
+
+      if May_Need_Body (Imp) then
+         Finish_If_Stmt (If_Body);
+      end if;
 
       return Translate_Implicit_Conv
         (M2E (Res), Get_Return_Type (Imp), Res_Type, Mode_Value, Left);

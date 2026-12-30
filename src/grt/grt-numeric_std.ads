@@ -60,6 +60,36 @@ package Grt.Numeric_Std is
                                        L_Len : Ghdl_Index_Type;
                                        R : Ghdl_Ptr;
                                        R_Len : Ghdl_Index_Type);
+
+   --  "/", "rem" and "mod" of two unsigned or two signed vectors ("mod" of
+   --  unsigned is "rem").  The result has the length of L for "/" and of R
+   --  for the others (0 if one operand is null).  On a division by zero,
+   --  RES.STR is null: the body of ieee.numeric_std has to be called.
+   procedure Ghdl_Numeric_Std_Div_Uns (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type);
+   procedure Ghdl_Numeric_Std_Div_Sgn (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type);
+   procedure Ghdl_Numeric_Std_Rem_Uns (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type);
+   procedure Ghdl_Numeric_Std_Rem_Sgn (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type);
+   procedure Ghdl_Numeric_Std_Mod_Sgn (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type);
 private
    pragma Export (C, Ghdl_Numeric_Std_Add_Uns,
                   "__ghdl_numeric_std_add_uns");
@@ -73,4 +103,14 @@ private
                   "__ghdl_numeric_std_mul_uns");
    pragma Export (C, Ghdl_Numeric_Std_Mul_Sgn,
                   "__ghdl_numeric_std_mul_sgn");
+   pragma Export (C, Ghdl_Numeric_Std_Div_Uns,
+                  "__ghdl_numeric_std_div_uns");
+   pragma Export (C, Ghdl_Numeric_Std_Div_Sgn,
+                  "__ghdl_numeric_std_div_sgn");
+   pragma Export (C, Ghdl_Numeric_Std_Rem_Uns,
+                  "__ghdl_numeric_std_rem_uns");
+   pragma Export (C, Ghdl_Numeric_Std_Rem_Sgn,
+                  "__ghdl_numeric_std_rem_sgn");
+   pragma Export (C, Ghdl_Numeric_Std_Mod_Sgn,
+                  "__ghdl_numeric_std_mod_sgn");
 end Grt.Numeric_Std;
