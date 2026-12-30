@@ -2308,7 +2308,9 @@ package body Trans.Chap4 is
                when Type_Mode_Bounded_Records =>
                   Stabilize (N);
                   --  FIXME: Check ?
-                  New_Assign_Stmt (Get_Var (A), M2Addr (N));
+                  New_Assign_Stmt
+                    (Get_Var (A),
+                     New_Convert_Ov (M2Addr (N), Tinfo.Ortho_Ptr_Type (Mode)));
                when others =>
                   raise Internal_Error;
             end case;
