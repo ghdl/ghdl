@@ -1021,8 +1021,9 @@ package body Translation is
    end Create_Numeric_Std_Subprogram;
 
    --  A run-time routine for a function of an ieee library.  PARAMS are
-   --  'v' for a vector (elements and length) and 's' for a scalar, followed
-   --  by the operation.  RESULT is 'v' for a vector, else 's'.
+   --  'v' for a vector (elements and length), 's' for a scalar and 'g' for a
+   --  signal (signal and value), followed by the operation.  RESULT is 'v'
+   --  for a vector, 's' for an i32 and 'l' for an i64.
    procedure Create_Ieee_Subprogram (Name : String;
                                      Params : String;
                                      Result : Character;
@@ -1040,7 +1041,8 @@ package body Translation is
       else
          Start_Function_Decl
            (Interfaces, Get_Identifier ("__ghdl_" & Name),
-            O_Storage_External, Ghdl_I32_Type);
+            O_Storage_External,
+            (if Result = 'l' then Ghdl_I64_Type else Ghdl_I32_Type));
       end if;
       for I in Params'Range loop
          if Params (I) = 'v' then
@@ -1049,6 +1051,10 @@ package body Translation is
             New_Interface_Decl
               (Interfaces, Param, Wki_L_Len, Ghdl_Index_Type);
          else
+            if Params (I) = 'g' then
+               New_Interface_Decl
+                 (Interfaces, Param, Wki_Sig, Ghdl_Signal_Ptr);
+            end if;
             New_Interface_Decl (Interfaces, Param, Wki_Val, Ghdl_I32_Type);
          end if;
       end loop;
@@ -2246,6 +2252,30 @@ package body Translation is
         ("std_logic_scalar_logic", "ss", 's', Ghdl_Std_Logic_Scalar_Logic);
       Create_Ieee_Subprogram
         ("std_logic_scalar_map", "s", 's', Ghdl_Std_Logic_Scalar_Map);
+      Create_Ieee_Subprogram
+        ("std_logic_vector_to_01", "vs", 'v',
+         Ghdl_Std_Logic_Vector_To_01);
+      Create_Ieee_Subprogram
+        ("std_logic_edge", "g", 's',
+         Ghdl_Std_Logic_Edge);
+      Create_Ieee_Subprogram
+        ("numeric_std_compare_vec_vec", "vv", 's',
+         Ghdl_Numeric_Std_Compare_Vec_Vec);
+      Create_Ieee_Subprogram
+        ("numeric_std_compare_vec_int", "vs", 's',
+         Ghdl_Numeric_Std_Compare_Vec_Int);
+      Create_Ieee_Subprogram
+        ("numeric_std_compare_int_vec", "sv", 's',
+         Ghdl_Numeric_Std_Compare_Int_Vec);
+      Create_Ieee_Subprogram
+        ("numeric_std_to_integer", "v", 'l',
+         Ghdl_Numeric_Std_To_Integer);
+      Create_Ieee_Subprogram
+        ("numeric_std_resize", "vs", 'v',
+         Ghdl_Numeric_Std_Resize);
+      Create_Ieee_Subprogram
+        ("numeric_std_from_integer", "ss", 'v',
+         Ghdl_Numeric_Std_From_Integer);
 
       --  Create To_String subprograms.
       Create_To_String_Subprogram

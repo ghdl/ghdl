@@ -182,10 +182,26 @@ package body Grt.Std_Logic_1164 is
       return Res;
    end Logic;
 
+   --  The tables of to_x01, to_x01z and to_ux01.
+   X01_Table : constant array (Std_Ulogic) of Std_Ulogic :=
+     ('0' | 'L' => '0', '1' | 'H' => '1', others => 'X');
+   X01Z_Table : constant array (Std_Ulogic) of Std_Ulogic :=
+     ('0' | 'L' => '0', '1' | 'H' => '1', 'Z' => 'Z', others => 'X');
+   UX01_Table : constant array (Std_Ulogic) of Std_Ulogic :=
+     ('U' => 'U', '0' | 'L' => '0', '1' | 'H' => '1', others => 'X');
+
    function Map (A : Std_Ulogic; Op : Ghdl_I32) return Std_Ulogic is
    begin
-      pragma Assert (Op = 0);
-      return Not_Table (A);
+      case Op is
+         when 0 =>
+            return Not_Table (A);
+         when 1 =>
+            return X01_Table (A);
+         when 2 =>
+            return X01Z_Table (A);
+         when others =>
+            return UX01_Table (A);
+      end case;
    end Map;
 
    procedure Ghdl_Std_Logic_Vector_Logic (Res : Ghdl_Str_Len_Ptr;
@@ -231,6 +247,16 @@ package body Grt.Std_Logic_1164 is
    function Ghdl_Std_Logic_Scalar_Logic (L, R : Ghdl_I32; Op : Ghdl_I32)
                                         return Ghdl_I32 is
    begin
+      if Op = 6 then
+         case X01_Table (Std_Ulogic'Val (L)) is
+            when '0' =>
+               return Std_Ulogic'Pos ('0');
+            when '1' =>
+               return Std_Ulogic'Pos ('1');
+            when others =>
+               return R;
+         end case;
+      end if;
       return Std_Ulogic'Pos
         (Logic (Std_Ulogic'Val (L), Std_Ulogic'Val (R), Op));
    end Ghdl_Std_Logic_Scalar_Logic;
@@ -240,4 +266,46 @@ package body Grt.Std_Logic_1164 is
    begin
       return Std_Ulogic'Pos (Map (Std_Ulogic'Val (A), Op));
    end Ghdl_Std_Logic_Scalar_Map;
+
+   procedure Ghdl_Std_Logic_Vector_To_01 (Res : Ghdl_Str_Len_Ptr;
+                                          A : Ghdl_Ptr;
+                                          A_Len : Ghdl_Index_Type;
+                                          Xmap : Ghdl_I32;
+                                          Op : Ghdl_I32)
+   is
+      A_Arr : constant Ghdl_E8_Array_Base_Ptr :=
+        To_Ghdl_E8_Array_Base_Ptr (A);
+      V : Ghdl_E8_Array_Base_Ptr;
+      Bad : Boolean;
+      E : Std_Ulogic;
+   begin
+      if A_Len = 0 and Op = 1 then
+         Res.Str := null;
+         return;
+      end if;
+      V := Allocate_Result (Res, A_Len);
+      Bad := False;
+      for I in 1 .. A_Len loop
+         E := X01_Table (Std_Ulogic'Val (A_Arr (I - 1)));
+         Bad := Bad or E = 'X';
+         V (I - 1) := Std_Ulogic'Pos (E);
+      end loop;
+      if Bad then
+         for I in 1 .. A_Len loop
+            V (I - 1) := Ghdl_E8 (Xmap);
+         end loop;
+      end if;
+   end Ghdl_Std_Logic_Vector_To_01;
+
+   function Ghdl_Std_Logic_Edge
+     (Sig : Ghdl_Signal_Ptr; Val : Ghdl_I32; Op : Ghdl_I32) return Ghdl_I32
+   is
+      New_Val : constant Std_Ulogic := (if Op = 0 then '1' else '0');
+      Old_Val : constant Std_Ulogic := (if Op = 0 then '0' else '1');
+   begin
+      return Boolean'Pos
+        (Sig.Event
+           and then X01_Table (Std_Ulogic'Val (Val)) = New_Val
+           and then X01_Table (Std_Ulogic'Val (Sig.Last_Value.E8)) = Old_Val);
+   end Ghdl_Std_Logic_Edge;
 end Grt.Std_Logic_1164;

@@ -90,7 +90,56 @@ package Grt.Numeric_Std is
                                        L_Len : Ghdl_Index_Type;
                                        R : Ghdl_Ptr;
                                        R_Len : Ghdl_Index_Type);
+   --  Comparisons of numeric_std between two vectors, or a vector and an
+   --  integer.  OP / 2 is 0: "=", 1: "/=", 2: "<", 3: "<=", 4: ">", 5: ">=";
+   --  OP is odd if signed.  Return 1 if true, 0 if false, and 2 if the body
+   --  has to be called, for its warning (null array or metavalue).
+   function Ghdl_Numeric_Std_Compare_Vec_Vec (L : Ghdl_Ptr;
+                                              L_Len : Ghdl_Index_Type;
+                                              R : Ghdl_Ptr;
+                                              R_Len : Ghdl_Index_Type;
+                                              Op : Ghdl_I32) return Ghdl_I32;
+   function Ghdl_Numeric_Std_Compare_Vec_Int (L : Ghdl_Ptr;
+                                              L_Len : Ghdl_Index_Type;
+                                              R : Ghdl_I32;
+                                              Op : Ghdl_I32) return Ghdl_I32;
+   function Ghdl_Numeric_Std_Compare_Int_Vec (L : Ghdl_I32;
+                                              R : Ghdl_Ptr;
+                                              R_Len : Ghdl_Index_Type;
+                                              Op : Ghdl_I32) return Ghdl_I32;
+
+   --  to_integer of an unsigned (OP = 0) or signed (OP = 1) vector.  Return
+   --  Int64'First if the body has to be called: null array, metavalue or
+   --  value out of range.
+   function Ghdl_Numeric_Std_To_Integer
+     (A : Ghdl_Ptr; A_Len : Ghdl_Index_Type; Op : Ghdl_I32) return Ghdl_I64;
+
+   --  resize of an unsigned (OP = 0) or signed (OP = 1) vector.
+   procedure Ghdl_Numeric_Std_Resize (Res : Ghdl_Str_Len_Ptr;
+                                      A : Ghdl_Ptr;
+                                      A_Len : Ghdl_Index_Type;
+                                      Size : Ghdl_I32;
+                                      Op : Ghdl_I32);
+
+   --  to_unsigned (OP = 0) or to_signed (OP = 1).  RES.STR is null if the
+   --  value is truncated: the body has to be called, for its warning.
+   procedure Ghdl_Numeric_Std_From_Integer (Res : Ghdl_Str_Len_Ptr;
+                                            Val : Ghdl_I32;
+                                            Size : Ghdl_I32;
+                                            Op : Ghdl_I32);
+
 private
+   pragma Export (C, Ghdl_Numeric_Std_Compare_Vec_Vec,
+                  "__ghdl_numeric_std_compare_vec_vec");
+   pragma Export (C, Ghdl_Numeric_Std_Compare_Vec_Int,
+                  "__ghdl_numeric_std_compare_vec_int");
+   pragma Export (C, Ghdl_Numeric_Std_Compare_Int_Vec,
+                  "__ghdl_numeric_std_compare_int_vec");
+   pragma Export (C, Ghdl_Numeric_Std_To_Integer,
+                  "__ghdl_numeric_std_to_integer");
+   pragma Export (C, Ghdl_Numeric_Std_Resize, "__ghdl_numeric_std_resize");
+   pragma Export (C, Ghdl_Numeric_Std_From_Integer,
+                  "__ghdl_numeric_std_from_integer");
    pragma Export (C, Ghdl_Numeric_Std_Add_Uns,
                   "__ghdl_numeric_std_add_uns");
    pragma Export (C, Ghdl_Numeric_Std_Add_Sgn,

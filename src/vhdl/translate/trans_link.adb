@@ -517,6 +517,22 @@ package body Trans_Link is
            Grt.Std_Logic_1164.Ghdl_Std_Logic_Scalar_Logic'Address);
       Def (Trans_Decls.Ghdl_Std_Logic_Scalar_Map,
            Grt.Std_Logic_1164.Ghdl_Std_Logic_Scalar_Map'Address);
+      Def (Trans_Decls.Ghdl_Std_Logic_Vector_To_01,
+           Grt.Std_Logic_1164.Ghdl_Std_Logic_Vector_To_01'Address);
+      Def (Trans_Decls.Ghdl_Std_Logic_Edge,
+           Grt.Std_Logic_1164.Ghdl_Std_Logic_Edge'Address);
+      Def (Trans_Decls.Ghdl_Numeric_Std_Compare_Vec_Vec,
+           Grt.Numeric_Std.Ghdl_Numeric_Std_Compare_Vec_Vec'Address);
+      Def (Trans_Decls.Ghdl_Numeric_Std_Compare_Vec_Int,
+           Grt.Numeric_Std.Ghdl_Numeric_Std_Compare_Vec_Int'Address);
+      Def (Trans_Decls.Ghdl_Numeric_Std_Compare_Int_Vec,
+           Grt.Numeric_Std.Ghdl_Numeric_Std_Compare_Int_Vec'Address);
+      Def (Trans_Decls.Ghdl_Numeric_Std_To_Integer,
+           Grt.Numeric_Std.Ghdl_Numeric_Std_To_Integer'Address);
+      Def (Trans_Decls.Ghdl_Numeric_Std_Resize,
+           Grt.Numeric_Std.Ghdl_Numeric_Std_Resize'Address);
+      Def (Trans_Decls.Ghdl_Numeric_Std_From_Integer,
+           Grt.Numeric_Std.Ghdl_Numeric_Std_From_Integer'Address);
 
       Def (Trans_Decls.Ghdl_To_String_I32,
            Grt.Images.Ghdl_To_String_I32'Address);

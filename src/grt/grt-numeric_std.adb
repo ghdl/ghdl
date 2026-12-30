@@ -22,6 +22,7 @@
 
 with System;
 with Ada.Unchecked_Conversion;
+with Interfaces; use Interfaces;
 with Grt.Processes; use Grt.Processes;
 with Grt.Std_Logic_1164; use Grt.Std_Logic_1164;
 
@@ -583,4 +584,219 @@ package body Grt.Numeric_Std is
    begin
       Divide (Res, L, L_Len, R, R_Len, Modulus, Is_Signed => True);
    end Ghdl_Numeric_Std_Mod_Sgn;
+
+   function To_Unsigned_64 is new Ada.Unchecked_Conversion
+     (Ghdl_I64, Unsigned_64);
+
+   --  An operand of a comparison: a vector, or the integer INT if IS_INT.
+   type Operand is record
+      Is_Int : Boolean;
+      Vec : Ghdl_E8_Array_Base_Ptr;
+      Len : Ghdl_Index_Type;
+      Int : Ghdl_I32;
+   end record;
+
+   function Vector_Operand (V : Ghdl_Ptr; Len : Ghdl_Index_Type)
+                           return Operand is
+   begin
+      return (False, To_Ghdl_E8_Array_Base_Ptr (V), Len, 0);
+   end Vector_Operand;
+
+   function Int_Operand (V : Ghdl_I32) return Operand is
+   begin
+      return (True, null, 32, V);
+   end Int_Operand;
+
+   --  The bit of OPD at distance I from the right, extended on the left.
+   function Operand_Bit (Opd : Operand; I : Ghdl_Index_Type;
+                         Is_Signed : Boolean) return Bit_Value
+   is
+      J : constant Ghdl_Index_Type := Ghdl_Index_Type'Min (I, Opd.Len - 1);
+   begin
+      if I >= Opd.Len and not Is_Signed then
+         return 0;
+      end if;
+      if Opd.Is_Int then
+         --  Two's complement; J is at most 31.
+         return Bit_Value
+           (Shift_Right (To_Unsigned_64 (Ghdl_I64 (Opd.Int)), Natural (J))
+              and 1);
+      else
+         return Element (Opd.Vec, Opd.Len - 1 - J);
+      end if;
+   end Operand_Bit;
+
+   function Compare (L, R : Operand; Op : Ghdl_I32) return Ghdl_I32
+   is
+      Is_Signed : constant Boolean := Op mod 2 = 1;
+      Len : constant Ghdl_Index_Type := Ghdl_Index_Type'Max (L.Len, R.Len);
+      A, B : Bit_Value;
+      Cmp : Integer;
+      Res : Boolean;
+   begin
+      if L.Len = 0 or R.Len = 0 then
+         return 2;
+      end if;
+      if (not L.Is_Int and then Has_Metavalue (L.Vec, L.Len))
+        or else (not R.Is_Int and then Has_Metavalue (R.Vec, R.Len))
+      then
+         return 2;
+      end if;
+
+      Cmp := 0;
+      for I in reverse 1 .. Len loop
+         A := Operand_Bit (L, I - 1, Is_Signed);
+         B := Operand_Bit (R, I - 1, Is_Signed);
+         if A /= B then
+            Cmp := (if A < B then -1 else 1);
+            --  The leftmost bit is the sign.
+            if Is_Signed and I = Len then
+               Cmp := -Cmp;
+            end if;
+            exit;
+         end if;
+      end loop;
+
+      case Op / 2 is
+         when 0 =>
+            Res := Cmp = 0;
+         when 1 =>
+            Res := Cmp /= 0;
+         when 2 =>
+            Res := Cmp < 0;
+         when 3 =>
+            Res := Cmp <= 0;
+         when 4 =>
+            Res := Cmp > 0;
+         when others =>
+            Res := Cmp >= 0;
+      end case;
+      return Boolean'Pos (Res);
+   end Compare;
+
+   function Ghdl_Numeric_Std_Compare_Vec_Vec (L : Ghdl_Ptr;
+                                              L_Len : Ghdl_Index_Type;
+                                              R : Ghdl_Ptr;
+                                              R_Len : Ghdl_Index_Type;
+                                              Op : Ghdl_I32) return Ghdl_I32 is
+   begin
+      return Compare (Vector_Operand (L, L_Len), Vector_Operand (R, R_Len),
+                      Op);
+   end Ghdl_Numeric_Std_Compare_Vec_Vec;
+
+   function Ghdl_Numeric_Std_Compare_Vec_Int (L : Ghdl_Ptr;
+                                              L_Len : Ghdl_Index_Type;
+                                              R : Ghdl_I32;
+                                              Op : Ghdl_I32) return Ghdl_I32 is
+   begin
+      return Compare (Vector_Operand (L, L_Len), Int_Operand (R), Op);
+   end Ghdl_Numeric_Std_Compare_Vec_Int;
+
+   function Ghdl_Numeric_Std_Compare_Int_Vec (L : Ghdl_I32;
+                                              R : Ghdl_Ptr;
+                                              R_Len : Ghdl_Index_Type;
+                                              Op : Ghdl_I32) return Ghdl_I32 is
+   begin
+      return Compare (Int_Operand (L), Vector_Operand (R, R_Len), Op);
+   end Ghdl_Numeric_Std_Compare_Int_Vec;
+
+   function Ghdl_Numeric_Std_To_Integer
+     (A : Ghdl_Ptr; A_Len : Ghdl_Index_Type; Op : Ghdl_I32) return Ghdl_I64
+   is
+      Arr : constant Ghdl_E8_Array_Base_Ptr := To_Ghdl_E8_Array_Base_Ptr (A);
+      Max : constant Ghdl_I64 := Ghdl_I64 (Ghdl_I32'Last);
+      Res : Ghdl_I64;
+      Sign, B : Bit_Value;
+   begin
+      if A_Len = 0 or else Has_Metavalue (Arr, A_Len) then
+         return Ghdl_I64'First;
+      end if;
+      Sign := (if Op = 1 then Element (Arr, 0) else 0);
+      --  For -1 on one bit the body warns about a truncation.
+      if Sign = 1 and A_Len = 1 then
+         return Ghdl_I64'First;
+      end if;
+      --  For a negative value, compute -(A + 1), which is not A.
+      Res := 0;
+      for I in 1 .. A_Len loop
+         B := Element (Arr, I - 1);
+         Res := Res * 2 + (if B = Sign then 0 else 1);
+         if Res > Max then
+            return Ghdl_I64'First;
+         end if;
+      end loop;
+      return (if Sign = 1 then -Res - 1 else Res);
+   end Ghdl_Numeric_Std_To_Integer;
+
+   --  Allocate a result of LEN elements.
+   function Allocate_Vector (Res : Ghdl_Str_Len_Ptr; Len : Ghdl_Index_Type)
+                            return Ghdl_E8_Array_Base_Ptr
+   is
+      Ptr : constant System.Address := Ghdl_Stack2_Allocate (Len);
+   begin
+      Res.Len := Len;
+      Res.Str := To_Ghdl_C_String (Ptr);
+      return To_Ghdl_E8_Array_Base_Ptr (To_Ghdl_Ptr (Ptr));
+   end Allocate_Vector;
+
+   procedure Ghdl_Numeric_Std_Resize (Res : Ghdl_Str_Len_Ptr;
+                                      A : Ghdl_Ptr;
+                                      A_Len : Ghdl_Index_Type;
+                                      Size : Ghdl_I32;
+                                      Op : Ghdl_I32)
+   is
+      Arr : constant Ghdl_E8_Array_Base_Ptr := To_Ghdl_E8_Array_Base_Ptr (A);
+      Len : constant Ghdl_Index_Type := Ghdl_Index_Type (Size);
+      V : constant Ghdl_E8_Array_Base_Ptr := Allocate_Vector (Res, Len);
+      Ext : Ghdl_E8;
+      --  Number of elements copied from the right of A.
+      Nbr : Ghdl_Index_Type;
+   begin
+      if Len = 0 then
+         return;
+      end if;
+      Ext := Std_Ulogic'Pos ('0');
+      Nbr := Ghdl_Index_Type'Min (A_Len, Len);
+      if Op = 1 and A_Len > 0 then
+         --  The sign is kept, also when truncating.
+         Ext := Arr (0);
+         Nbr := Nbr - 1;
+      end if;
+      for I in 1 .. Len - Nbr loop
+         V (I - 1) := Ext;
+      end loop;
+      for I in 1 .. Nbr loop
+         V (Len - I) := Arr (A_Len - I);
+      end loop;
+   end Ghdl_Numeric_Std_Resize;
+
+   procedure Ghdl_Numeric_Std_From_Integer (Res : Ghdl_Str_Len_Ptr;
+                                            Val : Ghdl_I32;
+                                            Size : Ghdl_I32;
+                                            Op : Ghdl_I32)
+   is
+      Len : constant Ghdl_Index_Type := Ghdl_Index_Type (Size);
+      V : Ghdl_E8_Array_Base_Ptr;
+      Invert : constant Boolean := Val < 0;
+      Rest : Ghdl_I32;
+      B : Boolean;
+   begin
+      --  The bits of a negative value are those of -(VAL + 1), inverted.
+      Rest := (if Invert then -(Val + 1) else Val);
+      if Len > 0 and Len < 32 then
+         --  Signed values need a sign bit.
+         if Shift_Right (To_Unsigned_64 (Ghdl_I64 (Rest)),
+                         Natural (Len) - Natural (Op)) /= 0
+         then
+            Res.Str := null;
+            return;
+         end if;
+      end if;
+      V := Allocate_Vector (Res, Len);
+      for I in 1 .. Len loop
+         B := (Rest mod 2 = 1) xor Invert;
+         V (Len - I) := Std_Ulogic'Pos ('0') + Boolean'Pos (B);
+         Rest := Rest / 2;
+      end loop;
+   end Ghdl_Numeric_Std_From_Integer;
 end Grt.Numeric_Std;

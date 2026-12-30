@@ -298,6 +298,14 @@ package Trans_Decls is
    Ghdl_Std_Logic_Vector_Map : O_Dnode;
    Ghdl_Std_Logic_Scalar_Logic : O_Dnode;
    Ghdl_Std_Logic_Scalar_Map : O_Dnode;
+   Ghdl_Std_Logic_Vector_To_01 : O_Dnode;
+   Ghdl_Std_Logic_Edge : O_Dnode;
+   Ghdl_Numeric_Std_Compare_Vec_Vec : O_Dnode;
+   Ghdl_Numeric_Std_Compare_Vec_Int : O_Dnode;
+   Ghdl_Numeric_Std_Compare_Int_Vec : O_Dnode;
+   Ghdl_Numeric_Std_To_Integer : O_Dnode;
+   Ghdl_Numeric_Std_Resize : O_Dnode;
+   Ghdl_Numeric_Std_From_Integer : O_Dnode;
 
    --  For To_String (vhdl 2008).
    Ghdl_To_String_I32 : O_Dnode;
