@@ -3231,6 +3231,14 @@ package body Synth.Vhdl_Eval is
                B := Map_X01Z (B);
                return Create_Memory_U8 (Std_Ulogic'Pos (B), Res_Typ);
             end;
+         when Iir_Predefined_Ieee_1164_To_UX01_Log =>
+            declare
+               B : Std_Ulogic;
+            begin
+               B := Read_Std_Logic (Param1.Mem, 0);
+               B := Map_UX01 (B);
+               return Create_Memory_U8 (Std_Ulogic'Pos (B), Res_Typ);
+            end;
          when Iir_Predefined_Ieee_1164_To_X01_Bit_Log =>
             declare
                B : Bit;
@@ -3252,7 +3260,7 @@ package body Synth.Vhdl_Eval is
                Res := Create_Memory (Bnd);
                for I in 1 .. Len loop
                   B := Read_Bit (Param1.Mem, I - 1);
-                  Write_Std_Logic (Res.Mem, Len - I, Bit2log_Table (B));
+                  Write_Std_Logic (Res.Mem, I - 1, Bit2log_Table (B));
                end loop;
                return Res;
             end;
@@ -3472,6 +3480,34 @@ package body Synth.Vhdl_Eval is
                 (Uns64 (Read_Discrete (Param1)),
                  Int64 (Param2.Typ.Abound.Len), Param2.Typ, Expr),
                False, True);
+         when Iir_Predefined_Ieee_Numeric_Std_Min_Sgn_Int =>
+            return Num_Std.Minmax
+              (Param1,
+               Eval_Signed_To_Log_Vector
+                (To_Uns64 (Read_Discrete (Param2)),
+                 Int64 (Param1.Typ.Abound.Len), Param1.Typ, Expr),
+               True, False);
+         when Iir_Predefined_Ieee_Numeric_Std_Min_Int_Sgn =>
+            return Num_Std.Minmax
+              (Param2,
+               Eval_Signed_To_Log_Vector
+                (To_Uns64 (Read_Discrete (Param1)),
+                 Int64 (Param2.Typ.Abound.Len), Param2.Typ, Expr),
+               True, False);
+         when Iir_Predefined_Ieee_Numeric_Std_Max_Sgn_Int =>
+            return Num_Std.Minmax
+              (Param1,
+               Eval_Signed_To_Log_Vector
+                (To_Uns64 (Read_Discrete (Param2)),
+                 Int64 (Param1.Typ.Abound.Len), Param1.Typ, Expr),
+               True, True);
+         when Iir_Predefined_Ieee_Numeric_Std_Max_Int_Sgn =>
+            return Num_Std.Minmax
+              (Param2,
+               Eval_Signed_To_Log_Vector
+                (To_Uns64 (Read_Discrete (Param1)),
+                 Int64 (Param2.Typ.Abound.Len), Param2.Typ, Expr),
+               True, True);
          when Iir_Predefined_Ieee_Numeric_Bit_Min_Uns_Nat =>
             return Num_Bit.Minmax
               (Param1,
