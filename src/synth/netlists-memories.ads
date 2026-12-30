@@ -55,4 +55,24 @@ package Netlists.Memories is
    --  Report the signals written by several processes which have not been
    --  converted to a RAM: there is no gate for them.
    procedure Check_Multiports (M : Module);
+
+   --  Also used by Netlists.Memarray.
+
+   --  Get the address of memidx INST, after possible truncation.
+   function Extract_Memidx_Addr (Ctxt : Context_Acc; Inst : Instance)
+                                return Net;
+
+   --  From constant net CST (used to initialize a memory), extract DEPTH sub
+   --  words (bits OFF:OFF + WD - 1).
+   --  Used when memories are split.
+   function Extract_Sub_Constant (Ctxt : Context_Acc;
+                                  Cst : Instance;
+                                  Cst_Wd : Uns32;
+                                  Off : Uns32;
+                                  Wd : Uns32;
+                                  Depth : Uns32) return Net;
+
+   --  Check if the index of Memidx MIDX is of the form: MAX - off,
+   --  where MAX is the maximum value of off.
+   function Is_Reverse_Range (Midx : Instance) return Boolean;
 end Netlists.Memories;
