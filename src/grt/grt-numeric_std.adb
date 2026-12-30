@@ -156,7 +156,7 @@ package body Grt.Numeric_Std is
    end Ghdl_Numeric_Std_Sub_Sgn;
 
    --  Vectors as arrays of 32 bits words, the least significant one first, for
-   --  "*".
+   --  "*", "/", "rem" and "mod".
    type Word_Array is array (Ghdl_Index_Type) of Ghdl_U32;
    type Word_Array_Acc is access Word_Array;
    function To_Word_Array_Acc is new Ada.Unchecked_Conversion
@@ -343,4 +343,244 @@ package body Grt.Numeric_Std is
    begin
       Multiply (Res, L, L_Len, R, R_Len, Is_Signed => True);
    end Ghdl_Numeric_Std_Mul_Sgn;
+
+   function Is_Zero (W : Word_Array_Acc; Nbr : Ghdl_Index_Type)
+                    return Boolean is
+   begin
+      for I in 1 .. Nbr loop
+         if W (I - 1) /= 0 then
+            return False;
+         end if;
+      end loop;
+      return True;
+   end Is_Zero;
+
+   --  True if the NBR words of L are greater or equal to those of R.
+   function Is_Ge (L, R : Word_Array_Acc; Nbr : Ghdl_Index_Type)
+                  return Boolean is
+   begin
+      for I in reverse 1 .. Nbr loop
+         if L (I - 1) /= R (I - 1) then
+            return L (I - 1) > R (I - 1);
+         end if;
+      end loop;
+      return True;
+   end Is_Ge;
+
+   --  RES := L - R, on NBR words.  RES may be L or R.
+   procedure Subtract (Res, L, R : Word_Array_Acc; Nbr : Ghdl_Index_Type)
+   is
+      Acc : Ghdl_U64;
+      Borrow : Ghdl_U64 := 0;
+   begin
+      for I in 1 .. Nbr loop
+         Acc := Ghdl_U64 (L (I - 1)) - Ghdl_U64 (R (I - 1)) - Borrow;
+         Res (I - 1) := Ghdl_U32 (Acc and 16#ffff_ffff#);
+         Borrow := Shift_Right (Acc, 63);
+      end loop;
+   end Subtract;
+
+   --  Set Q to NUM / DENOM and M to NUM rem DENOM, DENOM not being 0.  NUM
+   --  and Q have NUM_LEN bits, DENOM and M have NBR words, and NBR is large
+   --  enough for both operands and one more bit.
+   procedure Divide_Words (Num : Word_Array_Acc;
+                           Num_Len : Ghdl_Index_Type;
+                           Denom : Word_Array_Acc;
+                           Nbr : Ghdl_Index_Type;
+                           Q : Word_Array_Acc;
+                           M : Word_Array_Acc) is
+   begin
+      --  One bit at a time, from the most significant one of NUM.
+      for I in reverse 0 .. Integer (Num_Len) - 1 loop
+         declare
+            Pos : constant Ghdl_Index_Type := Ghdl_Index_Type (I);
+            Bit : constant Ghdl_U32 :=
+              Shift_Right (Num (Pos / 32), Natural (Pos mod 32)) and 1;
+            Carry : Ghdl_U32 := Bit;
+            Next : Ghdl_U32;
+         begin
+            --  M := 2 * M + BIT
+            for J in 1 .. Nbr loop
+               Next := Shift_Right (M (J - 1), 31);
+               M (J - 1) := Shift_Left (M (J - 1), 1) or Carry;
+               Carry := Next;
+            end loop;
+
+            if Is_Ge (M, Denom, Nbr) then
+               Subtract (M, M, Denom, Nbr);
+               Q (Pos / 32) := Q (Pos / 32)
+                 or Shift_Left (Ghdl_U32'(1), Natural (Pos mod 32));
+            end if;
+         end;
+      end loop;
+   end Divide_Words;
+
+   type Division_Kind is (Quotient, Remainder, Modulus);
+
+   procedure Divide (Res : Ghdl_Str_Len_Ptr;
+                     L : Ghdl_Ptr;
+                     L_Len : Ghdl_Index_Type;
+                     R : Ghdl_Ptr;
+                     R_Len : Ghdl_Index_Type;
+                     Kind : Division_Kind;
+                     Is_Signed : Boolean)
+   is
+      L_Arr : constant Ghdl_E8_Array_Base_Ptr :=
+        To_Ghdl_E8_Array_Base_Ptr (L);
+      R_Arr : constant Ghdl_E8_Array_Base_Ptr :=
+        To_Ghdl_E8_Array_Base_Ptr (R);
+      Len, Nbr : Ghdl_Index_Type;
+      V : Ghdl_E8_Array_Base_Ptr;
+      Lw, Rw, Lx, Rx, Q, M : Word_Array_Acc;
+      L_Neg, R_Neg : Boolean;
+
+      --  Extend the words of W, of a value of LEN bits, to NBR words.
+      function Extend (W : Word_Array_Acc; Len : Ghdl_Index_Type)
+                      return Word_Array_Acc
+      is
+         E : constant Word_Array_Acc := New_Words (Nbr);
+      begin
+         for I in 1 .. Nbr_Words (Len) loop
+            E (I - 1) := W (I - 1);
+         end loop;
+         return E;
+      end Extend;
+   begin
+      if L_Len = 0 or R_Len = 0 then
+         Len := 0;
+      elsif Kind = Quotient then
+         Len := L_Len;
+      else
+         Len := R_Len;
+      end if;
+      Allocate_Result (Res, Len, V);
+      if Len = 0 then
+         return;
+      end if;
+
+      if Has_Metavalue (L_Arr, L_Len) or else Has_Metavalue (R_Arr, R_Len)
+      then
+         Set_Unknown (V, Len);
+         return;
+      end if;
+
+      Load (L_Arr, L_Len, Is_Signed, Lw, L_Neg);
+      Load (R_Arr, R_Len, Is_Signed, Rw, R_Neg);
+      if Is_Zero (Rw, Nbr_Words (R_Len)) then
+         Res.Str := null;
+         return;
+      end if;
+
+      --  Divide_Words needs one more bit than the operands.
+      if L_Len <= 64 and R_Len <= 64 then
+         Nbr := Nbr_Words (Ghdl_Index_Type'Max (L_Len, R_Len));
+      else
+         Nbr := Nbr_Words (Ghdl_Index_Type'Max (L_Len, R_Len) + 1);
+      end if;
+      Lx := Extend (Lw, L_Len);
+      Rx := Extend (Rw, R_Len);
+      Q := New_Words (Nbr);
+      M := New_Words (Nbr);
+      if Nbr <= 2 then
+         --  Operands of at most 64 bits.
+         declare
+            function Value (W : Word_Array_Acc) return Ghdl_U64 is
+            begin
+               if Nbr = 1 then
+                  return Ghdl_U64 (W (0));
+               else
+                  return Ghdl_U64 (W (0)) or Shift_Left (Ghdl_U64 (W (1)), 32);
+               end if;
+            end Value;
+
+            procedure Set (W : Word_Array_Acc; Val : Ghdl_U64) is
+            begin
+               W (0) := Ghdl_U32 (Val and 16#ffff_ffff#);
+               if Nbr = 2 then
+                  W (1) := Ghdl_U32 (Shift_Right (Val, 32));
+               end if;
+            end Set;
+
+            Num : constant Ghdl_U64 := Value (Lx);
+            Denom : constant Ghdl_U64 := Value (Rx);
+         begin
+            Set (Q, Num / Denom);
+            Set (M, Num mod Denom);
+         end;
+      else
+         Divide_Words (Lx, L_Len, Rx, Nbr, Q, M);
+      end if;
+
+      case Kind is
+         when Quotient =>
+            if L_Neg /= R_Neg then
+               Negate (Q, Nbr);
+            end if;
+            Store (V, Len, Q);
+         when Remainder =>
+            if L_Neg then
+               Negate (M, Nbr);
+            end if;
+            Store (V, Len, M);
+         when Modulus =>
+            --  As in the body, the sign of L is here the one of its leftmost
+            --  element only if it is '1' (not 'H').
+            L_Neg := Std_Ulogic'Val (L_Arr (0)) = '1';
+            if R_Neg and L_Neg then
+               Negate (M, Nbr);
+            elsif not Is_Zero (M, Nbr) then
+               if R_Neg then
+                  Subtract (M, M, Rx, Nbr);
+               elsif L_Neg then
+                  Subtract (M, Rx, M, Nbr);
+               end if;
+            end if;
+            Store (V, Len, M);
+      end case;
+   end Divide;
+
+   procedure Ghdl_Numeric_Std_Div_Uns (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type) is
+   begin
+      Divide (Res, L, L_Len, R, R_Len, Quotient, Is_Signed => False);
+   end Ghdl_Numeric_Std_Div_Uns;
+
+   procedure Ghdl_Numeric_Std_Div_Sgn (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type) is
+   begin
+      Divide (Res, L, L_Len, R, R_Len, Quotient, Is_Signed => True);
+   end Ghdl_Numeric_Std_Div_Sgn;
+
+   procedure Ghdl_Numeric_Std_Rem_Uns (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type) is
+   begin
+      Divide (Res, L, L_Len, R, R_Len, Remainder, Is_Signed => False);
+   end Ghdl_Numeric_Std_Rem_Uns;
+
+   procedure Ghdl_Numeric_Std_Rem_Sgn (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type) is
+   begin
+      Divide (Res, L, L_Len, R, R_Len, Remainder, Is_Signed => True);
+   end Ghdl_Numeric_Std_Rem_Sgn;
+
+   procedure Ghdl_Numeric_Std_Mod_Sgn (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type) is
+   begin
+      Divide (Res, L, L_Len, R, R_Len, Modulus, Is_Signed => True);
+   end Ghdl_Numeric_Std_Mod_Sgn;
 end Grt.Numeric_Std;
