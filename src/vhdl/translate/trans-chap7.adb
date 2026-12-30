@@ -864,6 +864,10 @@ package body Trans.Chap7 is
             return Ghdl_Numeric_Std_Sub_Uns;
          when Iir_Predefined_Ieee_Numeric_Std_Sub_Sgn_Sgn =>
             return Ghdl_Numeric_Std_Sub_Sgn;
+         when Iir_Predefined_Ieee_Numeric_Std_Mul_Uns_Uns =>
+            return Ghdl_Numeric_Std_Mul_Uns;
+         when Iir_Predefined_Ieee_Numeric_Std_Mul_Sgn_Sgn =>
+            return Ghdl_Numeric_Std_Mul_Sgn;
          when others =>
             return O_Dnode_Null;
       end case;

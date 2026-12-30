@@ -5,7 +5,9 @@
 for std in 93 08; do
     export GHDL_STD_FLAGS=--std=$std
     analyze tb.vhdl
+    analyze mul.vhdl
     elab_simulate tb
+    elab_simulate mul
     clean
 done
 

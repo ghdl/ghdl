@@ -495,6 +495,10 @@ package body Trans_Link is
            Grt.Numeric_Std.Ghdl_Numeric_Std_Sub_Uns'Address);
       Def (Trans_Decls.Ghdl_Numeric_Std_Sub_Sgn,
            Grt.Numeric_Std.Ghdl_Numeric_Std_Sub_Sgn'Address);
+      Def (Trans_Decls.Ghdl_Numeric_Std_Mul_Uns,
+           Grt.Numeric_Std.Ghdl_Numeric_Std_Mul_Uns'Address);
+      Def (Trans_Decls.Ghdl_Numeric_Std_Mul_Sgn,
+           Grt.Numeric_Std.Ghdl_Numeric_Std_Mul_Sgn'Address);
 
       Def (Trans_Decls.Ghdl_To_String_I32,
            Grt.Images.Ghdl_To_String_I32'Address);

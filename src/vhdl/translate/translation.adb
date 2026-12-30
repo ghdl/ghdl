@@ -2194,6 +2194,8 @@ package body Translation is
       Create_Numeric_Std_Subprogram ("add_sgn", Ghdl_Numeric_Std_Add_Sgn);
       Create_Numeric_Std_Subprogram ("sub_uns", Ghdl_Numeric_Std_Sub_Uns);
       Create_Numeric_Std_Subprogram ("sub_sgn", Ghdl_Numeric_Std_Sub_Sgn);
+      Create_Numeric_Std_Subprogram ("mul_uns", Ghdl_Numeric_Std_Mul_Uns);
+      Create_Numeric_Std_Subprogram ("mul_sgn", Ghdl_Numeric_Std_Mul_Sgn);
 
       --  Create To_String subprograms.
       Create_To_String_Subprogram
