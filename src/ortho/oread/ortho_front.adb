@@ -2857,6 +2857,37 @@ package body Ortho_Front is
       return Res;
    end Parse_Array_Aggregate;
 
+   function Parse_Record_Aggregate
+     (Aggr_Type : Node_Acc; Fields : Node_Array_Acc) return O_Cnode
+   is
+      Constr : O_Record_Aggr_List;
+      Res : O_Cnode;
+   begin
+      Expect (Tok_Left_Brace);
+      Next_Token;
+      Start_Record_Aggr (Constr, Aggr_Type.Type_Onode);
+      for I in Fields'Range loop
+         if I /= 1 then
+            Expect (Tok_Comma);
+            Next_Token;
+         end if;
+         if Tok = Tok_Dot then
+            Next_Expect (Tok_Ident);
+            if Token_Sym /= Fields (I).Field_Ident then
+               Parse_Error ("bad field name");
+            end if;
+            Next_Expect (Tok_Equal);
+            Next_Token;
+         end if;
+         New_Record_Aggr_El
+           (Constr, Parse_Constant_Value (Fields (I).Field_Type));
+      end loop;
+      Finish_Record_Aggr (Constr, Res);
+      Expect (Tok_Right_Brace);
+      Next_Token;
+      return Res;
+   end Parse_Record_Aggregate;
+
    function Parse_Constant_Value (Atype : Node_Acc) return O_Cnode
    is
       Res : O_Cnode;
@@ -2875,41 +2906,14 @@ package body Ortho_Front is
            | Type_Access =>
             --return Parse_Primary_Expression (Atype);
             return Parse_Typed_Literal (Atype);
+         when Type_Subrecord =>
+            return Parse_Record_Aggregate (Atype, Atype.Subrecord_Fields);
          when Type_Record =>
             if Tok = Tok_Ident then
                --  Default value ?
                return Parse_Typed_Literal (Atype);
             end if;
-
-            declare
-               Constr : O_Record_Aggr_List;
-               Fields : Node_Array_Acc;
-            begin
-               Expect (Tok_Left_Brace);
-               Next_Token;
-               Start_Record_Aggr (Constr, Atype.Type_Onode);
-               Fields := Atype.Record_Union_Fields;
-               for I in Fields'Range loop
-                  if I /= 1 then
-                     Expect (Tok_Comma);
-                     Next_Token;
-                  end if;
-                  if Tok = Tok_Dot then
-                     Next_Expect (Tok_Ident);
-                     if Token_Sym /= Fields (I).Field_Ident then
-                        Parse_Error ("bad field name");
-                     end if;
-                     Next_Expect (Tok_Equal);
-                     Next_Token;
-                  end if;
-                  New_Record_Aggr_El
-                    (Constr, Parse_Constant_Value (Fields (I).Field_Type));
-               end loop;
-               Finish_Record_Aggr (Constr, Res);
-               Expect (Tok_Right_Brace);
-               Next_Token;
-               return Res;
-            end;
+            return Parse_Record_Aggregate (Atype, Atype.Record_Union_Fields);
 
          when Type_Union =>
             if Tok = Tok_Ident then
