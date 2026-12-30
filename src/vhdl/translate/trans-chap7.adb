@@ -4741,6 +4741,80 @@ package body Trans.Chap7 is
       return New_Convert_Ov (New_Function_Call (Constr), Ptype);
    end Gen_Deref;
 
+   function Bounds_Acc_To_Fat_Pointer (Ptr : O_Dnode; Acc_Type : Iir)
+                                      return Mnode
+   is
+      D_Type   : constant Iir :=
+        Get_Designated_Type (Get_Base_Type (Acc_Type));
+      D_Info   : constant Type_Info_Acc := Get_Info (D_Type);
+      Res : Mnode;
+   begin
+      Res := Dv2M (Create_Temp (D_Info.Ortho_Type (Mode_Value)),
+                   D_Info, Mode_Value);
+
+      New_Assign_Stmt
+        (M2Lp (Chap3.Get_Composite_Bounds (Res)),
+         New_Convert_Ov (New_Obj_Value (Ptr), D_Info.B.Bounds_Ptr_Type));
+      New_Assign_Stmt
+        (M2Lp (Chap3.Get_Composite_Base (Res)),
+         Chap3.Get_Bounds_Acc_Base (New_Obj_Value (Ptr), D_Type));
+      return Res;
+   end Bounds_Acc_To_Fat_Pointer;
+
+   --  Allocate an array of type D_TYPE (accessed by a pointer to its bounds)
+   --  and build the aggregate AGGR directly in it: the object may be too large
+   --  for a temporary on the stack.  Store the access value in SLOT.
+   procedure Translate_Allocator_Aggregate
+     (Slot : O_Dnode; Aggr : Iir; Q_Type : Iir; D_Type : Iir; A_Type : Iir)
+   is
+      D_Info : constant Type_Info_Acc := Get_Info (D_Type);
+      Ptr_Type : constant O_Tnode := D_Info.Ortho_Ptr_Type (Mode_Value);
+      Aggr_Type : Iir;
+      Tinfo : Type_Info_Acc;
+      Bounds : Mnode;
+      Bounds_Size : O_Cnode;
+      Ptr : O_Dnode;
+   begin
+      --  Same choice of the subtype as Translate_Aggregate_Expression, so
+      --  that the bounds and the checks don't depend on where the aggregate
+      --  is built.
+      Aggr_Type := Get_Type (Aggr);
+      if Is_Fully_Constrained_Type (Q_Type) then
+         Aggr_Type := Q_Type;
+      end if;
+
+      if Get_Constraint_State (Aggr_Type) /= Fully_Constrained then
+         Tinfo := Get_Info (Aggr_Type);
+         if Tinfo = null then
+            Aggr_Type := Get_Base_Type (Aggr_Type);
+            Tinfo := Get_Info (Aggr_Type);
+         end if;
+         Bounds := Create_Temp_Bounds (Tinfo);
+         Translate_Aggregate_Bounds (Bounds, Aggr, Mode_Value);
+      else
+         Chap3.Create_Composite_Subtype (Aggr_Type);
+         Bounds := Stabilize (Chap3.Get_Composite_Type_Bounds (Aggr_Type));
+      end if;
+
+      Bounds_Size := New_Sizeof (D_Info.B.Bounds_Type, Ghdl_Index_Type);
+      New_Assign_Stmt
+        (New_Obj (Slot),
+         Gen_Heap_Alloc
+           (New_Dyadic_Op
+              (ON_Add_Ov,
+               New_Lit (Bounds_Size),
+               Chap3.Get_Subtype_Size (D_Type, Bounds, Mode_Value))));
+
+      Ptr := Create_Temp (Ptr_Type);
+      New_Assign_Stmt
+        (New_Obj (Ptr), Gen_Deref (New_Obj_Value (Slot), Ptr_Type));
+      Gen_Memcpy
+        (New_Obj_Value (Ptr), M2Addr (Bounds), New_Lit (Bounds_Size));
+
+      Translate_Aggregate
+        (Bounds_Acc_To_Fat_Pointer (Ptr, A_Type), Aggr_Type, Aggr);
+   end Translate_Allocator_Aggregate;
+
    function Translate_Allocator_By_Expression (Expr : Iir) return O_Enode
    is
       --  TODO: the constraint from an access subtype is ignored.
@@ -4750,7 +4824,24 @@ package body Trans.Chap7 is
       D_Info : constant Type_Info_Acc := Get_Info (D_Type);
       Val    : O_Enode;
       Slot : O_Dnode;
+      Sub_Expr : Iir;
    begin
+      Sub_Expr := Get_Expression (Expr);
+      if Get_Kind (Sub_Expr) = Iir_Kind_Qualified_Expression then
+         Sub_Expr := Get_Expression (Sub_Expr);
+      end if;
+      if A_Info.Type_Mode = Type_Mode_Bounds_Acc
+        and then Get_Kind (Sub_Expr) = Iir_Kind_Aggregate
+        and then Get_Expr_Staticness (Sub_Expr) /= Locally
+        and then Get_Kind (D_Type) in Iir_Kinds_Array_Type_Definition
+        and then Is_Fully_Constrained_Type (Get_Element_Subtype (D_Type))
+      then
+         Slot := Create_Temp (Ghdl_Access_Type);
+         Translate_Allocator_Aggregate
+           (Slot, Sub_Expr, Get_Type (Get_Expression (Expr)), D_Type, A_Type);
+         return New_Obj_Value (Slot);
+      end if;
+
       --  Compute the expression.
       Val := Translate_Expression (Get_Expression (Expr), D_Type);
 
@@ -4828,26 +4919,6 @@ package body Trans.Chap7 is
 
       return New_Obj_Value (Slot);
    end Translate_Allocator_By_Expression;
-
-   function Bounds_Acc_To_Fat_Pointer (Ptr : O_Dnode; Acc_Type : Iir)
-                                      return Mnode
-   is
-      D_Type   : constant Iir :=
-        Get_Designated_Type (Get_Base_Type (Acc_Type));
-      D_Info   : constant Type_Info_Acc := Get_Info (D_Type);
-      Res : Mnode;
-   begin
-      Res := Dv2M (Create_Temp (D_Info.Ortho_Type (Mode_Value)),
-                   D_Info, Mode_Value);
-
-      New_Assign_Stmt
-        (M2Lp (Chap3.Get_Composite_Bounds (Res)),
-         New_Convert_Ov (New_Obj_Value (Ptr), D_Info.B.Bounds_Ptr_Type));
-      New_Assign_Stmt
-        (M2Lp (Chap3.Get_Composite_Base (Res)),
-         Chap3.Get_Bounds_Acc_Base (New_Obj_Value (Ptr), D_Type));
-      return Res;
-   end Bounds_Acc_To_Fat_Pointer;
 
    function Translate_Allocator_By_Subtype (Expr : Iir) return O_Enode
    is
