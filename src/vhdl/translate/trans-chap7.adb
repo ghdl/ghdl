@@ -4931,6 +4931,7 @@ package body Trans.Chap7 is
    end Translate_Allocator_By_Subtype;
 
    --  Likewise, but only for arrays.
+   --  Note: RES and SRC must be stable.
    procedure Translate_Type_Conversion_Only_Array_Bounds
      (Res : Mnode; Src : Mnode; Res_Type : Iir; Src_Type : Iir; Loc : Iir)
    is
@@ -5046,7 +5047,7 @@ package body Trans.Chap7 is
    begin
       if Get_Kind (Res_Type) in Iir_Kinds_Array_Type_Definition then
          Translate_Type_Conversion_Only_Array_Bounds
-           (Res, Src, Res_Type, Src_Type, Loc);
+           (Stabilize (Res), Stabilize (Src), Res_Type, Src_Type, Loc);
       else
          --  Conversion between records are only possible for the same type.
          pragma Assert (Get_Base_Type (Res_Type) = Get_Base_Type (Src_Type));
