@@ -154,4 +154,193 @@ package body Grt.Numeric_Std is
       Add_Sub (Res, L, L_Len, R, R_Len,
                Is_Signed => True, Is_Sub => True);
    end Ghdl_Numeric_Std_Sub_Sgn;
+
+   --  Vectors as arrays of 32 bits words, the least significant one first, for
+   --  "*".
+   type Word_Array is array (Ghdl_Index_Type) of Ghdl_U32;
+   type Word_Array_Acc is access Word_Array;
+   function To_Word_Array_Acc is new Ada.Unchecked_Conversion
+     (System.Address, Word_Array_Acc);
+
+   function Nbr_Words (Len : Ghdl_Index_Type) return Ghdl_Index_Type is
+   begin
+      return (Len + 31) / 32;
+   end Nbr_Words;
+
+   --  Allocate NBR words set to 0.
+   function New_Words (Nbr : Ghdl_Index_Type) return Word_Array_Acc
+   is
+      Res : constant Word_Array_Acc :=
+        To_Word_Array_Acc (Ghdl_Stack2_Allocate (Nbr * 4));
+   begin
+      for I in 1 .. Nbr loop
+         Res (I - 1) := 0;
+      end loop;
+      return Res;
+   end New_Words;
+
+   --  Two's complement of the NBR words of W.
+   procedure Negate (W : Word_Array_Acc; Nbr : Ghdl_Index_Type)
+   is
+      Carry : Ghdl_U32 := 1;
+   begin
+      for I in 1 .. Nbr loop
+         W (I - 1) := (not W (I - 1)) + Carry;
+         if W (I - 1) /= 0 then
+            Carry := 0;
+         end if;
+      end loop;
+   end Negate;
+
+   --  Value of the LEN elements of V, which have no metavalue.  If IS_SIGNED,
+   --  return the absolute value and set NEG if V is negative.
+   procedure Load (V : Ghdl_E8_Array_Base_Ptr;
+                   Len : Ghdl_Index_Type;
+                   Is_Signed : Boolean;
+                   W : out Word_Array_Acc;
+                   Neg : out Boolean)
+   is
+      Nbr : constant Ghdl_Index_Type := Nbr_Words (Len);
+   begin
+      W := New_Words (Nbr);
+      --  One word at a time, from its most significant bit.  V (I) is '0',
+      --  '1', 'L' or 'H': its value is its lowest bit.
+      for J in 1 .. Nbr loop
+         declare
+            Last : constant Ghdl_Index_Type := Len - (J - 1) * 32;
+            Word : Ghdl_U32 := 0;
+         begin
+            for I in Last - Ghdl_Index_Type'Min (Last, 32) .. Last - 1 loop
+               Word := Shift_Left (Word, 1) or Ghdl_U32 (V (I) and 1);
+            end loop;
+            W (J - 1) := Word;
+         end;
+      end loop;
+
+      Neg := Is_Signed and then Element (V, 0) = 1;
+      if Neg then
+         Negate (W, Nbr);
+         if Len mod 32 /= 0 then
+            W (Nbr - 1) := W (Nbr - 1)
+              and (Shift_Left (Ghdl_U32'(1), Natural (Len mod 32)) - 1);
+         end if;
+      end if;
+   end Load;
+
+   --  Set the LEN elements of V from the words of W.
+   procedure Store (V : Ghdl_E8_Array_Base_Ptr;
+                    Len : Ghdl_Index_Type;
+                    W : Word_Array_Acc) is
+   begin
+      for J in 1 .. Nbr_Words (Len) loop
+         declare
+            Last : constant Ghdl_Index_Type := Len - (J - 1) * 32;
+            Word : Ghdl_U32 := W (J - 1);
+         begin
+            for I in reverse Last - Ghdl_Index_Type'Min (Last, 32) .. Last - 1
+            loop
+               V (I) := Std_Ulogic'Pos ('0') + Ghdl_E8 (Word and 1);
+               Word := Shift_Right (Word, 1);
+            end loop;
+         end;
+      end loop;
+   end Store;
+
+   --  Allocate the result, of length LEN.  V is null if LEN is 0.
+   procedure Allocate_Result (Res : Ghdl_Str_Len_Ptr;
+                              Len : Ghdl_Index_Type;
+                              V : out Ghdl_E8_Array_Base_Ptr)
+   is
+      Ptr : constant System.Address := Ghdl_Stack2_Allocate (Len);
+   begin
+      Res.Len := Len;
+      Res.Str := To_Ghdl_C_String (Ptr);
+      if Len = 0 then
+         V := null;
+      else
+         V := To_Ghdl_E8_Array_Base_Ptr (To_Ghdl_Ptr (Ptr));
+      end if;
+   end Allocate_Result;
+
+   procedure Set_Unknown (V : Ghdl_E8_Array_Base_Ptr;
+                          Len : Ghdl_Index_Type) is
+   begin
+      for I in 1 .. Len loop
+         V (I - 1) := Std_Ulogic'Pos ('X');
+      end loop;
+   end Set_Unknown;
+
+   procedure Multiply (Res : Ghdl_Str_Len_Ptr;
+                       L : Ghdl_Ptr;
+                       L_Len : Ghdl_Index_Type;
+                       R : Ghdl_Ptr;
+                       R_Len : Ghdl_Index_Type;
+                       Is_Signed : Boolean)
+   is
+      L_Arr : constant Ghdl_E8_Array_Base_Ptr :=
+        To_Ghdl_E8_Array_Base_Ptr (L);
+      R_Arr : constant Ghdl_E8_Array_Base_Ptr :=
+        To_Ghdl_E8_Array_Base_Ptr (R);
+      Len, L_Nbr, R_Nbr, Nbr : Ghdl_Index_Type;
+      V : Ghdl_E8_Array_Base_Ptr;
+      Lw, Rw, Pw : Word_Array_Acc;
+      L_Neg, R_Neg : Boolean;
+      Acc : Ghdl_U64;
+   begin
+      if L_Len = 0 or R_Len = 0 then
+         Len := 0;
+      else
+         Len := L_Len + R_Len;
+      end if;
+      Allocate_Result (Res, Len, V);
+      if Len = 0 then
+         return;
+      end if;
+
+      if Has_Metavalue (L_Arr, L_Len) or else Has_Metavalue (R_Arr, R_Len)
+      then
+         Set_Unknown (V, Len);
+         return;
+      end if;
+
+      Load (L_Arr, L_Len, Is_Signed, Lw, L_Neg);
+      Load (R_Arr, R_Len, Is_Signed, Rw, R_Neg);
+      L_Nbr := Nbr_Words (L_Len);
+      R_Nbr := Nbr_Words (R_Len);
+      Nbr := L_Nbr + R_Nbr;
+      Pw := New_Words (Nbr);
+      for I in 1 .. L_Nbr loop
+         Acc := 0;
+         for J in 1 .. R_Nbr loop
+            Acc := Acc + Ghdl_U64 (Lw (I - 1)) * Ghdl_U64 (Rw (J - 1))
+              + Ghdl_U64 (Pw (I + J - 2));
+            Pw (I + J - 2) := Ghdl_U32 (Acc and 16#ffff_ffff#);
+            Acc := Shift_Right (Acc, 32);
+         end loop;
+         Pw (I + R_Nbr - 1) := Ghdl_U32 (Acc);
+      end loop;
+
+      if L_Neg /= R_Neg then
+         Negate (Pw, Nbr);
+      end if;
+      Store (V, Len, Pw);
+   end Multiply;
+
+   procedure Ghdl_Numeric_Std_Mul_Uns (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type) is
+   begin
+      Multiply (Res, L, L_Len, R, R_Len, Is_Signed => False);
+   end Ghdl_Numeric_Std_Mul_Uns;
+
+   procedure Ghdl_Numeric_Std_Mul_Sgn (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type) is
+   begin
+      Multiply (Res, L, L_Len, R, R_Len, Is_Signed => True);
+   end Ghdl_Numeric_Std_Mul_Sgn;
 end Grt.Numeric_Std;

@@ -286,6 +286,8 @@ package Trans_Decls is
    Ghdl_Numeric_Std_Add_Sgn : O_Dnode;
    Ghdl_Numeric_Std_Sub_Uns : O_Dnode;
    Ghdl_Numeric_Std_Sub_Sgn : O_Dnode;
+   Ghdl_Numeric_Std_Mul_Uns : O_Dnode;
+   Ghdl_Numeric_Std_Mul_Sgn : O_Dnode;
 
    --  For To_String (vhdl 2008).
    Ghdl_To_String_I32 : O_Dnode;

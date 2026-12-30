@@ -47,6 +47,19 @@ package Grt.Numeric_Std is
                                        L_Len : Ghdl_Index_Type;
                                        R : Ghdl_Ptr;
                                        R_Len : Ghdl_Index_Type);
+
+   --  "*" of two unsigned or two signed vectors.  The result has the sum of
+   --  the lengths of the operands (0 if one operand is null).
+   procedure Ghdl_Numeric_Std_Mul_Uns (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type);
+   procedure Ghdl_Numeric_Std_Mul_Sgn (Res : Ghdl_Str_Len_Ptr;
+                                       L : Ghdl_Ptr;
+                                       L_Len : Ghdl_Index_Type;
+                                       R : Ghdl_Ptr;
+                                       R_Len : Ghdl_Index_Type);
 private
    pragma Export (C, Ghdl_Numeric_Std_Add_Uns,
                   "__ghdl_numeric_std_add_uns");
@@ -56,4 +69,8 @@ private
                   "__ghdl_numeric_std_sub_uns");
    pragma Export (C, Ghdl_Numeric_Std_Sub_Sgn,
                   "__ghdl_numeric_std_sub_sgn");
+   pragma Export (C, Ghdl_Numeric_Std_Mul_Uns,
+                  "__ghdl_numeric_std_mul_uns");
+   pragma Export (C, Ghdl_Numeric_Std_Mul_Sgn,
+                  "__ghdl_numeric_std_mul_sgn");
 end Grt.Numeric_Std;
