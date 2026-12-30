@@ -17,6 +17,7 @@
 with Grt.Algos;
 with Errorout; use Errorout;
 with Name_Table;
+with Std_Names;
 with Str_Table;
 with Flags; use Flags;
 
@@ -915,10 +916,29 @@ package body Vhdl.Sem_Expr is
    is
       pragma Assert (Get_Kind (Imp) = Iir_Kind_Function_Declaration);
       Parent : constant Iir := Get_Parent (Imp);
+      Unit : Iir;
+      Id : Name_Id;
    begin
-      --  TODO: numeric_bit, numeric_bit_unsigned, numeric_std_unsigned.
-      return Parent = Vhdl.Ieee.Numeric.Numeric_Std_Pkg
-        or Parent = Vhdl.Ieee.Std_Logic_1164.Std_Logic_1164_Pkg;
+      --  LRM08 9.4.2 includes all the operations of these packages, but only
+      --  those which are recognized can be evaluated.
+      if Get_Implicit_Definition (Imp) not in Iir_Predefined_IEEE_Explicit
+        or else Get_Kind (Parent) /= Iir_Kind_Package_Declaration
+      then
+         return False;
+      end if;
+      Unit := Get_Parent (Parent);
+      if Get_Kind (Unit) /= Iir_Kind_Design_Unit
+        or else (Get_Identifier (Get_Library (Get_Design_File (Unit)))
+                   /= Std_Names.Name_Ieee)
+      then
+         return False;
+      end if;
+      Id := Get_Identifier (Parent);
+      return Id = Std_Names.Name_Std_Logic_1164
+        or Id = Std_Names.Name_Numeric_Bit
+        or Id = Std_Names.Name_Numeric_Std
+        or Id = Std_Names.Name_Numeric_Std_Unsigned
+        or Id = Name_Table.Get_Identifier ("numeric_bit_unsigned");
    end Is_Ieee_Operation;
 
    procedure Set_Function_Call_Staticness (Expr : Iir; Imp : Iir)
@@ -996,13 +1016,8 @@ package body Vhdl.Sem_Expr is
                   --  Predefined functions such as Now, Endfile are not static.
                   Staticness := None;
                when Iir_Predefined_Explicit =>
-                  --  The functions of these packages which are not
-                  --  recognized cannot be evaluated by the analyzer: keep
-                  --  them globally static.
                   if Vhdl_Std >= Vhdl_08
                     and then Is_Ieee_Operation (Imp)
-                    and then
-                    Get_Implicit_Definition (Imp) /= Iir_Predefined_None
                   then
                      null;
                   elsif Get_Pure_Flag (Imp) then
