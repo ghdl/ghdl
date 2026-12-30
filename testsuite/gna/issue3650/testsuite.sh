@@ -10,7 +10,10 @@ for std in 93 08; do
     elab_simulate tb
     elab_simulate div
     elab_simulate mul
-    clean
+    analyze logic.vhdl
+elab_simulate logic
+
+clean
 done
 
 echo "Test successful"

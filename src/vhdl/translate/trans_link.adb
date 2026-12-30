@@ -509,6 +509,14 @@ package body Trans_Link is
            Grt.Numeric_Std.Ghdl_Numeric_Std_Rem_Sgn'Address);
       Def (Trans_Decls.Ghdl_Numeric_Std_Mod_Sgn,
            Grt.Numeric_Std.Ghdl_Numeric_Std_Mod_Sgn'Address);
+      Def (Trans_Decls.Ghdl_Std_Logic_Vector_Logic,
+           Grt.Std_Logic_1164.Ghdl_Std_Logic_Vector_Logic'Address);
+      Def (Trans_Decls.Ghdl_Std_Logic_Vector_Map,
+           Grt.Std_Logic_1164.Ghdl_Std_Logic_Vector_Map'Address);
+      Def (Trans_Decls.Ghdl_Std_Logic_Scalar_Logic,
+           Grt.Std_Logic_1164.Ghdl_Std_Logic_Scalar_Logic'Address);
+      Def (Trans_Decls.Ghdl_Std_Logic_Scalar_Map,
+           Grt.Std_Logic_1164.Ghdl_Std_Logic_Scalar_Map'Address);
 
       Def (Trans_Decls.Ghdl_To_String_I32,
            Grt.Images.Ghdl_To_String_I32'Address);
