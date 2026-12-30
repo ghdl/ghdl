@@ -333,6 +333,48 @@ package body Netlists.Rename is
       end case;
    end Image_Sname;
 
+   --  Return True if the name of a port of M contains STR.
+   function Has_Port_Containing (M : Module; Str : String) return Boolean
+   is
+      function Contains (Name : Sname) return Boolean
+      is
+         Img : constant String := Image_Sname (Name);
+      begin
+         for I in Img'First .. Img'Last - Str'Length + 1 loop
+            if Img (I .. I + Str'Length - 1) = Str then
+               return True;
+            end if;
+         end loop;
+         return False;
+      end Contains;
+   begin
+      for I in 1 .. Get_Nbr_Inputs (M) loop
+         if Contains (Get_Input_Desc (M, I - 1).Name) then
+            return True;
+         end if;
+      end loop;
+      for I in 1 .. Get_Nbr_Outputs (M) loop
+         if Contains (Get_Output_Desc (M, I - 1).Name) then
+            return True;
+         end if;
+      end loop;
+      return False;
+   end Has_Port_Containing;
+
+   function Get_Wrap_Prefix (M : Module) return Name_Id
+   is
+      Num : Uns32;
+   begin
+      if not Has_Port_Containing (M, "wrap_") then
+         return Std_Names.Name_Wrap;
+      end if;
+      Num := 1;
+      while Has_Port_Containing (M, "wrap" & Image_Num (Num) & '_') loop
+         Num := Num + 1;
+      end loop;
+      return Name_Table.Get_Identifier ("wrap" & Image_Num (Num));
+   end Get_Wrap_Prefix;
+
    --  The same name can be created from different objects:
    --  * a user object can have a name like 'n1' or 'inst_1', which is also
    --    used for internal nets.
@@ -345,6 +387,7 @@ package body Netlists.Rename is
       use Name_Id_Set;
 
       Names : Name_Id_Set.Instance;
+      Wrap_Prefix : constant String := Name_Table.Image (Get_Wrap_Prefix (M));
 
       --  Return the identifier for name IMG.  Extended identifiers are
       --  different from normal ones in vhdl but not in verilog.
@@ -393,7 +436,7 @@ package body Netlists.Rename is
 
          if Lang = Language_Vhdl then
             --  Nets of the ports of the top module.
-            Reserve (To_Id ("wrap_" & Image_Sname (Name),
+            Reserve (To_Id (Wrap_Prefix & '_' & Image_Sname (Name),
                             Disp_Common.Is_Extended_Sname (Name)));
          end if;
       end Reserve_Port;
