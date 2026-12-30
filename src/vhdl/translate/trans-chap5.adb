@@ -877,6 +877,7 @@ package body Trans.Chap5 is
            (Get_Var (Get_Info (Port).Signal_Val,
                      Get_Info (Get_Type (Port)), Mode_Value),
             Port, Value, Alloc_System);
+         Chap9.Destroy_Types (Value);
       end if;
    end Elab_Port_Default_Value;
 
