@@ -31,6 +31,7 @@ with Grt.Modules;
 pragma Warnings (Off);
 with Grt.Rtis_Binding;
 with Grt.Std_Logic_1164;
+with Grt.Numeric_Std;
 with Grt.Errors;
 with Grt.Heap;
 with Grt.No_Analog_Solver;
