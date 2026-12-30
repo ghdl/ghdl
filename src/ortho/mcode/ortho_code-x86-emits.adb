@@ -70,6 +70,7 @@ package body Ortho_Code.X86.Emits is
    Opc_Int    : constant := 16#cd#;
    Opc_Addl_Reg_Rm  : constant := 16#03#;
    Opc_Xorl_Rm_Reg  : constant := 16#31#;
+   Opc_Orl_Rm_Reg   : constant := 16#09#;  --  Rm <- Rm or Reg
    Opc_Subl_Reg_Rm  : constant := 16#2b#;  --  Reg <- Reg - Rm
    Opc_Cmpl_Rm_Reg  : constant := 16#39#;
    Opc_Leal_Reg_Rm  : constant := 16#8d#;
@@ -129,7 +130,11 @@ package body Ortho_Code.X86.Emits is
    Opc_Movsd_M64_Xmm : constant := 16#11#;  --  Store M64 <- xmm
    Opc_Cvtsi2sd_Xmm_Rm : constant := 16#2a#;  --  Xmm <- cvt (rm)
    Opc_Cvtsd2si_Reg_Xm : constant := 16#2d#;  --  Reg <- cvt (xmm/m64)
+   Opc_Cvttsd2si_Reg_Xm : constant := 16#2c#;  --  Reg <- cvt-trunc (xmm/m64)
+   Opc_Movmskpd_Reg_Xm : constant := 16#50#;  --  Reg <- sign bits of xmm
+   Opc_Addsd_Xmm_M64 : constant := 16#58#;  --  Xmm <- Xmm + M64
    pragma Unreferenced (Opc_Leave);
+   pragma Unreferenced (Opc_Cvtsd2si_Reg_Xm);
 
    procedure Error_Emit (Msg : String; Insn : O_Enode)
    is
@@ -2071,10 +2076,115 @@ package body Ortho_Code.X86.Emits is
       if Abi.Flag_Sse2 and then
         (Mode = Mode_I32 or (Flags.M64 and Mode = Mode_I64))
       then
-         --  cvtsd2si
+         --  Round to nearest, ties away from zero.
+         --  cvtsd2si rounds according to MXCSR (nearest-even by default).
+         --  Emit trunc (x + copysign (0.5, x)).
+         --  The operand register is clobbered by the addsd, as fp
+         --  arithmetic does (see Gen_Emit_Fp_Or_Xmm_Op).
+         if Flags.M64 then
+            --  movl $16#3FE00000#, reg
+            Start_Insn;
+            Gen_Rex_B (Reg, Sz_32);
+            Gen_8 (Opc_Movl_Imm_Reg + To_Reg32 (Reg, Sz_32));
+            Gen_32 (16#3FE00000#);
+            End_Insn;
+            --  shl reg, 32  (reg = bits of +0.5)
+            Start_Insn;
+            Init_Modrm_Reg (Reg, Sz_64);
+            Gen_Insn_Sz (2#1100000_0#, Sz_64);
+            Gen_Mod_Rm_Opc (2#100_000#);
+            Gen_8 (32);
+            End_Insn;
+            --  push reg
+            Start_Insn;
+            Gen_Rex_B (Reg, Sz_32);
+            Gen_8 (Opc_Push_Reg + To_Reg32 (Reg, Sz_32));
+            End_Insn;
+            --  movmskpd reg, reg_op  (sign bits of x)
+            Start_Insn;
+            Gen_8 (Opc_Data16);
+            Init_Modrm_Reg (Reg_Op, Sz_32, Reg);
+            Gen_SSE_Opc (Opc_Movmskpd_Reg_Xm);
+            Gen_Mod_Rm_Reg;
+            End_Insn;
+            --  andl $1, reg  (keep the sign of the low double only)
+            Start_Insn;
+            Init_Modrm_Reg (Reg, Sz_32);
+            Gen_Insn_Grp1 (Opc2_Grp1_And, 1);
+            End_Insn;
+            --  shl reg, 63  (reg = sign of x in bit 63)
+            Start_Insn;
+            Init_Modrm_Reg (Reg, Sz_64);
+            Gen_Insn_Sz (2#1100000_0#, Sz_64);
+            Gen_Mod_Rm_Opc (2#100_000#);
+            Gen_8 (63);
+            End_Insn;
+            --  orq reg, (sp)  (apply the sign to the pushed +0.5)
+            Start_Insn;
+            Init_Modrm_Offset (R_Sp, 0, Sz_64, Reg);
+            SIB_Index := R_Sp;
+            Gen_8 (Opc_Orl_Rm_Reg);
+            Gen_Mod_Rm_Reg;
+            End_Insn;
+         else
+            --  movmskpd reg, reg_op  (sign bits of x)
+            Start_Insn;
+            Gen_8 (Opc_Data16);
+            Init_Modrm_Reg (Reg_Op, Sz_32, Reg);
+            Gen_SSE_Opc (Opc_Movmskpd_Reg_Xm);
+            Gen_Mod_Rm_Reg;
+            End_Insn;
+            --  andl $1, reg  (keep the sign of the low double only)
+            Start_Insn;
+            Init_Modrm_Reg (Reg, Sz_32);
+            Gen_Insn_Grp1 (Opc2_Grp1_And, 1);
+            End_Insn;
+            --  shll $31, reg  (reg = sign of x in bit 31)
+            Start_Insn;
+            Init_Modrm_Reg (Reg, Sz_32);
+            Gen_Insn_Sz (2#1100000_0#, Sz_32);
+            Gen_Mod_Rm_Opc (2#100_000#);
+            Gen_8 (31);
+            End_Insn;
+            --  push $16#3FE00000#; push $0  (bits of +0.5 at (sp))
+            Start_Insn;
+            Gen_8 (Opc_Push_Imm);
+            Gen_32 (16#3FE00000#);
+            End_Insn;
+            Start_Insn;
+            Gen_8 (Opc_Push_Imm);
+            Gen_32 (0);
+            End_Insn;
+            --  orl reg, 4(sp)  (apply the sign to the pushed +0.5)
+            Start_Insn;
+            Init_Modrm_Offset (R_Sp, 4, Sz_32, Reg);
+            SIB_Index := R_Sp;
+            Gen_8 (Opc_Orl_Rm_Reg);
+            Gen_Mod_Rm_Reg;
+            End_Insn;
+         end if;
+         --  addsd reg_op, (sp)  (x <- x + copysign (0.5, x))
+         Start_Insn;
+         Gen_SSE_Prefix (Mode_F64);
+         Init_Modrm_Offset (R_Sp, 0, Sz_Fp, Reg_Op);
+         SIB_Index := R_Sp;
+         Gen_SSE_Opc (Opc_Addsd_Xmm_M64);
+         Gen_Mod_Rm_Reg;
+         End_Insn;
+         --  add $8, sp
+         if Flags.M64 then
+            Start_Insn;
+            Init_Modrm_Reg (R_Sp, Sz_64);
+            Gen_Insn_Grp1 (Opc2_Grp1_Add, 8);
+            End_Insn;
+         else
+            Emit_Addl_Sp_Imm (8);
+         end if;
+         --  cvttsd2si reg, reg_op  (truncate towards zero)
+         Start_Insn;
          Gen_SSE_Prefix (Mode_F64);
          Init_Modrm_Reg (Reg_Op, Int_Mode_To_Size (Mode), Reg);
-         Gen_SSE_Opc (Opc_Cvtsd2si_Reg_Xm);
+         Gen_SSE_Opc (Opc_Cvttsd2si_Reg_Xm);
          Gen_Mod_Rm_Reg;
          End_Insn;
          return;
