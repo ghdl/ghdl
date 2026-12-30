@@ -935,7 +935,7 @@ package body Vhdl.Sem_Expr is
       --     and whose actual parameters are each globally static
       --     expressions.
       --
-      --  LRM08 9.4.2 Locally statuc primaries
+      --  LRM08 9.4.2 Locally static primaries
       --  [...] if every operator in the expression denotes [...] an operator
       --  defined in one of the packages STD_LOGIC_1164, NUMERIC_BIT,
       --  NUMERIC_STD, NUMERIC_BIT_UNSIGNED or NUMERIC_STD_UNSIGNED in library
