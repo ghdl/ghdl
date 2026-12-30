@@ -79,6 +79,14 @@
 #define USE_ATTRIBUTES
 #endif
 
+#if LLVM_VERSION_MAJOR >= 14
+/* The relocations of the line tables cannot be processed for arm64 Mach-O
+   objects.  */
+#if !(defined (__APPLE__) && defined (__aarch64__))
+#define USE_SYMBOLIZER
+#endif
+#endif
+
 using namespace llvm;
 
 //  True if the LLVM output must be displayed (set by '--dump-llvm')
@@ -3014,6 +3022,8 @@ public:
 };
 #endif
 
+#ifdef USE_SYMBOLIZER
+
 /* The line tables of the JIT code, to symbolize the addresses of the
    call stack.  */
 class GhdlJitListener : public llvm::JITEventListener {
@@ -3075,6 +3085,7 @@ public:
 };
 
 static GhdlJitListener JitListener;
+#endif
 
 /* Find the source location of the code just before PC, which is usually a
    return address.  */
@@ -3085,7 +3096,9 @@ llvm_jit_symbolize (void *Pc, const char **Filename, int *Line,
   *Filename = nullptr;
   *Line = 0;
   *Subprg = nullptr;
+#ifdef USE_SYMBOLIZER
   JitListener.symbolize((uint64_t)(uintptr_t)Pc - 1, Filename, Line, Subprg);
+#endif
 }
 
 extern "C" int
@@ -3101,9 +3114,7 @@ llvm_jit_init(void)
 #endif
      .create();
   EE->setProcessAllSections(true);
-#if !(defined (__APPLE__) && defined (__aarch64__))
-  /* The relocations of the line tables cannot be processed for arm64 Mach-O
-     objects.  */
+#ifdef USE_SYMBOLIZER
   EE->RegisterJITEventListener(&JitListener);
 #endif
 
