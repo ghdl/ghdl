@@ -2363,8 +2363,7 @@ package body Vhdl.Sem_Expr is
 
       -- Context type is not constained.  Set type of the string literal,
       -- according to LRM93 7.3.2.2.
-      N_Type := Create_Unidim_Array_By_Length
-        (Lit_Base_Type, Int64 (Len), Lit);
+      N_Type := Create_Unidim_Array_By_Length (Lit_Type, Int64 (Len), Lit);
       Set_Type (Lit, N_Type);
       Set_Literal_Subtype (Lit, N_Type);
    end Sem_String_Literal;

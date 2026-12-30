@@ -1955,8 +1955,9 @@ package body Vhdl.Utils is
      return Iir_Array_Subtype_Definition
    is
       Base_Type : constant Iir := Get_Base_Type (Arr_Type);
-      El_Type : constant Iir := Get_Element_Subtype (Base_Type);
+      El_Type : constant Iir := Get_Element_Subtype (Arr_Type);
       Res : Iir_Array_Subtype_Definition;
+      Resolv : Iir;
       List : Iir_Flist;
    begin
       Res := Create_Iir (Iir_Kind_Array_Subtype_Definition);
@@ -1964,7 +1965,12 @@ package body Vhdl.Utils is
       Set_Parent_Type (Res, Base_Type);
       Set_Element_Subtype (Res, El_Type);
       if Get_Kind (Arr_Type) = Iir_Kind_Array_Subtype_Definition then
-         Set_Resolution_Indication (Res, Get_Resolution_Indication (Arr_Type));
+         Resolv := Get_Resolution_Indication (Arr_Type);
+         if Resolv /= Null_Iir
+           and then Get_Kind (Resolv) /= Iir_Kind_Array_Element_Resolution
+         then
+            Set_Resolution_Indication (Res, Resolv);
+         end if;
       end if;
       Set_Resolved_Flag (Res, Get_Resolved_Flag (Arr_Type));
       Set_Signal_Type_Flag (Res, Get_Signal_Type_Flag (Arr_Type));
