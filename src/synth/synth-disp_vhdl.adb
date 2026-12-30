@@ -33,6 +33,7 @@ with Netlists.Utils;
 with Netlists.Iterators; use Netlists.Iterators;
 with Netlists.Disp_Vhdl; use Netlists.Disp_Vhdl;
 with Netlists.Disp_Common; use Netlists.Disp_Common;
+with Netlists.Rename;
 
 package body Synth.Disp_Vhdl is
    --  Display the name of a subtype created for NAME: "typ_NAME", but
@@ -834,7 +835,8 @@ package body Synth.Disp_Vhdl is
    --  Disp conversion for output port (so in the form wrap_i <= i).
    procedure Disp_Port_Converter (Inst : Synth_Instance_Acc;
                                   Port : Node;
-                                  Is_Out : Boolean)
+                                  Is_Out : Boolean;
+                                  Pfx_Wrap : Sname)
    is
       Port_Id : constant Name_Id := Get_Identifier (Port);
       Port_Name : constant String := Name_Table.Image (Port_Id);
@@ -842,8 +844,7 @@ package body Synth.Disp_Vhdl is
       Typ : constant Type_Acc := Get_Subtype_Object (Inst, Port_Type);
       Wname : Sname;
    begin
-      Wname := New_Sname_User (Std_Names.Name_Wrap, No_Sname);
-      Wname := New_Sname_User (Port_Id, Wname);
+      Wname := New_Sname_User (Port_Id, Pfx_Wrap);
 
       if Get_Kind (Get_Base_Type (Port_Type)) = Iir_Kind_Record_Type_Definition
       then
@@ -981,7 +982,8 @@ package body Synth.Disp_Vhdl is
    end Disp_Array_View_Converter;
 
    procedure Disp_View_Converter (Inst : Synth_Instance_Acc;
-                                  Port : Node)
+                                  Port : Node;
+                                  Pfx_Wrap : Sname)
    is
       Ind : constant Node := Get_Mode_View_Indication (Port);
       Port_Id : constant Name_Id := Get_Identifier (Port);
@@ -994,8 +996,7 @@ package body Synth.Disp_Vhdl is
    begin
       Extract_Mode_View_Decl (Get_Name (Ind), View, Reversed);
 
-      Wname := New_Sname_User (Std_Names.Name_Wrap, No_Sname);
-      Wname := New_Sname_User (Port_Id, Wname);
+      Wname := New_Sname_User (Port_Id, Pfx_Wrap);
 
       case Iir_Kinds_Mode_View_Indication (Get_Kind (Ind)) is
          when Iir_Kind_Record_Mode_View_Indication =>
@@ -1055,6 +1056,7 @@ package body Synth.Disp_Vhdl is
       Unit : constant Node := Get_Design_Unit (Ent);
       Main : constant Module := Netlists.Utils.Extract_Main_User_Module (Top);
       Port : Node;
+      Pfx_Wrap : Sname;
    begin
       --  Ports with a floating point type are not supported.
       Port := Get_Port_Chain (Ent);
@@ -1084,12 +1086,10 @@ package body Synth.Disp_Vhdl is
 
       --  Rename ports.
       declare
-         Name_Wrap : Name_Id;
-         Pfx_Wrap : Sname;
          Pfx, N_Pfx : Sname;
       begin
-         Name_Wrap := Name_Table.Get_Identifier ("wrap");
-         Pfx_Wrap := New_Sname_User (Name_Wrap, No_Sname);
+         Pfx_Wrap := New_Sname_User
+           (Netlists.Rename.Get_Wrap_Prefix (Main), No_Sname);
          for P of Ports_Desc (Main) loop
             --  INOUT ports are handled specially.
             if P.Dir /= Port_Inout
@@ -1103,7 +1103,7 @@ package body Synth.Disp_Vhdl is
                end loop;
                --  Prefixes are shared for records/views.
                --  Only add the "wrap" prefix if not already added.
-               if Get_Sname_Suffix (Pfx) /= Name_Wrap then
+               if Pfx /= Pfx_Wrap then
                   Set_Sname_Prefix (Pfx, Pfx_Wrap);
                end if;
             end if;
@@ -1140,14 +1140,14 @@ package body Synth.Disp_Vhdl is
       Port := Get_Port_Chain (Ent);
       while Port /= Null_Node loop
          if Get_Kind (Port) = Iir_Kind_Interface_View_Declaration then
-            Disp_View_Converter (Inst, Port);
+            Disp_View_Converter (Inst, Port, Pfx_Wrap);
          else
             case Get_Mode (Port) is
                when Iir_In_Mode =>
-                  Disp_Port_Converter (Inst, Port, False);
+                  Disp_Port_Converter (Inst, Port, False, Pfx_Wrap);
                when Iir_Out_Mode
                  | Iir_Buffer_Mode =>
-                  Disp_Port_Converter (Inst, Port, True);
+                  Disp_Port_Converter (Inst, Port, True, Pfx_Wrap);
                when others =>
                   --  Inout ports are handled by Disp_Inout_Port.
                   null;
