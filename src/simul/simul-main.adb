@@ -61,6 +61,45 @@ package body Simul.Main is
       end if;
    end Csv_File_Open;
 
+   --  Set by Run_Cycles when it returns for the debugger.
+   Debug_Break : Boolean;
+
+   --  Run simulation cycles until the end of the simulation or a break of the
+   --  debugger.  The whole loop is run through Run_Through_Longjump, which
+   --  installs and removes the signal handlers.
+   function Run_Cycles return Integer
+   is
+      Status : Integer;
+   begin
+      loop
+         if Break_Time < Grt.Processes.Next_Time then
+            Grt.Processes.Next_Time := Break_Time;
+         end if;
+
+         Status := Grt.Processes.Simulation_Cycle;
+         exit when Status < 0
+           or Status = Grt.Errors.Run_Stop;
+
+         if Grt.Options.Trace_Signals then
+            Grt.Disp_Signals.Disp_All_Signals;
+         end if;
+
+         exit when Status = Grt.Errors.Run_Finished;
+
+         if Break_Step
+           or else (Current_Time >= Break_Time
+                      and then Break_Time /= Std_Time'Last)
+         then
+            Debug_Break := True;
+            exit;
+         end if;
+
+         exit when Grt.Processes.Has_Simulation_Timeout;
+      end loop;
+
+      return Status;
+   end Run_Cycles;
+
    procedure Simulation
    is
       Ok : C_Boolean;
@@ -115,30 +154,14 @@ package body Simul.Main is
          pragma Assert (Areapools.Is_Empty (Process_Pool));
 
          loop
-            if Break_Time < Grt.Processes.Next_Time then
-               Grt.Processes.Next_Time := Break_Time;
-            end if;
+            Debug_Break := False;
+            Status := Grt.Main.Run_Through_Longjump (Run_Cycles'Access);
+            exit when not Debug_Break;
 
-            Status := Grt.Main.Run_Through_Longjump
-              (Grt.Processes.Simulation_Cycle'Access);
-            exit when Status < 0
-              or Status = Grt.Errors.Run_Stop;
-
-            if Grt.Options.Trace_Signals then
-               Grt.Disp_Signals.Disp_All_Signals;
-            end if;
-
-            exit when Status = Grt.Errors.Run_Finished;
-
-            if Break_Step
-              or else (Current_Time >= Break_Time
-                         and then Break_Time /= Std_Time'Last)
-            then
-               --  No not break anymore on time,
-               Break_Time := Std_Time'Last;
-               Break_Step := False;
-               Elab.Debugger.Debug_Time (Vhdl_Elab.Top_Instance);
-            end if;
+            --  No not break anymore on time,
+            Break_Time := Std_Time'Last;
+            Break_Step := False;
+            Elab.Debugger.Debug_Time (Vhdl_Elab.Top_Instance);
 
             exit when Grt.Processes.Has_Simulation_Timeout;
          end loop;
