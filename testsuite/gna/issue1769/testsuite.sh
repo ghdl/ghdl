@@ -6,18 +6,14 @@ analyze repro.vhdl
 elab repro
 
 if ghdl_has_feature repro ghw; then
-  # The times in the file must not depend on the time resolution.
-  # Without static elaboration, the option is not supported and the resolution
-  # is always fs.
-  if ghdl_is_preelaboration; then
-    all_res="fs ps"
+  if "$GHDL" -r --time-resolution=ps repro; then
+      all_res="fs ps"
   else
-    all_res="default"
-    if "$GHDL" -r --time-resolution=ps repro; then
-      echo "failure expected"
-      exit 1
-    fi
+      # Note available
+      all_res="default"
   fi
+
+  # The times in the file must not depend on the time resolution.
   for res in $all_res; do
     if [ $res = default ]; then
       opt=
