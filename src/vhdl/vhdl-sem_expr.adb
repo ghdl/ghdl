@@ -36,7 +36,6 @@ with Vhdl.Sem_Decls;
 with Vhdl.Sem_Psl;
 with Vhdl.Xrefs; use Vhdl.Xrefs;
 with Vhdl.Ieee.Std_Logic_1164;
-with Vhdl.Ieee.Numeric;
 
 package body Vhdl.Sem_Expr is
 
