@@ -16,6 +16,8 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <gnu.org/licenses>.
 
+with System;
+
 with Types; use Types;
 with Tables;
 with Areapools;
@@ -98,6 +100,11 @@ package Simul.Vhdl_Simul is
 
    procedure Write_Sig (Mem : Memory_Ptr; Val : Ghdl_Signal_Ptr);
    procedure Create_Signal (E : Signal_Entry);
+
+   --  Create the guard signal E, whose value is computed by FUNC (DATA).
+   procedure Create_Guard_Signal (E : Signal_Entry;
+                                  Data : System.Address;
+                                  Func : Grt.Signals.Guard_Func_Acc);
    procedure Collapse_Signal (E : in out Signal_Entry);
    procedure Create_Process_Drivers (Proc : Process_Index_Type);
    procedure Register_Sensitivity (Proc_Idx : Process_Index_Type);
