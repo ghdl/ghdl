@@ -2022,9 +2022,13 @@ package body Trans.Chap2 is
          --  Chap2.Start_Subprg_Instance_Use
          --    (Info.Package_Instance_Elab_Instance);
 
+         Push_Local_Factory;
+
          Elab_Dependence (Get_Design_Unit (Inst));
 
          Elab_Package_Instantiation_Declaration (Inst);
+
+         Pop_Local_Factory;
 
          --  Chap2.Finish_Subprg_Instance_Use
          --    (Info.Package_Instance_Elab_Instance);
