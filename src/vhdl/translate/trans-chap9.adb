@@ -886,11 +886,14 @@ package body Trans.Chap9 is
                         Translate_Psl_Expr (Get_Boolean (Abort_Prop), False));
          Elab_PSL_State_Vector (Stmt);
          New_Else_Stmt (Abort_Blk);
+         --  The temporaries of the branch must be released within it.
+         Open_Temp;
       end if;
 
       --  Global 'if' statement for the clock.
       Start_If_Stmt (Clk_Blk,
                      Translate_Psl_Expr (Get_PSL_Clock (Stmt), False));
+      Open_Temp;
 
       --  'if' statement for sync abort.
       if Has_Sync_Abort then
@@ -1081,9 +1084,11 @@ package body Trans.Chap9 is
          Finish_If_Stmt (Abort_Blk);
       end if;
 
+      Close_Temp;
       Finish_If_Stmt (Clk_Blk);
 
       if Has_Async_Abort then
+         Close_Temp;
          Finish_If_Stmt (Abort_Blk);
       end if;
       Close_Temp;
