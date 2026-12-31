@@ -2248,6 +2248,32 @@ package body Translation is
         ("std_logic_vector_logic", "vv", 'v', Ghdl_Std_Logic_Vector_Logic);
       Create_Ieee_Subprogram
         ("std_logic_vector_map", "v", 'v', Ghdl_Std_Logic_Vector_Map);
+      declare
+         procedure Create_Table (Name : String;
+                                 Atype : O_Tnode;
+                                 Table : out O_Dnode) is
+         begin
+            New_Var_Decl
+              (Table, Get_Identifier ("__ghdl_std_logic_" & Name & "_table"),
+               O_Storage_External, Atype);
+         end Create_Table;
+
+         Table_1d, Table_2d : O_Tnode;
+      begin
+         Table_1d := New_Array_Subtype
+           (Chararray_Type, Char_Type_Node, New_Index_Lit (9));
+         New_Type_Decl
+           (Get_Identifier ("__ghdl_std_logic_table_1d"), Table_1d);
+         Table_2d := New_Array_Subtype
+           (Chararray_Type, Char_Type_Node, New_Index_Lit (81));
+         New_Type_Decl
+           (Get_Identifier ("__ghdl_std_logic_table_2d"), Table_2d);
+         Create_Table ("and", Table_2d, Ghdl_Std_Logic_And_Table);
+         Create_Table ("or", Table_2d, Ghdl_Std_Logic_Or_Table);
+         Create_Table ("xor", Table_2d, Ghdl_Std_Logic_Xor_Table);
+         Create_Table ("not", Table_1d, Ghdl_Std_Logic_Not_Table);
+      end;
+
       Create_Ieee_Subprogram
         ("std_logic_scalar_logic", "ss", 's', Ghdl_Std_Logic_Scalar_Logic);
       Create_Ieee_Subprogram

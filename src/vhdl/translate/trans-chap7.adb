@@ -1124,6 +1124,62 @@ package body Trans.Chap7 is
    --  Call ROUTINE instead of the function IMP, whose parameters are LEFT
    --  and, if not Null_Iir, RIGHT.  A null vector has the range (0 downto 1)
    --  in ieee.numeric_std and (1 to 0) in ieee.std_logic_1164.
+   --  Scalar logical operators of ieee.std_logic_1164: LEFT and RIGHT (if
+   --  not Null_Iir) index a table of the run-time.
+   function Translate_Std_Logic_Lookup (Routine : Ieee_Routine;
+                                        Imp : Iir;
+                                        Left, Right : Iir) return O_Enode
+   is
+      Otype : constant O_Tnode := Get_Ortho_Type
+        (Get_Base_Type (Get_Return_Type (Imp)), Mode_Value);
+      Inter : constant Iir := Get_Interface_Declaration_Chain (Imp);
+
+      function Position (Expr : Iir; Atype : Iir) return O_Enode is
+      begin
+         return New_Convert_Ov
+           (Chap3.Insert_Scalar_Check
+              (Translate_Expression (Expr, Get_Base_Type (Atype)),
+               Expr, Atype, Expr),
+            Ghdl_Index_Type);
+      end Position;
+
+      function Lookup (Table : O_Dnode; Index : O_Enode) return O_Enode is
+      begin
+         return New_Value (New_Indexed_Element (New_Obj (Table), Index));
+      end Lookup;
+
+      Table : O_Dnode;
+      L, R, Res : O_Enode;
+   begin
+      L := Position (Left, Get_Type (Inter));
+      if Right = Null_Iir then
+         Res := Lookup (Ghdl_Std_Logic_Not_Table, L);
+      else
+         R := Position (Right, Get_Type (Get_Chain (Inter)));
+         case Routine.Op is
+            when 0 | 1 =>
+               Table := Ghdl_Std_Logic_And_Table;
+            when 2 | 3 =>
+               Table := Ghdl_Std_Logic_Or_Table;
+            when others =>
+               Table := Ghdl_Std_Logic_Xor_Table;
+         end case;
+         Res := Lookup
+           (Table,
+            New_Dyadic_Op
+              (ON_Add_Ov,
+               New_Dyadic_Op
+                 (ON_Mul_Ov, L, New_Lit (New_Index_Lit (9))),
+               R));
+         --  nand, nor and xnor.
+         if Routine.Op mod 2 = 1 then
+            Res := Lookup (Ghdl_Std_Logic_Not_Table,
+                           New_Convert_Ov (Res, Ghdl_Index_Type));
+         end if;
+      end if;
+      return New_Convert_Ov (Res, Otype);
+   end Translate_Std_Logic_Lookup;
+
    function Translate_Ieee_Runtime_Call (Routine : Ieee_Routine;
                                          Imp : Iir;
                                          Left, Right : Iir;
@@ -1211,6 +1267,13 @@ package body Trans.Chap7 is
          return New_Convert_Ov (New_Obj_Value (Len), Std_Integer_Otype);
       end Len_Value;
    begin
+      --  and to xnor, and not.
+      if (Routine.Subprg = Ghdl_Std_Logic_Scalar_Logic and Routine.Op <= 5)
+        or (Routine.Subprg = Ghdl_Std_Logic_Scalar_Map and Routine.Op = 0)
+      then
+         return Translate_Std_Logic_Lookup (Routine, Imp, Left, Right);
+      end if;
+
       --  Evaluate the parameters.
       Inter := Get_Interface_Declaration_Chain (Imp);
       Args (1).Expr := Left;
