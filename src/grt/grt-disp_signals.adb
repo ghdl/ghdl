@@ -195,6 +195,10 @@ package body Grt.Disp_Signals is
       Put (stdout, Sig.all'Address);
       Put (' ');
       Disp_Single_Signal_Attributes (Sig);
+      if Boolean'(False) then
+         Put (" last_value=");
+         Disp_Value (stdout, Sig.Last_Value, Sig_Type);
+      end if;
       Put (" val=");
       declare
          Val : constant Value_Union := Read_Value (Sig.Value_Ptr, Sig.Mode);
