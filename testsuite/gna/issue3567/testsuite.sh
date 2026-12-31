@@ -4,7 +4,7 @@
 
 export GHDL_STD_FLAGS=--std=08
 if ghdl_is_preelaboration; then
-  analyze asserts.vhdl
+  analyze asserts_tb.vhdl
   elab_simulate asserts_tb > asserts_tb.out 2>&1
   cat asserts_tb.out
   grep -q "assertion in an instance" asserts_tb.out
@@ -14,8 +14,10 @@ if ghdl_is_preelaboration; then
   elab_simulate bind
 else
   # Not supported without static elaboration, but there must be no crash.
-  for f in asserts comp; do
-    analyze_failure $f.vhdl 2> $f.err
+  for f in asserts_tb comp; do
+    if analyze $f.vhdl 2> $f.err; then
+	elab_simulate $f 2> $f.err || true
+    fi
     cat $f.err
     grep -q "with generic types or subprograms is not supported" $f.err
     rm -f $f.err
