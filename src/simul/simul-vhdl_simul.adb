@@ -3318,18 +3318,16 @@ package body Simul.Vhdl_Simul is
       end case;
    end Add_Guard_Sensitivity;
 
-   procedure Create_Guard_Signal (E : Signal_Entry)
+   procedure Create_Guard_Signal (E : Signal_Entry;
+                                  Data : System.Address;
+                                  Func : Grt.Signals.Guard_Func_Acc)
    is
       Dep_List : Iir_List;
       Dep_It : List_Iterator;
       S : Ghdl_Signal_Ptr;
-      Data : Guard_Instance_Acc;
    begin
-      Data := new Guard_Instance_Type'(Instance => E.Inst, Guard => E.Decl);
-
       S := Grt.Signals.Ghdl_Signal_Create_Guard
-        (To_Ghdl_Value_Ptr (To_Address (E.Val)),
-         Data.all'Address, Guard_Func'Access);
+        (To_Ghdl_Value_Ptr (To_Address (E.Val)), Data, Func);
       Write_Sig (E.Sig, S);
 
       Dep_List := Get_Guard_Sensitivity_List (E.Decl);
@@ -3459,7 +3457,13 @@ package body Simul.Vhdl_Simul is
    begin
       case E.Kind is
          when Signal_Guard =>
-            Create_Guard_Signal (E);
+            declare
+               Data : constant Guard_Instance_Acc :=
+                 new Guard_Instance_Type'(Instance => E.Inst,
+                                          Guard => E.Decl);
+            begin
+               Create_Guard_Signal (E, Data.all'Address, Guard_Func'Access);
+            end;
          when Signal_Quiet =>
             S := Grt.Signals.Ghdl_Create_Quiet_Signal
               (To_Ghdl_Value_Ptr (To_Address (E.Val)), E.Time);

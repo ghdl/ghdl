@@ -892,9 +892,12 @@ package body Simul.Vhdl_Compile is
       Set_Instance_To_Mem (Inst, Pkg_Mem);
    end Build_Package_Instantiation;
 
+   --  BASE_MEM is only used for a guard signal: it is the instance passed
+   --  to the guard function.
    procedure Build_Signal_Decl (Mem : Memory_Ptr;
                                 Inst : Synth_Instance_Acc;
-                                Decl : Node)
+                                Decl : Node;
+                                Base_Mem : Memory_Ptr := null)
    is
       Sig_Info : constant Signal_Info_Acc := Get_Info (Decl);
       Sig_Type : constant Node := Get_Type (Decl);
@@ -925,7 +928,18 @@ package body Simul.Vhdl_Compile is
          E.Sig := Sig;
       end if;
 
-      Vhdl_Simul.Create_Signal (E);
+      if Get_Kind (Decl) = Iir_Kind_Guard_Signal_Declaration then
+         declare
+            function To_Guard_Func_Acc is new Ada.Unchecked_Conversion
+              (System.Address, Grt.Signals.Guard_Func_Acc);
+         begin
+            Vhdl_Simul.Create_Guard_Signal
+              (E, To_Address (Base_Mem),
+               To_Guard_Func_Acc (Get_Address (Sig_Info.Signal_Function)));
+         end;
+      else
+         Vhdl_Simul.Create_Signal (E);
+      end if;
    end Build_Signal_Decl;
 
    procedure Build_Object_Alias (Mem : Memory_Ptr;
@@ -1163,8 +1177,7 @@ package body Simul.Vhdl_Compile is
          when Iir_Kind_Delayed_Attribute
             | Iir_Kind_Quiet_Attribute
             | Iir_Kind_Stable_Attribute
-            | Iir_Kind_Transaction_Attribute
-            | Iir_Kind_Guard_Signal_Declaration =>
+            | Iir_Kind_Transaction_Attribute =>
             Build_Signal_Decl (Mem, Inst, Decl);
          when Iir_Kind_Variable_Declaration
            | Iir_Kind_Interface_Constant_Declaration =>
@@ -1798,7 +1811,7 @@ package body Simul.Vhdl_Compile is
                                         Get_Port_Chain (Hdr));
                end if;
                if Guard /= Null_Node then
-                  Build_Decl_Instance (Sub_Mem, Sub_Inst, Guard);
+                  Build_Signal_Decl (Sub_Mem, Sub_Inst, Guard, Base_Mem);
                end if;
                Build_Decls_Instance (Sub_Mem, Sub_Inst,
                                      Get_Declaration_Chain (Stmt));
