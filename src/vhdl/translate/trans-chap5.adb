@@ -1203,6 +1203,7 @@ package body Trans.Chap5 is
          case Get_Kind (Assoc) is
             when Iir_Kind_Association_Element_By_Expression =>
                declare
+                  Actual : constant Iir := Get_Actual (Assoc);
                   Targ : Mnode;
                begin
                   if Get_Whole_Association_Flag (Assoc) then
@@ -1211,13 +1212,14 @@ package body Trans.Chap5 is
                      Targ := Chap6.Translate_Name (Formal, Mode_Value);
                      Set_Map_Env (Actual_Env);
                      Chap4.Elab_Object_Init
-                       (Targ, Formal, Get_Actual (Assoc), Alloc_System);
+                       (Targ, Formal, Actual, Alloc_System);
+                     Chap9.Destroy_Types (Actual);
                   else
                      Set_Map_Env (Formal_Env);
                      Targ := Chap6.Translate_Name (Formal, Mode_Value);
                      Set_Map_Env (Actual_Env);
                      Chap7.Translate_Assign
-                       (Targ, Get_Actual (Assoc), Get_Type (Formal));
+                       (Targ, Actual, Get_Type (Formal));
                   end if;
                end;
             when Iir_Kind_Association_Element_Open =>
