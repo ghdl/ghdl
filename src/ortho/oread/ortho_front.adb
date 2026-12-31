@@ -2131,7 +2131,10 @@ package body Ortho_Front is
                   end if;
                   Parse_Expression (Bt.Array_Index, V, Res_Type);
                   if Tok = Tok_Elipsis then
-                     N := New_Slice (N, Bt.Type_Onode, V);
+                     --  The basetype may be unconstrained and therefore not
+                     --  correct.  OTOH, the object type length is not
+                     --  strictly correct too...
+                     N := New_Slice (N, N_Type.Type_Onode, V);
                      Next_Token;
                   else
                      N := New_Indexed_Element (N, V);
