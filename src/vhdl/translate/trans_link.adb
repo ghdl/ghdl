@@ -513,6 +513,14 @@ package body Trans_Link is
            Grt.Std_Logic_1164.Ghdl_Std_Logic_Vector_Logic'Address);
       Def (Trans_Decls.Ghdl_Std_Logic_Vector_Map,
            Grt.Std_Logic_1164.Ghdl_Std_Logic_Vector_Map'Address);
+      Def (Trans_Decls.Ghdl_Std_Logic_And_Table,
+           Grt.Std_Logic_1164.And_Table'Address);
+      Def (Trans_Decls.Ghdl_Std_Logic_Or_Table,
+           Grt.Std_Logic_1164.Or_Table'Address);
+      Def (Trans_Decls.Ghdl_Std_Logic_Xor_Table,
+           Grt.Std_Logic_1164.Xor_Table'Address);
+      Def (Trans_Decls.Ghdl_Std_Logic_Not_Table,
+           Grt.Std_Logic_1164.Not_Table'Address);
       Def (Trans_Decls.Ghdl_Std_Logic_Scalar_Logic,
            Grt.Std_Logic_1164.Ghdl_Std_Logic_Scalar_Logic'Address);
       Def (Trans_Decls.Ghdl_Std_Logic_Scalar_Map,

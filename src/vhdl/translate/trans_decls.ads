@@ -296,6 +296,12 @@ package Trans_Decls is
 
    Ghdl_Std_Logic_Vector_Logic : O_Dnode;
    Ghdl_Std_Logic_Vector_Map : O_Dnode;
+   --  Tables of ieee.std_logic_1164, defined by the run-time.
+   Ghdl_Std_Logic_And_Table : O_Dnode;
+   Ghdl_Std_Logic_Or_Table : O_Dnode;
+   Ghdl_Std_Logic_Xor_Table : O_Dnode;
+   Ghdl_Std_Logic_Not_Table : O_Dnode;
+
    Ghdl_Std_Logic_Scalar_Logic : O_Dnode;
    Ghdl_Std_Logic_Scalar_Map : O_Dnode;
    Ghdl_Std_Logic_Vector_To_01 : O_Dnode;

@@ -93,6 +93,12 @@ package Grt.Std_Logic_1164 is
 
    Not_Table : constant Stdlogic_Table_1d := "UX10XX10X";
 
+   --  The translated code reads these tables for the scalar operators.
+   pragma Export (C, And_Table, "__ghdl_std_logic_and_table");
+   pragma Export (C, Or_Table, "__ghdl_std_logic_or_table");
+   pragma Export (C, Xor_Table, "__ghdl_std_logic_xor_table");
+   pragma Export (C, Not_Table, "__ghdl_std_logic_not_table");
+
    function Ghdl_Std_Ulogic_Match_Eq (L, R : Ghdl_E8) return Ghdl_E8;
    function Ghdl_Std_Ulogic_Match_Ne (L, R : Ghdl_E8) return Ghdl_E8;
    function Ghdl_Std_Ulogic_Match_Lt (L, R : Ghdl_E8) return Ghdl_E8;
