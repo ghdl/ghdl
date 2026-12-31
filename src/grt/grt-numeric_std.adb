@@ -41,6 +41,8 @@ package body Grt.Numeric_Std is
    begin
       return To_Bit (Std_Ulogic'Val (V (I)));
    end Element;
+   --  Used for every element of the operands.
+   pragma Inline_Always (Element);
 
    function Has_Metavalue (V : Ghdl_E8_Array_Base_Ptr; Len : Ghdl_Index_Type)
                           return Boolean is
