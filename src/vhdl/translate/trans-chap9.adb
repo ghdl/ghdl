@@ -2456,6 +2456,7 @@ package body Trans.Chap9 is
                                        Type_Info.Ortho_Type (Mode_Signal)));
 
       --  Register sensitivity list of the guard signal.
+      Destroy_Types_In_List (Get_Guard_Sensitivity_List (Guard));
       Register_Signal_List (Get_Guard_Sensitivity_List (Guard),
                             Ghdl_Signal_Guard_Dependence);
    end Elab_Implicit_Guard_Signal;
