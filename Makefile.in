@@ -440,8 +440,8 @@ install.llvm_jit.program: install.dirs ghdl_llvm_jit$(EXEEXT)
 uninstall.llvm_jit.program:
 	$(RM) $(DESTDIR)$(bindir)/ghdl$(EXEEXT)
 
-test.llvm: ghdl_llvm$(EXEEXT)
-	cd $(srcdir)/testsuite; GHDL=$(CURDIR)/ghdl_llvm$(EXEEXT) ./testsuite.sh
+test.llvm test.llvm_jit: test.%: ghdl_%$(EXEEXT)
+	cd $(srcdir)/testsuite; GHDL=$(CURDIR)/ghdl_$*$(EXEEXT) ./testsuite.sh
 
 uninstall.llvm.program:
 	$(RM) $(DESTDIR)$(bindir)/ghdl1-llvm$(EXEEXT)
