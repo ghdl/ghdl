@@ -1490,7 +1490,10 @@ package body Ortho_Debug is
       subtype O_Dnode_Const is O_Dnode_Type (ON_Const_Decl);
    begin
       Check_Complete_Type (Atype);
-      Check_Constrained_Type (Atype);
+
+      --  Not true anymore: the length can be specified by the aggregate.
+      --  Check_Constrained_Type (Atype);
+
       if Storage = O_Storage_Local then
          --  A constant cannot be local.
          raise Syntax_Error;
