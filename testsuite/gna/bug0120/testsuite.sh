@@ -21,4 +21,10 @@ diff_nocr proc2.out proc2.vhdl
 $GHDL fmt tail.vhdl > tail.out
 diff_nocr tail.out tail.vhdl
 
+# The text of block comments moves with the comment, or not at all.
+for f in block.vhdl block.ref; do
+  $GHDL fmt --std=08 $f > block.out
+  diff_nocr block.out block.ref
+done
+
 echo "Test successful"

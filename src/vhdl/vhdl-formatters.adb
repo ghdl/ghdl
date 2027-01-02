@@ -503,7 +503,14 @@ package body Vhdl.Formatters is
                   end if;
                when Tok_Block_Comment_Text
                  | Tok_Block_Comment_End =>
-                  null;
+                  if Cur_Col = 1 then
+                     --  The text at the start of a line is not reindented, so
+                     --  what follows it isn't either.
+                     Diff_Col := 0;
+                  elsif not Respace then
+                     Cur_Col := Col + Diff_Col;
+                  end if;
+                  Write_Token (Ctxt, I, Cur_Col);
                when Tok_Invalid =>
                   raise Internal_Error;
             end case;
