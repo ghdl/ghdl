@@ -2380,6 +2380,12 @@ package body Vhdl.Scanner is
                Error_Bad_Character;
                Skip_Until_EOL;
             end if;
+            if Flag_Comment then
+               --  A directive is not seen by the parser, but like a comment
+               --  it must not be lost when the source is displayed.
+               Current_Token := Tok_Line_Comment;
+               return;
+            end if;
             goto Again;
          when '$'
            | Inverted_Exclamation .. Inverted_Question
