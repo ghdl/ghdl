@@ -952,5 +952,13 @@ package body Std_Names is
       Def ("number",             Name_Number);
       Def ("rename",             Name_Rename);
       Def ("userdata",           Name_Userdata);
+
+      --  VHDL conditional analysis
+      Def ("vhdl_version",       Name_Vhdl_Version);
+      Def ("tool_type",          Name_Tool_Type);
+      Def ("tool_vendor",        Name_Tool_Vendor);
+      Def ("tool_name",          Name_Tool_Name);
+      Def ("tool_edition",       Name_Tool_Edition);
+      Def ("tool_version",       Name_Tool_Version);
    end Std_Names_Initialize;
 end Std_Names;

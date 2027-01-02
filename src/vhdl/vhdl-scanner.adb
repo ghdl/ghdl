@@ -45,6 +45,22 @@ package body Vhdl.Scanner is
       --  Tokens are ignored because of 'translate_off'.
       Translate_Off : Boolean;
 
+      --  Conditional analysis: number of `if blocks around the current
+      --  position.
+      Cond_Depth : Natural;
+
+      --  True if the text is skipped because its branch is not selected.
+      Cond_Skip : Boolean;
+
+      --  Within skipped text: number of nested `if blocks, and whether the
+      --  position is within a delimited comment.
+      Cond_Nested : Natural;
+      Cond_Comment : Boolean;
+
+      --  True if the scan started in the middle of the file.  The `if blocks
+      --  around the start are not known, but their current branch is selected.
+      Cond_Partial : Boolean;
+
       --  Additional values for the current token.
       Bit_Str_Base : Character;
       Bit_Str_Sign : Character;
@@ -69,6 +85,11 @@ package body Vhdl.Scanner is
                                      Token => Tok_Invalid,
                                      Prev_Token => Tok_Invalid,
                                      Translate_Off => False,
+                                     Cond_Depth => 0,
+                                     Cond_Skip => False,
+                                     Cond_Nested => 0,
+                                     Cond_Comment => False,
+                                     Cond_Partial => False,
                                      Identifier => Null_Identifier,
                                      Bit_Str_Base => ' ',
                                      Bit_Str_Sign => ' ',
@@ -245,6 +266,11 @@ package body Vhdl.Scanner is
                           Token => Tok_Invalid,
                           Prev_Token => Tok_Invalid,
                           Translate_Off => False,
+                          Cond_Depth => 0,
+                          Cond_Skip => False,
+                          Cond_Nested => 0,
+                          Cond_Comment => False,
+                          Cond_Partial => False,
                           Identifier => Null_Identifier,
                           Bit_Str_Base => ' ',
                           Bit_Str_Sign => ' ',
@@ -312,7 +338,13 @@ package body Vhdl.Scanner is
       Location_To_Coord (Loc,
                          File_Entry, Current_Context.Line_Pos,
                          Current_Context.Line_Number, Offset);
+      Current_Context.Cond_Partial := True;
    end Set_Current_Position;
+
+   function Is_Single_Unit return Boolean is
+   begin
+      return Current_Context.Cond_Partial;
+   end Is_Single_Unit;
 
    procedure Close_File is
    begin
@@ -1469,6 +1501,25 @@ package body Vhdl.Scanner is
    --  Body is put in a separate file to avoid pollution.
    package body Directive_Protect is separate;
 
+   package Directive_Cond is
+      --  Called to scan a conditional analysis directive, after its name.
+      procedure Scan_If_Directive;
+      procedure Scan_Elsif_Directive;
+      procedure Scan_Else_Directive;
+      procedure Scan_End_Directive;
+
+      --  Called to scan `warning (if ID is Msgid_Warning) or `error.
+      procedure Scan_Message_Directive (Id : Msgid_Type);
+
+      --  Called when text has to be skipped.  Return True if Current_Token
+      --  was set, which happens only if comments or newlines are reported.
+      --  Return False if normal scan has to continue.
+      function Scan_Skipped_Text return Boolean;
+
+      --  Called at the end of the file, to report blocks without `end.
+      procedure Check_Unterminated;
+   end Directive_Cond;
+
    --  Called to scan a tool directive.
    procedure Scan_Tool_Directive
    is
@@ -1501,13 +1552,26 @@ package body Vhdl.Scanner is
       Skip_Spaces;
 
       --  Dispatch according to the identifier.
-      if Current_Identifier = Std_Names.Name_Protect then
-         Directive_Protect.Scan_Protect_Directive;
-      else
-         Error_Msg_Scan
-           ("unknown tool directive %i ignored", +Current_Identifier);
-         Skip_Until_EOL;
-      end if;
+      case Current_Identifier is
+         when Std_Names.Name_Protect =>
+            Directive_Protect.Scan_Protect_Directive;
+         when Std_Names.Name_If =>
+            Directive_Cond.Scan_If_Directive;
+         when Std_Names.Name_Elsif =>
+            Directive_Cond.Scan_Elsif_Directive;
+         when Std_Names.Name_Else =>
+            Directive_Cond.Scan_Else_Directive;
+         when Std_Names.Name_End =>
+            Directive_Cond.Scan_End_Directive;
+         when Std_Names.Name_Warning =>
+            Directive_Cond.Scan_Message_Directive (Msgid_Warning);
+         when Std_Names.Name_Error =>
+            Directive_Cond.Scan_Message_Directive (Msgid_Error);
+         when others =>
+            Error_Msg_Scan
+              ("unknown tool directive %i ignored", +Current_Identifier);
+            Skip_Until_EOL;
+      end case;
    end Scan_Tool_Directive;
 
    --  Skip until new_line after translate_on/translate_off.
@@ -1802,6 +1866,9 @@ package body Vhdl.Scanner is
                     or (Source (P) = '/' and Source (P + 1) = '*'));
    end Is_Token_On_Line;
 
+   --  Body is put in a separate file to avoid pollution.
+   package body Directive_Cond is separate;
+
    -- Get a new token.
    procedure Scan
    is
@@ -1815,6 +1882,14 @@ package body Vhdl.Scanner is
       Comment_Report_Newline := False;
 
       Current_Context.Prev_Pos := Pos;
+
+      --  Continue to skip text.  Can happen only if the previous token was a
+      --  comment or a newline.
+      if Current_Context.Cond_Skip
+        and then Directive_Cond.Scan_Skipped_Text
+      then
+         return;
+      end if;
 
       << Again >> null;
 
@@ -2380,6 +2455,17 @@ package body Vhdl.Scanner is
                Error_Bad_Character;
                Skip_Until_EOL;
             end if;
+            if Flag_Comment then
+               --  A directive is not seen by the parser, but like a comment
+               --  it must not be lost when the source is displayed.
+               Current_Token := Tok_Line_Comment;
+               return;
+            end if;
+            if Current_Context.Cond_Skip
+              and then Directive_Cond.Scan_Skipped_Text
+            then
+               return;
+            end if;
             goto Again;
          when '$'
            | Inverted_Exclamation .. Inverted_Question
@@ -2429,6 +2515,7 @@ package body Vhdl.Scanner is
             if Pos >= Current_Context.File_Len then
                --  FIXME: should conditionnaly emit a warning if the file
                --   is not terminated by an end of line.
+               Directive_Cond.Check_Unterminated;
                Current_Token := Tok_Eof;
             else
                Error_Msg_Scan ("EOT is not allowed inside the file");

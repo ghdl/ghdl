@@ -234,6 +234,8 @@ package body Vhdl.Formatters is
          Token_Table.Append (Ctxt.Toks, To_Uns32 (V));
       end Append_Value;
 
+      procedure Skip_Spaces (Ctxt : in out Format_Ctxt);
+
       procedure Append_Source_Token (Ctxt : in out Format_Ctxt;
                                      Tok : Token_Type) is
       begin
@@ -244,6 +246,9 @@ package body Vhdl.Formatters is
 
       procedure Append_Eof (Ctxt : in out Format_Ctxt) is
       begin
+         --  There can be comments after the last design unit.
+         Skip_Spaces (Ctxt);
+
          Append_Token (Ctxt, Token_Type'Pos (Tok_Eof), 0);
       end Append_Eof;
 
@@ -302,12 +307,13 @@ package body Vhdl.Formatters is
       begin
          loop
             case Current_Token is
-               when Tok_Eof =>
-                  raise Internal_Error;
                when Tok_Newline =>
                   Skip_Newline (Ctxt);
                   Scan;
-               when Tok_Line_Comment =>
+               when Tok_Line_Comment
+                 | Tok_Block_Comment_Text =>
+                  --  Note: text of a block comment is handled below, here
+                  --  this is text skipped by conditional analysis.
                   if Ctxt.Enable then
                      Append_Source_Token (Ctxt, Current_Token);
                   end if;
@@ -500,7 +506,14 @@ package body Vhdl.Formatters is
                   end if;
                when Tok_Block_Comment_Text
                  | Tok_Block_Comment_End =>
-                  null;
+                  if Cur_Col = 1 then
+                     --  The text at the start of a line is not reindented, so
+                     --  what follows it isn't either.
+                     Diff_Col := 0;
+                  elsif not Respace then
+                     Cur_Col := Col + Diff_Col;
+                  end if;
+                  Write_Token (Ctxt, I, Cur_Col);
                when Tok_Invalid =>
                   raise Internal_Error;
             end case;
@@ -859,13 +872,12 @@ package body Vhdl.Formatters is
 
       Init (Ctxt, Sfe, First_Line, Last_Line);
       Prints.Disp_Vhdl (Ctxt, F);
+      Append_Eof (Ctxt);
 
       Close_File;
       Scanner.Flag_Comment := False;
       Scanner.Flag_Newline := False;
       Flags.Flag_Gather_Comments := Prev_Flag_Gather_Comments;
-
-      Append_Eof (Ctxt);
    end Format_Init;
 
    procedure Format (F : Iir_Design_File;

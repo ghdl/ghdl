@@ -1,0 +1,21 @@
+errors.vhdl:2:1: `else without `if
+errors.vhdl:3:1: `elsif without `if
+errors.vhdl:4:1: `end without `if
+errors.vhdl:5:5: identifier expected in conditional analysis expression
+errors.vhdl:7:15: relational operator expected
+errors.vhdl:9:17: string literal expected
+errors.vhdl:11:9: '(' expected after 'not'
+errors.vhdl:13:43: parentheses are required to mix operators
+errors.vhdl:15:22: ')' expected in conditional analysis expression
+errors.vhdl:17:20: 'then' expected after the condition
+errors.vhdl:19:26: end of line expected after the directive
+errors.vhdl:20:7: end of line expected after the directive
+errors.vhdl:21:1: `else after `else
+errors.vhdl:22:1: `elsif after `else
+errors.vhdl:23:10: only 'if' is allowed after `end
+errors.vhdl:24:37: end of line expected after the directive
+errors.vhdl:25:25: end of line expected after the directive
+errors.vhdl:26:1: `if without `end at end of file
+errors.vhdl:27:1: `if without `end at end of file
+errors.vhdl:29:1: 'end' is expected instead of end of file
+errors.vhdl:1:18: missing ";" at end of package declaration

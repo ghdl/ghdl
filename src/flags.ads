@@ -45,6 +45,10 @@ package Flags is
    -- Set by -C and --mb-comments
    Mb_Comment: Boolean := False;
 
+   --  If set, the sources are read for synthesis.  This is the value of
+   --  TOOL_TYPE for conditional analysis.
+   Flag_Synthesis : Boolean := False;
+
    -- If set, relax rules about std library: working library can be std.
    Bootstrap : Boolean := False;
 

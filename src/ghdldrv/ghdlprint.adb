@@ -378,6 +378,7 @@ package body Ghdlprint is
                Line := Line + 1;
                Disp_Ln;
             when Tok_Line_Comment
+              | Tok_Block_Comment_Text
               | Tok_Block_Comment_Start =>
                Disp_Spaces;
                case Html_Format is
@@ -505,7 +506,6 @@ package body Ghdlprint is
                Disp_Spaces;
                Disp_Text;
             when Tok_Invalid
-              | Tok_Block_Comment_Text
               | Tok_Block_Comment_End =>
                raise Internal_Error;
          end case;

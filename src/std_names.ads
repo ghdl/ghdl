@@ -1119,6 +1119,16 @@ package Std_Names is
    Name_Userdata :           constant Name_Id := Name_First_Edif + 28;
    Name_Last_Edif :          constant Name_Id := Name_Userdata;
 
+   --  Identifiers of the VHDL conditional analysis.
+   Name_First_Conditional :  constant Name_Id := Name_Last_Edif + 1;
+   Name_Vhdl_Version :       constant Name_Id := Name_First_Conditional + 0;
+   Name_Tool_Type :          constant Name_Id := Name_First_Conditional + 1;
+   Name_Tool_Vendor :        constant Name_Id := Name_First_Conditional + 2;
+   Name_Tool_Name :          constant Name_Id := Name_First_Conditional + 3;
+   Name_Tool_Edition :       constant Name_Id := Name_First_Conditional + 4;
+   Name_Tool_Version :       constant Name_Id := Name_First_Conditional + 5;
+   Name_Last_Conditional :   constant Name_Id := Name_Tool_Version;
+
    -- Initialize the name table with the values defined here.
    procedure Std_Names_Initialize;
 end Std_Names;

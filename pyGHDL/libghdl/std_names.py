@@ -912,3 +912,11 @@ class Name:
     Rename = 1095
     Userdata = 1096
     Last_Edif = 1096
+    First_Conditional = 1097
+    Vhdl_Version = 1097
+    Tool_Type = 1098
+    Tool_Vendor = 1099
+    Tool_Name = 1100
+    Tool_Edition = 1101
+    Tool_Version = 1102
+    Last_Conditional = 1102
