@@ -617,11 +617,27 @@ package body Vhdl.Parse is
       end if;
    end Scan_Semi_Colon_Declaration;
 
-   procedure Scan_Semi_Colon_Unit (Msg : String) is
+   --  Scan the token that follows a design unit.  Don't read it when the unit
+   --  is loaded from a library, as it could execute the tool directives that
+   --  are after the unit.
+   procedure Scan_After_Unit is
+   begin
+      if not Is_Single_Unit then
+         Scan;
+      end if;
+   end Scan_After_Unit;
+
+   --  Expect ';' at the end of a unit.  LAST is False if it is not the end of
+   --  a design unit.
+   procedure Scan_Semi_Colon_Unit (Msg : String; Last : Boolean := True) is
    begin
       if Current_Token = Tok_Semi_Colon then
          --  Skip ';'.
-         Scan;
+         if Last then
+            Scan_After_Unit;
+         else
+            Scan;
+         end if;
       else
          Error_Missing_Semi_Colon (Msg);
          Resync_To_Next_Unit;
@@ -12210,7 +12226,8 @@ package body Vhdl.Parse is
       end if;
 
       Check_End_Name (Res);
-      Scan_Semi_Colon_Unit ("package declaration");
+      Scan_Semi_Colon_Unit
+        ("package declaration", Get_Kind (Parent) = Iir_Kind_Design_Unit);
 
       --  A comment on the line of the ';' is for the package.
       Gather_Comments_After_Maybe (Res);
@@ -12284,7 +12301,8 @@ package body Vhdl.Parse is
       end if;
 
       Check_End_Name (Res);
-      Scan_Semi_Colon_Unit ("package body");
+      Scan_Semi_Colon_Unit
+        ("package body", Get_Kind (Parent) = Iir_Kind_Design_Unit);
 
       --  A comment on the line of the ';' is for the package body.
       Gather_Comments_After_Maybe (Res);
@@ -12341,7 +12359,8 @@ package body Vhdl.Parse is
          Set_End_Location (Res, Get_Token_Location);
       end if;
 
-      Scan_Semi_Colon_Unit ("package instantiation");
+      Scan_Semi_Colon_Unit
+        ("package instantiation", Get_Kind (Parent) = Iir_Kind_Design_Unit);
 
       --  A comment on the line of the ';' is for the package.
       Gather_Comments_After_Maybe (Res);
@@ -12606,7 +12625,11 @@ package body Vhdl.Parse is
       end loop;
 
       --  Skip '}'.
-      Expect_Scan (Tok_Right_Curly);
+      if Current_Token = Tok_Right_Curly then
+         Scan_After_Unit;
+      else
+         Expect_Error (Tok_Right_Curly, "");
+      end if;
 
       --  Normal mode.
       Vhdl.Scanner.Flag_Psl := False;
@@ -12749,7 +12772,7 @@ package body Vhdl.Parse is
          Last := Ref;
       end loop;
 
-      Scan_Semi_Colon_Unit ("context reference");
+      Scan_Semi_Colon_Unit ("context reference", False);
 
       return First;
    end Parse_Context_Reference;

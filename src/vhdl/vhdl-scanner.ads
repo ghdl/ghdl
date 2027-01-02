@@ -77,6 +77,10 @@ package Vhdl.Scanner is
 
    procedure Set_Current_Position (Position: Source_Ptr);
 
+   --  Return True if Set_Current_Position was called for the current file,
+   --  which means that only one design unit is read.
+   function Is_Single_Unit return Boolean;
+
    -- Finalize the scanner.
    procedure Close_File;
 

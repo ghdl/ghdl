@@ -18,8 +18,8 @@ for f in syn_tooltype_lib syn_tooltype; do
   clean
 done
 
-# A warning selected only for synthesis is displayed when a unit is
-# loaded.
+# A warning selected only for synthesis is displayed, but the directives after
+# the units are not read.
 analyze loaded.vhdl
 "$GHDL" --synth $GHDL_STD_FLAGS -fno-caret-diagnostics loaded \
   > syn_loaded.vhdl 2> loaded.out

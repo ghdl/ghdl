@@ -341,6 +341,11 @@ package body Vhdl.Scanner is
       Current_Context.Cond_Partial := True;
    end Set_Current_Position;
 
+   function Is_Single_Unit return Boolean is
+   begin
+      return Current_Context.Cond_Partial;
+   end Is_Single_Unit;
+
    procedure Close_File is
    begin
       Current_Context.Source := null;
