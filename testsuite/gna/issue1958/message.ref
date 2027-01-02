@@ -1,0 +1,10 @@
+message.vhdl:4:1:warning: 100% sure: a "warning"
+message.vhdl:10:3:warning: selected
+load:
+fmt:
+message.vhdl:4:1:warning: 100% sure: a "warning"
+message.vhdl:10:3:warning: selected
+message_err.vhdl:2:1: this is an error
+message_err.vhdl:3:8: string literal expected
+message_err.vhdl:4:1:warning: abc
+message_err.vhdl:4:16: end of line expected after the directive

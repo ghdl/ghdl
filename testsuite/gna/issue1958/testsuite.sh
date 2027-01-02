@@ -41,6 +41,23 @@ if $GHDL -s $GHDL_STD_FLAGS -fno-caret-diagnostics errors.vhdl \
 fi
 diff_nocr errors.ref errors.out
 
+# `warning and `error.
+analyze -fno-caret-diagnostics message.vhdl 2> message.out
+# No message when the unit is loaded, and only once by fmt.
+echo "load:" >> message.out
+$GHDL --elab-run $GHDL_STD_FLAGS message 2>> message.out
+echo "fmt:" >> message.out
+$GHDL fmt $GHDL_STD_FLAGS -fno-caret-diagnostics message.vhdl \
+  > message_fmt.out 2>> message.out
+diff_nocr message.vhdl message_fmt.out
+if $GHDL -s $GHDL_STD_FLAGS -fno-caret-diagnostics message_err.vhdl \
+  2>> message.out; then
+  echo "error expected"
+  exit 1
+fi
+diff_nocr message.ref message.out
+clean
+
 GHDL_STD_FLAGS=--std=08
 analyze cond.vhdl
 elab_simulate cond > cond.out

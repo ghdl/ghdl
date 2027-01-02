@@ -445,6 +445,41 @@ package body Directive_Cond is
       end if;
    end Scan_End_Directive;
 
+   procedure Scan_Message_Directive (Id : Msgid_Type)
+   is
+      use Grt.Vstrings;
+      Msg : Vstring (128);
+      C : Character;
+   begin
+      Skip_Spaces;
+      if Source (Pos) /= '"' then
+         Error_Msg_Scan ("string literal expected");
+         Skip_Until_EOL;
+         return;
+      end if;
+      Scan_String;
+
+      --  Do not repeat the message when a file is read again to be displayed,
+      --  or a warning when a unit is loaded from a library.
+      if not Flag_Comment
+        and then (Id = Msgid_Error or not Current_Context.Cond_Partial)
+      then
+         for I in 1 .. Current_Context.Str_Len loop
+            C := Str_Table.Char_String8 (Current_Context.Str_Id, I);
+            Append (Msg, C);
+            if C = '%' then
+               --  This is a format character for Report_Msg.
+               Append (Msg, C);
+            end if;
+         end loop;
+         Report_Msg (Id, Scan, +Get_Token_Location,
+                     Get_C_String (Msg) (1 .. Length (Msg)));
+         Free (Msg);
+      end if;
+
+      Expect_End_Of_Directive;
+   end Scan_Message_Directive;
+
    --  The current character is '`', in skipped text.  If it starts a
    --  conditional analysis directive that matters, return its name and set
    --  the position after it.  Otherwise return Null_Identifier.

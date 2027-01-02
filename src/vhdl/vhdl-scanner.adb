@@ -1503,6 +1503,9 @@ package body Vhdl.Scanner is
       procedure Scan_Else_Directive;
       procedure Scan_End_Directive;
 
+      --  Called to scan `warning (if ID is Msgid_Warning) or `error.
+      procedure Scan_Message_Directive (Id : Msgid_Type);
+
       --  Called when text has to be skipped.  Return True if Current_Token
       --  was set, which happens only if comments or newlines are reported.
       --  Return False if normal scan has to continue.
@@ -1555,6 +1558,10 @@ package body Vhdl.Scanner is
             Directive_Cond.Scan_Else_Directive;
          when Std_Names.Name_End =>
             Directive_Cond.Scan_End_Directive;
+         when Std_Names.Name_Warning =>
+            Directive_Cond.Scan_Message_Directive (Msgid_Warning);
+         when Std_Names.Name_Error =>
+            Directive_Cond.Scan_Message_Directive (Msgid_Error);
          when others =>
             Error_Msg_Scan
               ("unknown tool directive %i ignored", +Current_Identifier);
