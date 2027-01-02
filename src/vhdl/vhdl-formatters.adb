@@ -234,6 +234,8 @@ package body Vhdl.Formatters is
          Token_Table.Append (Ctxt.Toks, To_Uns32 (V));
       end Append_Value;
 
+      procedure Skip_Spaces (Ctxt : in out Format_Ctxt);
+
       procedure Append_Source_Token (Ctxt : in out Format_Ctxt;
                                      Tok : Token_Type) is
       begin
@@ -244,6 +246,9 @@ package body Vhdl.Formatters is
 
       procedure Append_Eof (Ctxt : in out Format_Ctxt) is
       begin
+         --  There can be comments after the last design unit.
+         Skip_Spaces (Ctxt);
+
          Append_Token (Ctxt, Token_Type'Pos (Tok_Eof), 0);
       end Append_Eof;
 
@@ -302,8 +307,6 @@ package body Vhdl.Formatters is
       begin
          loop
             case Current_Token is
-               when Tok_Eof =>
-                  raise Internal_Error;
                when Tok_Newline =>
                   Skip_Newline (Ctxt);
                   Scan;
@@ -859,13 +862,12 @@ package body Vhdl.Formatters is
 
       Init (Ctxt, Sfe, First_Line, Last_Line);
       Prints.Disp_Vhdl (Ctxt, F);
+      Append_Eof (Ctxt);
 
       Close_File;
       Scanner.Flag_Comment := False;
       Scanner.Flag_Newline := False;
       Flags.Flag_Gather_Comments := Prev_Flag_Gather_Comments;
-
-      Append_Eof (Ctxt);
    end Format_Init;
 
    procedure Format (F : Iir_Design_File;
