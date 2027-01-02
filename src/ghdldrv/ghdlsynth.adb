@@ -249,6 +249,9 @@ package body Ghdlsynth is
       Vhdl.Scanner.Flag_Comment_Keyword := True;
       Vhdl.Scanner.Flag_Pragma_Comment := True;
 
+      --  For conditional analysis.
+      Flags.Flag_Synthesis := True;
+
       Common_Compile_Init (False);
       --  Will elaborate.
       Flags.Flag_Elaborate := True;

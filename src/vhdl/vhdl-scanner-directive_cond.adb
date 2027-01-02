@@ -82,7 +82,11 @@ package body Directive_Cond is
                   return "2019";
             end case;
          when Name_Tool_Type =>
-            return "SIMULATION";
+            if Flag_Synthesis then
+               return "SYNTHESIS";
+            else
+               return "SIMULATION";
+            end if;
          when Name_Tool_Vendor =>
             return "https://github.com/ghdl/ghdl";
          when Name_Tool_Name =>
@@ -460,9 +464,12 @@ package body Directive_Cond is
       Scan_String;
 
       --  Do not repeat the message when a file is read again to be displayed,
-      --  or a warning when a unit is loaded from a library.
+      --  or a warning when a unit is loaded from a library.  But in that case
+      --  the branches selected for synthesis are read for the first time.
       if not Flag_Comment
-        and then (Id = Msgid_Error or not Current_Context.Cond_Partial)
+        and then (Id = Msgid_Error
+                    or not Current_Context.Cond_Partial
+                    or Flag_Synthesis)
       then
          for I in 1 .. Current_Context.Str_Len loop
             C := Str_Table.Char_String8 (Current_Context.Str_Id, I);
