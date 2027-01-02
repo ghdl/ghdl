@@ -1,0 +1,5 @@
+cond.vhdl:9:5:@0ms:(report note): version is 2019
+cond.vhdl:31:5:@0ms:(report note): nested
+cond.vhdl:37:5:@0ms:(report note): xnor
+cond.vhdl:40:5:@0ms:(report note): same line
+cond.vhdl:42:5:@0ms:(assertion note): last

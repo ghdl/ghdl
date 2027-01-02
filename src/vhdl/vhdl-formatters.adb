@@ -310,7 +310,10 @@ package body Vhdl.Formatters is
                when Tok_Newline =>
                   Skip_Newline (Ctxt);
                   Scan;
-               when Tok_Line_Comment =>
+               when Tok_Line_Comment
+                 | Tok_Block_Comment_Text =>
+                  --  Note: text of a block comment is handled below, here
+                  --  this is text skipped by conditional analysis.
                   if Ctxt.Enable then
                      Append_Source_Token (Ctxt, Current_Token);
                   end if;
