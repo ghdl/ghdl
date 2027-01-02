@@ -116,6 +116,44 @@ Multiple standards can be used in a design:
 
    The standards in each group are considered compatible: you can elaborate a design mixing these standards. However, standards of different groups are not compatible.
 
+Conditional analysis
+====================
+
+The conditional analysis directives of VHDL-2019 (```if``, ```elsif``, ```else``, ```end``, ```warning`` and
+```error``) are available with :option:`--std=08 <--std>` and :option:`--std=19 <--std>`:
+
+.. code-block:: VHDL
+
+   `if TOOL_TYPE = "SIMULATION" and VHDL_VERSION >= "2008" then
+     assert false report "simulation only" severity note;
+   `else
+     `warning "the message is not displayed"
+   `end if
+
+The identifiers are:
+
+* ``VHDL_VERSION``: the year of the standard, like ``"2008"`` or ``"2019"``.
+* ``TOOL_TYPE``: ``"SYNTHESIS"`` for :option:`--synth`, ``"SIMULATION"`` for all the other commands.
+  Note that the design units and the place where each of them starts are selected when a file is analyzed, so
+  :option:`--synth` of a unit from a library doesn't change this choice, and doesn't execute the directives between the
+  units.
+* ``TOOL_VENDOR``: ``"https://github.com/ghdl/ghdl"``.
+* ``TOOL_NAME``: ``"GHDL"``.
+* ``TOOL_EDITION``: ``"GPL"``.
+* ``TOOL_VERSION``: the version of GHDL, like ``"7.0.0"``.
+
+Values are compared as strings: case matters, and ``"10.0"`` is less than ``"9.0"``. The value of any other identifier
+is an empty string, and there is no option to define one. A directive can follow other text on its line, but only comments can
+follow the directive. Text that is not selected doesn't have to be valid VHDL, but comments and strings are still
+recognized in it; a string without a closing quote ends with its line.
+
+There is no option to disable only ```warning``. :option:`-Werror` makes it an error, but not in a unit that
+:option:`--synth` loads from a library.
+
+The grammar was taken from the sources of nvc, not from the text of the standard.
+
+:option:`--chop` copies the units with the lines before them, so it breaks a block that contains complete design units.
+
 .. _psl_implementation:
 
 PSL support

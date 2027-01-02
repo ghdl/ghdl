@@ -1,3 +1,8 @@
+## [Unreleased]
+
+- Support conditional analysis of vhdl2019 (`` `if ``, `` `elsif ``, `` `else ``,
+  `` `end ``, `` `warning `` and `` `error ``), with --std=08 and --std=19
+
 ## [2026-11-27] 6.1
 
 - Major update in pyGHDL
